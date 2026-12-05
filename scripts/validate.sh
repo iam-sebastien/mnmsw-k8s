@@ -44,5 +44,38 @@ else
   note "ok   homepage all HOMEPAGE_VAR_* referenced are defined"
 fi
 
+# 4. Every Argo CD Application must be allowed by its AppProject: chart/git repo listed in
+#    sourceRepos, destination namespace in destinations. Argo CD rejects violations only at sync
+#    time on the cluster ("repository ... is not permitted in project"); catch them in the PR.
+#    Uses ruby (preinstalled on macOS and GitHub runners) to read the rendered YAML.
+if command -v ruby >/dev/null; then
+  if out=$(kubectl kustomize clusters/homelab 2>/dev/null | ruby -ryaml -e '
+      docs = YAML.load_stream($stdin.read).compact
+      projects = docs.select { |d| d["kind"] == "AppProject" }.to_h { |d| [d["metadata"]["name"], d["spec"]] }
+      bad = []
+      docs.select { |d| d["kind"] == "Application" }.each do |a|
+        name = a["metadata"]["name"]; spec = a["spec"]; pname = spec["project"] || "default"
+        proj = projects[pname]
+        next if pname == "default"            # the built-in project allows everything
+        (bad << "#{name}: project #{pname} is not defined in clusters/homelab/projects"; next) unless proj
+        repos = (spec["sources"] || [spec["source"]]).compact.map { |s| s["repoURL"] }
+        repos.each do |r|
+          ok = (proj["sourceRepos"] || []).any? { |p| File.fnmatch(p, r) }
+          bad << "#{name}: repo #{r} is not in project #{pname} sourceRepos" unless ok
+        end
+        ns = spec.dig("destination", "namespace")
+        ok = (proj["destinations"] || []).any? { |d| File.fnmatch(d["namespace"] || "*", ns.to_s) }
+        bad << "#{name}: namespace #{ns} is not allowed by project #{pname}" unless ok
+      end
+      puts bad
+      exit(bad.empty? ? 0 : 1)'); then
+    note "ok   projects every Application is permitted by its AppProject"
+  else
+    note "FAIL projects Application/AppProject mismatch:"; sed 's/^/       /' <<<"$out"; fail=1
+  fi
+else
+  note "FAIL projects ruby is required for the AppProject check"; fail=1
+fi
+
 [ "$fail" -eq 0 ] && note "ALL CHECKS PASSED" || note "CHECKS FAILED"
 exit "$fail"
