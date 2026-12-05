@@ -1,7 +1,7 @@
-# lab.internal front doors for workloads that are not deployed from git yet (BookStack, Trilium).
+# lab.internal front doors for things that are not deployed from git (BookStack, Trilium, Proxmox).
 # Wave 3: needs Traefik, cert-manager's lab-ca issuer and lab-dns, all of which are earlier or equal.
-# Automated, no prune: it only ever adds two Ingresses (and the Certificates cert-manager derives
-# from them), and removing one from git must not silently delete a live route.
+# Automated, no prune: it only ever adds Ingresses (and the Certificates cert-manager derives
+# from them) and a selector-less Service for Proxmox, and removing one from git must not silently delete a live route.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
