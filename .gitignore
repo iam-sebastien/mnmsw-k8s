@@ -28,4 +28,5 @@ __pycache__/
 # Sealed Secrets key backups and CoreDNS ConfigMap backups taken during bootstrap (docs/phase-1-foundations.md)
 sealed-secrets-key*.yaml
 coredns-cm.backup.yaml
+argocd-cm.backup.yaml
 lab-ca.crt
