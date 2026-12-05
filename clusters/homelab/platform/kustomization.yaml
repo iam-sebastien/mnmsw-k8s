@@ -4,7 +4,7 @@ kind: Kustomization
 # Sync order is set by argocd.argoproj.io/sync-wave on each Application:
 #   0 namespaces -> 1 rbac / prometheus-operator-crds -> 2 metallb / tailscale / longhorn / sealed-secrets / cert-manager /
 #   metrics-server / cnpg-operator / keycloak-operator
-#   -> 3 cert-manager-config / traefik / lab-dns / storage-classes / tailscale-subnet-router
+#   -> 3 cert-manager-config / traefik / lab-dns / lab-ingress / storage-classes / tailscale-subnet-router
 #   -> 4 identity (Keycloak + PostgreSQL) / kube-prometheus-stack / seaweedfs (S3 store + its credentials)
 #   -> 5 identity-realm (manual) / loki / tempo -> 6 argocd-config (manual) / alloy
 #   -> 7 admission-policies (manual)
@@ -24,6 +24,7 @@ resources:
   - cert-manager-config.yaml
   - traefik.yaml
   - lab-dns.yaml
+  - lab-ingress.yaml
   - cnpg-operator.yaml
   - keycloak-operator.yaml
   - storage-classes.yaml
