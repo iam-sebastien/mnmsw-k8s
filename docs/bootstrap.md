@@ -11,7 +11,9 @@ Nothing here has been applied for you. Every command below is for you to run, in
 - [x] **Retire the plain-text Tailscale auth key.** Done 2026-12-05: the `kube-system` subnet
       router was replaced by an operator-managed `Connector` (no auth key) and its key revoked.
       The key that was once committed to git had already expired. See [security.md](security.md).
-- [ ] Decide whether the GitHub repo is public or private (affects step 2).
+- [x] Repo is **public**, with its local history squashed before the first push so the old key
+      commit is never uploaded (see [security.md](security.md)). Argo CD needs no repo credentials
+      while it stays public, so skip step 1.
 - [ ] Review the restructure on this branch, then merge to `main`. Argo CD tracks `main`,
       so nothing below works until the files are on `main`.
 
@@ -32,10 +34,14 @@ the token never lands in shell history, and never commit it.
 kubectl apply -f bootstrap/root-app.yaml
 ```
 
-The root app syncs `clusters/homelab/`, which creates two AppProjects and seven Applications
-(`platform-namespaces`, `platform-rbac`, `metallb-config`, `tailscale-config`, `longhorn`,
-`tailscale-subnet-router`, `homepage`). It creates **Application objects only**; all of them
-except `longhorn` are set to manual sync, so nothing in the cluster changes yet.
+The root app syncs `clusters/homelab/`, which creates two AppProjects and thirteen Applications:
+the adopted ones (`platform-namespaces`, `platform-rbac`, `metallb-config`, `tailscale-config`,
+`longhorn`, `tailscale-subnet-router`, `homepage`) and the new Phase 1 ones (`sealed-secrets`,
+`cert-manager`, `metrics-server`, `cert-manager-config`, `traefik`, `lab-dns`; see
+[phase-1-foundations.md](phase-1-foundations.md)). It creates **Application objects only**. The
+adopted ones, apart from `longhorn`, are manual-sync so nothing existing changes yet; the Phase 1
+ones are automated because they install new things and adopt nothing, so they start deploying as
+soon as they are on `main`.
 `tailscale-subnet-router` needs nothing created first (no Secret): its `Connector` was already
 applied by hand from this same manifest during the key retirement, so syncing it only adopts it
 (row 6 in step 3; details in
@@ -61,9 +67,9 @@ Use the UI (App -> **App Diff**, then **Sync**) or the CLI (`brew install argocd
 | 1 | `platform-rbac` | **No diff.** These bindings were applied by hand earlier | none |
 | 2 | `platform-namespaces` | PSA labels on `app-dev/staging/prod`; new empty namespaces `platform`, `security-system`, `storage-system` | low (nothing runs in `app-*`) |
 | 3 | `tailscale-config` | One line: a stray `app: tailscale-subnet-router` label on the live ProxyGroup (left over from the old kustomization) is removed. Spec is identical | none, but it is your way in, so read the diff |
-| 4 | `metallb-config` | New `IPAddressPool` + `L2Advertisement`. `ingress-nginx` then gets an external IP | low; confirm `10.10.10.200-220` is free on your LAN first |
+| 4 | `metallb-config` | New `IPAddressPool` (`autoAssign: false`) + `L2Advertisement`. Only services that request an address get one, so the retired `ingress-nginx` stays `<pending>` | low; confirm `10.10.10.200-220` is free on your LAN first. Sync before `traefik`, whose Service stays pending without it |
 | 5 | `homepage` | Brand-new objects in `platform` (see below) | low; runs beside the old copy |
-| 6 | `tailscale-subnet-router` | **No spec diff.** The `Connector` is already live; Argo CD just starts tracking it | none, but it carries your `kubectl` access to `10.10.10.100`, so read the diff |
+| 6 | `tailscale-subnet-router` | **One new route**: `10.10.10.200/29` is added to the advertised routes (the `/32` stays). Approve it afterwards in the Tailscale console | low, but it carries your `kubectl` access to `10.10.10.100`, so read the diff |
 
 For anything with an unexpected diff, don't sync. Fix the repo or the live object first.
 
@@ -108,6 +114,8 @@ branch -> edit manifests -> ./scripts/validate.sh -> PR (CI: validate) -> merge 
 ```
 
 - Never `kubectl edit` a managed object; `selfHeal` will revert it.
+- Charts are checked before merge: `./scripts/render-charts.sh` renders each Helm Application with
+  its pinned version and this repo's values and schema-validates the result (CI runs it too).
 - To enable something that exists but isn't deployed, add its Application under
   `clusters/homelab/` and list it in that directory's `kustomization.yaml`.
 - To retire something: remove it from `clusters/homelab/`, then delete the Application by hand

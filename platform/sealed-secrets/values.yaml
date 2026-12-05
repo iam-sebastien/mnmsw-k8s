@@ -1,0 +1,33 @@
+# Sealed Secrets controller: lets real secrets live in this PUBLIC repo as encrypted
+# `SealedSecret` objects that only this cluster's controller can decrypt.
+# Chart: https://bitnami.github.io/sealed-secrets (the project moved here from bitnami-labs;
+# the old URL 404s). Consumed by clusters/homelab/platform/sealed-secrets.yaml.
+#
+# Use it with (the controller is NOT in kube-system / not named the kubeseal default):
+#   kubeseal --controller-name sealed-secrets-controller --controller-namespace security-system ...
+#
+# !! BACK UP THE SEALING KEY OFF-CLUSTER right after the first sync, and again after each key
+# !! renewal. Without it, losing the cluster means every committed SealedSecret is unrecoverable:
+#   kubectl -n security-system get secret -l sealedsecrets.bitnami.com/sealed-secrets-key=active \
+#     -o yaml > sealing-key-backup.yaml     # store in a password manager, NEVER in this repo
+fullnameOverride: sealed-secrets-controller
+
+image:
+  # GHCR instead of Docker Hub: no anonymous pull rate limits, and the tag is signed (cosign).
+  registry: ghcr.io
+
+# The controller generates a new sealing key every 30 days and keeps all old ones, so existing
+# SealedSecrets keep decrypting. (This is rotation of the *key*, not of the secrets inside.)
+keyrenewperiod: 720h
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+# Flip to true in the monitoring phase (needs the Prometheus Operator CRDs).
+metrics:
+  serviceMonitor:
+    enabled: false

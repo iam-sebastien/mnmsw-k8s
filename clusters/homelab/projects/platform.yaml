@@ -11,7 +11,14 @@ spec:
   description: Cluster platform (namespaces, RBAC, networking, storage, dashboards)
   sourceRepos:
     - https://github.com/iam-sebastien/mnmsw-k8s.git
+    # Helm repositories. Argo CD matches these strings EXACTLY (trailing slash included) against
+    # each Application's repoURL; scripts/validate.sh fails the PR if an Application uses a repo
+    # that is not listed here. Add a repo here in the same PR as the Application that needs it.
     - https://charts.longhorn.io/
+    - https://bitnami.github.io/sealed-secrets
+    - https://charts.jetstack.io
+    - https://traefik.github.io/charts
+    - https://kubernetes-sigs.github.io/metrics-server/
   destinations:
     - server: https://kubernetes.default.svc
       namespace: "*"

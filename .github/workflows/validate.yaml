@@ -1,7 +1,8 @@
 name: validate
 
 # Gate for `main`: Argo CD syncs whatever is merged, so PRs must prove manifests still build and
-# no credential slipped in. NOTE: written alongside the restructure and not yet run on GitHub.
+# no credential slipped in. NOTE: written alongside the restructure and not yet run on GitHub
+# (the `charts` job also needs outbound network access to the chart repositories).
 on:
   pull_request:
   push:
@@ -17,6 +18,22 @@ jobs:
       - uses: actions/checkout@v4
       # kubectl (with built-in kustomize) is preinstalled on GitHub-hosted Ubuntu runners.
       - run: ./scripts/validate.sh
+
+  charts:
+    # Renders every Helm chart an Argo CD Application points at (pinned version + this repo's
+    # values) and schema-validates the output, so a values typo or chart-schema change fails the
+    # PR instead of failing a sync on the cluster.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # helm is preinstalled on GitHub-hosted Ubuntu runners; kubeconform is not. Pinned by version
+      # AND sha256, so a moved tag or tampered release can't change what runs in CI.
+      - name: Install kubeconform
+        run: |
+          curl -fsSL -o kc.tgz https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
+          echo "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883  kc.tgz" | sha256sum -c -
+          sudo tar -xzf kc.tgz -C /usr/local/bin kubeconform
+      - run: ./scripts/render-charts.sh
 
   secrets:
     runs-on: ubuntu-latest

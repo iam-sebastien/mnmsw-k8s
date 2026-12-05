@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: dns-system
+
+resources:
+  - lab-dns.yaml
+
+# The Corefile lives in its own file so it is readable and diffable. The generator names the
+# ConfigMap `lab-dns-corefile-<hash>` and rewrites the Deployment's reference, so editing the
+# Corefile automatically rolls the pods (a plain ConfigMap would change silently under them).
+configMapGenerator:
+  - name: lab-dns-corefile
+    files:
+      - Corefile

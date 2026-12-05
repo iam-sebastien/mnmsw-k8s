@@ -21,3 +21,8 @@ __pycache__/
 
 # Local-only recovery material (raw cluster dump, original secret file). Never push.
 /archive/homepage-recovery/
+
+# Sealed Secrets key backups and CoreDNS ConfigMap backups taken during bootstrap (docs/phase-1-foundations.md)
+sealed-secrets-key*.yaml
+coredns-cm.backup.yaml
+lab-ca.crt

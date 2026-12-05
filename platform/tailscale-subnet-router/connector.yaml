@@ -20,4 +20,9 @@ spec:
     - tag:k8s
   subnetRouter:
     advertiseRoutes:
-      - 10.10.10.100/32
+      - 10.10.10.100/32   # the control-plane endpoint: your kubectl path from outside the LAN
+      # The MetalLB addresses (.200 Traefik, .201 lab-dns, .202-.207 spare): lets tailnet devices
+      # reach the platform's HTTPS services and DNS when away from home. NEW routes need approving
+      # in the Tailscale console (Machines -> lan-subnet-router -> Review), unless autoApprovers
+      # covers them. The existing /32 above is unaffected by adding this one.
+      - 10.10.10.200/29
