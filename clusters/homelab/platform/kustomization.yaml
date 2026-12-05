@@ -3,7 +3,9 @@ kind: Kustomization
 
 # Sync order is set by argocd.argoproj.io/sync-wave on each Application:
 #   0 namespaces -> 1 rbac -> 2 metallb / tailscale / longhorn / sealed-secrets / cert-manager /
-#   metrics-server -> 3 cert-manager-config / traefik / lab-dns / tailscale-subnet-router
+#   metrics-server / cnpg-operator / keycloak-operator
+#   -> 3 cert-manager-config / traefik / lab-dns / storage-classes / tailscale-subnet-router
+#   -> 4 identity (Keycloak + PostgreSQL) -> 5 identity-realm (manual) -> 6 argocd-config (manual)
 resources:
   - namespaces.yaml
   - rbac.yaml
@@ -17,3 +19,9 @@ resources:
   - cert-manager-config.yaml
   - traefik.yaml
   - lab-dns.yaml
+  - cnpg-operator.yaml
+  - keycloak-operator.yaml
+  - storage-classes.yaml
+  - identity.yaml
+  - identity-realm.yaml
+  - argocd-config.yaml

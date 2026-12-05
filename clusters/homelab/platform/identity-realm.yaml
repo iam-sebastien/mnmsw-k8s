@@ -1,0 +1,28 @@
+# The `homelab` realm import (wave 5). MANUAL sync on purpose: the import needs the Secret
+# `keycloak-client-secrets`, which exists only after you run scripts/seal-oidc-secrets.sh against the
+# live Sealed Secrets controller and merge the result. Switch to `automated` once that is done and
+# the realm has imported (an already-imported realm is skipped, so automation is then harmless).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: identity-realm
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+    targetRevision: main
+    path: platform/identity-realm
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: identity
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true
+    # automated:
+    #   prune: false
+    #   selfHeal: true

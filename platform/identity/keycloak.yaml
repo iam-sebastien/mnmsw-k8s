@@ -1,0 +1,70 @@
+# Keycloak, run by the Keycloak operator: 2 clustered replicas on the CNPG database.
+#
+# Traffic path: browser/pod -> keycloak.lab.internal (10.10.10.200, Traefik, TLS from the private CA)
+#   -> keycloak-service:8080 (plain HTTP inside the cluster). TLS ends at Traefik, which tells Keycloak
+#   the original scheme and host through X-Forwarded-* headers (proxy.headers below).
+#
+# The operator creates the bootstrap admin Secret `keycloak-initial-admin` (temporary account,
+# random password). Log in once, create your own admin user, then delete the temporary one
+# (docs/phase-2-identity.md). No credential for it lives in git.
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: keycloak
+spec:
+  instances: 2
+
+  # No `image:` on purpose: the operator uses the Keycloak version that matches itself (26.8.2).
+  # Trade-off: the stock image runs a build step at every start (slower start, ~1-2 min). The
+  # production refinement is a custom image with the build baked in plus `startOptimized: true`.
+
+  hostname:
+    hostname: https://keycloak.lab.internal
+    strict: true                 # refuse to build URLs from whatever Host header arrives
+
+  http:
+    httpEnabled: true            # TLS is terminated at Traefik; see the header comment
+  proxy:
+    headers: xforwarded
+
+  # The operator would create its own Ingress. We write ours (ingress.yaml) so the class, the
+  # certificate issuer and the backend port are explicit and reviewable.
+  ingress:
+    enabled: false
+
+  db:
+    vendor: postgres
+    host: keycloak-db-rw         # CNPG's always-the-primary Service
+    port: 5432
+    database: keycloak
+    usernameSecret: { name: keycloak-db-app, key: username }
+    passwordSecret: { name: keycloak-db-app, key: password }
+    poolInitialSize: 5
+    poolMinSize: 5
+    poolMaxSize: 30              # 2 replicas x 30 stays well under the database's max_connections
+
+  additionalOptions:
+    - { name: log-console-output, value: json }   # structured logs, ready for Loki
+    - { name: health-enabled, value: "true" }     # probes on the management port (9000)
+    - { name: metrics-enabled, value: "true" }    # scraped once Prometheus exists
+
+  resources:
+    requests: { cpu: 500m, memory: 1Gi }
+    limits: { memory: 1536Mi }   # the JVM sizes its heap from this limit
+
+  # The ServiceMonitor CRD does not exist until the observability phase; flip this on then.
+  serviceMonitor:
+    enabled: false
+
+  # Keep the two replicas on different workers (soft: with one node left they co-locate rather than
+  # leave Keycloak down). Labels are the ones the operator puts on every Keycloak pod.
+  scheduling:
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app: keycloak
+            app.kubernetes.io/instance: keycloak
+            app.kubernetes.io/managed-by: keycloak-operator

@@ -1,0 +1,61 @@
+# PostgreSQL for Keycloak, run by CloudNativePG: 1 primary + 2 streaming replicas on different
+# workers, automatic failover, and credentials the operator generates itself.
+#
+# The operator creates the Secret `keycloak-db-app` (keys: username, password, ...) and the Services
+# `keycloak-db-rw` (always the primary), `-ro` (replicas) and `-r` (any). Keycloak reads the Secret
+# directly (keycloak.yaml), so no database password is ever written down by a human or stored in git.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: keycloak-db
+spec:
+  instances: 3
+
+  # Immutable tag AND digest: a rebuilt upstream image can never change what restarts. Renovate (a
+  # later step) bumps both. PostgreSQL 17 is the line Keycloak is most widely run against.
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.12-202611300810-standard-trixie@sha256:1c5cf41945f978ab5d0147b48f73f5b39baa06c6c7e369726a25645c69db834f
+
+  bootstrap:
+    initdb:
+      database: keycloak
+      owner: keycloak
+      dataChecksums: true        # detect on-disk corruption instead of serving it
+
+  enableSuperuserAccess: false   # nobody needs the `postgres` password; use `kubectl cnpg psql` if you must
+
+  storage:
+    storageClass: longhorn-db    # platform/storage-classes: 2 Longhorn replicas, Retain
+    size: 10Gi
+
+  # Two standbys exist, so require at least ONE of them to confirm every commit before it is
+  # acknowledged: a failover then loses no committed login/session/realm change. The price: if both
+  # standbys are down at once, writes block (reads continue) until one returns. For an identity
+  # provider, refusing writes beats silently losing them; use `preferred` to flip that trade.
+  postgresql:
+    synchronous:
+      method: any
+      number: 1
+      dataDurability: required
+    parameters:
+      max_connections: "100"     # Keycloak's pool is capped at 30 per replica (keycloak.yaml)
+
+  # One instance per worker node, never two on the same machine: a node loss costs one instance.
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
+
+  # Memory request == limit so the kernel never OOM-kills Postgres for borrowing; no CPU limit,
+  # so it is never throttled. The operator also makes the PodDisruptionBudget for us (enablePDB).
+  resources:
+    requests: { cpu: 250m, memory: 1Gi }
+    limits: { memory: 1Gi }
+
+  # Failover and rolling updates: replicas first, then a controlled switchover of the primary.
+  primaryUpdateStrategy: unsupervised
+  primaryUpdateMethod: switchover
+
+  # Metrics (PodMonitor) arrive with Prometheus in the observability phase; backups (WAL archiving
+  # to object storage) in the resilience phase. Both are deliberate TODOs, tracked in docs/roadmap.md.
+  monitoring:
+    enablePodMonitor: false
