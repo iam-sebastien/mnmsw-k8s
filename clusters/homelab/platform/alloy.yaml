@@ -8,6 +8,8 @@ metadata:
     app.kubernetes.io/part-of: platform
   annotations:
     argocd.argoproj.io/sync-wave: "6"
+    # PARKED with the rest of Phase 3, see clusters/homelab/platform/seaweedfs.yaml and docs/roadmap.md.
+    argocd.argoproj.io/skip-reconcile: "true"
 spec:
   project: platform
   sources:

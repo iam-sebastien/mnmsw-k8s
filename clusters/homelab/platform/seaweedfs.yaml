@@ -9,6 +9,12 @@ metadata:
     app.kubernetes.io/part-of: platform
   annotations:
     argocd.argoproj.io/sync-wave: "4"
+    # PARKED (2026-12-05). The control-plane VMs share one HDD with the workers, and bringing this
+    # stack up pushed control-plane IO from 15% to 51% (and failed an etcd readiness check) within
+    # a minute, even for the three tiny master pods. Argo CD skips this Application and its
+    # workloads are scaled to 0 by hand. Un-park by removing this line, but ONLY after the
+    # conditions and the staged procedure in docs/roadmap.md ("Parked: Phase 3 observability").
+    argocd.argoproj.io/skip-reconcile: "true"
 spec:
   project: platform
   sources:
