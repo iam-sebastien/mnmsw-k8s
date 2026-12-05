@@ -1,0 +1,26 @@
+# Public (LAN/tailnet) entry for Keycloak. cert-manager's ingress-shim sees the annotation below and
+# creates a Certificate for the hosts in `tls`, signed by the private CA (ClusterIssuer lab-ca),
+# stored in the Secret `keycloak-tls`, and renews it. That one annotation is the only thing that
+# changes if you later move to a real domain and Let's Encrypt.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: keycloak
+  annotations:
+    cert-manager.io/cluster-issuer: lab-ca
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [keycloak.lab.internal]
+      secretName: keycloak-tls
+  rules:
+    - host: keycloak.lab.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: keycloak-service   # created by the operator: <Keycloak name>-service
+                port: { number: 8080 }

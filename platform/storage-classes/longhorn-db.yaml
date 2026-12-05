@@ -1,0 +1,27 @@
+# Storage class for databases that replicate themselves (CloudNativePG, later maybe others).
+#
+# Why not the default Longhorn class: it keeps 3 copies of every volume. A 3-instance PostgreSQL
+# cluster on top of that stores each row 9 times and pays 9x the write amplification, for no extra
+# safety: Postgres streaming replication already survives the loss of a node. Two Longhorn replicas
+# keep a volume available through a single disk or node fault without the instance having to be
+# rebuilt from the primary, which is the cheap case worth paying for.
+#
+# reclaimPolicy Retain: deleting a PVC (or the whole Cluster) leaves the volume, so a mistake
+# is recoverable. The cost is that you must delete orphaned PVs yourself when you mean it.
+# WaitForFirstConsumer: place the volume where the pod lands, so `dataLocality: best-effort` can keep
+# one replica on the same node as the database (local reads).
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: longhorn-db
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+provisioner: driver.longhorn.io
+allowVolumeExpansion: true
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+parameters:
+  numberOfReplicas: "2"
+  dataLocality: best-effort
+  staleReplicaTimeout: "30"
+  fsType: ext4

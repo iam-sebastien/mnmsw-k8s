@@ -1,0 +1,26 @@
+# Argo CD SSO via Keycloak (wave 6). MANUAL sync, and only after: the realm exists, the client secret
+# is sealed, and scripts/export-lab-ca.sh has put the CA certificate into oidc.config. The local
+# `admin` user is not touched here; keep it until SSO has been proven end to end.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd-config
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+    # Compare only the fields this repo declares; the rest of each ConfigMap is Argo CD's own.
+    argocd.argoproj.io/compare-options: ServerSideDiff=true
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+    targetRevision: main
+    path: platform/argocd-config
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: gitops-system
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true

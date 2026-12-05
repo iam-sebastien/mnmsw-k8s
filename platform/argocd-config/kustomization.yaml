@@ -1,0 +1,49 @@
+# Argo CD's own SSO settings, applied to the ConfigMaps Argo CD already has.
+#
+# These ConfigMaps were created by the Argo CD install, not by this repo. The Application that
+# syncs this directory uses Server-Side Apply, which records ownership PER FIELD: this repo owns
+# only the keys listed below, and everything else in those ConfigMaps (resource customizations,
+# exclusions, ...) stays exactly as the installer left it. That is how you configure a tool with
+# itself without taking over its install. If a key here is removed from git it is NOT removed from
+# the cluster (prune is off); delete it by hand.
+#
+# Why Argo CD is not fully self-managed yet: it is the one component you cannot afford to break
+# mid-sync. Adopting its install manifests comes last (docs/roadmap.md).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: gitops-system
+
+generatorOptions:
+  disableNameSuffixHash: true   # the names are fixed; Argo CD looks them up by name
+  labels:
+    app.kubernetes.io/part-of: argocd
+
+configMapGenerator:
+  - name: argocd-cm
+    literals:
+      - url=https://argocd.lab.internal
+    files:
+      # The whole OIDC provider block. scripts/export-lab-ca.sh appends `rootCA:` (the private
+      # CA's PUBLIC certificate) to it. Until then Argo CD cannot verify Keycloak's certificate,
+      # so SSO fails closed and the local admin login is unaffected.
+      - oidc.config
+  - name: argocd-rbac-cm
+    literals:
+      # Nobody is authorised by default: access comes only from the group mappings in policy.csv.
+      - policy.default=
+      # Read group membership from the `groups` claim Keycloak puts in the token.
+      - scopes=[groups]
+    files:
+      - policy.csv
+  - name: argocd-cmd-params-cm
+    literals:
+      # Traefik terminates TLS, so argocd-server must speak plain HTTP behind it (otherwise it
+      # redirects to HTTPS forever). The Tailscale path keeps working: it also sends plain HTTP.
+      # Needs `kubectl -n gitops-system rollout restart deploy/argocd-server` to take effect.
+      - server.insecure=true
+
+resources:
+  - ingress.yaml
+  # argocd-oidc-keycloak.sealed.yaml (the client secret) is added to this list by
+  # scripts/seal-oidc-secrets.sh.

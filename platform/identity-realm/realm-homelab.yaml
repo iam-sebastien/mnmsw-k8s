@@ -1,0 +1,136 @@
+# The `homelab` realm, as code: realm hardening, the groups that drive authorisation, and the OIDC
+# clients for Argo CD and Grafana.
+#
+# READ THIS BEFORE EDITING: KeycloakRealmImport only CREATES a realm. If `homelab` already exists
+# the import is skipped, so changing this file later does NOT change a running realm. For day-2
+# changes either edit in the admin console and export, or delete the realm and re-import (users
+# are lost); the longer-term answer is keycloak-config-cli or the Terraform provider
+# (docs/phase-2-identity.md, "Limits").
+#
+# Principle: configuration is code, identities are data. There are no users here. You create your
+# own user in the admin console and add it to a group; the groups below carry the permissions.
+#
+# Client secrets come from the Secret `keycloak-client-secrets` (a SealedSecret, written by
+# scripts/seal-oidc-secrets.sh) through `placeholders`: the operator substitutes ${NAME} at import
+# time, so no secret is in git, even encrypted inside this file.
+apiVersion: k8s.keycloak.org/v2beta1
+kind: KeycloakRealmImport
+metadata:
+  name: homelab
+spec:
+  keycloakCRName: keycloak
+  placeholders:
+    ARGOCD_CLIENT_SECRET:
+      secret: { name: keycloak-client-secrets, key: ARGOCD_CLIENT_SECRET }
+    GRAFANA_CLIENT_SECRET:
+      secret: { name: keycloak-client-secrets, key: GRAFANA_CLIENT_SECRET }
+  realm:
+    realm: homelab
+    displayName: Homelab
+    enabled: true
+
+    # --- hardening ---------------------------------------------------------------------------
+    sslRequired: external            # TLS is enforced for everything that isn't localhost/private
+    registrationAllowed: false       # nobody self-registers
+    resetPasswordAllowed: false      # no SMTP yet; turn on together with an email server
+    loginWithEmailAllowed: true
+    duplicateEmailsAllowed: false
+    editUsernameAllowed: false
+    bruteForceProtected: true
+    failureFactor: 5                 # 5 bad passwords ...
+    waitIncrementSeconds: 60         # ... then a growing lockout, up to 15 minutes
+    maxFailureWaitSeconds: 900
+    passwordPolicy: length(12) and notUsername and notEmail
+    # Short tokens, bounded sessions: a stolen access token expires in 5 minutes.
+    accessTokenLifespan: 300
+    ssoSessionIdleTimeout: 1800
+    ssoSessionMaxLifespan: 36000
+    # Audit trail for logins and for every admin-console change.
+    eventsEnabled: true
+    eventsExpiration: 2592000
+    adminEventsEnabled: true
+    adminEventsDetailsEnabled: true
+
+    # --- authorisation groups ----------------------------------------------------------------
+    # Applications map these to their own roles (platform/argocd-config, the Grafana values).
+    groups:
+      - name: argocd-admins
+      - name: argocd-readonly
+      - name: grafana-admins
+      - name: grafana-editors
+      - name: grafana-viewers
+
+    clients:
+      # Argo CD web UI: confidential client, authorization-code flow only.
+      - clientId: argocd
+        name: Argo CD
+        enabled: true
+        protocol: openid-connect
+        publicClient: false
+        clientAuthenticatorType: client-secret
+        secret: "${ARGOCD_CLIENT_SECRET}"
+        standardFlowEnabled: true
+        implicitFlowEnabled: false
+        directAccessGrantsEnabled: false   # no password grant
+        serviceAccountsEnabled: false
+        rootUrl: https://argocd.lab.internal
+        baseUrl: /applications
+        redirectUris:
+          - https://argocd.lab.internal/auth/callback
+        webOrigins:
+          - https://argocd.lab.internal
+        attributes:
+          post.logout.redirect.uris: https://argocd.lab.internal/applications
+        defaultClientScopes: [web-origins, acr, profile, roles, basic, email]
+        # The `groups` claim is added by a mapper on the client itself, so the application doesn't
+        # have to request a `groups` scope (Keycloak rejects unknown scopes with invalid_scope).
+        protocolMappers: &groupsMapper
+          - name: groups
+            protocol: openid-connect
+            protocolMapper: oidc-group-membership-mapper
+            consentRequired: false
+            config:
+              claim.name: groups
+              full.path: "false"          # "argocd-admins", not "/argocd-admins"
+              id.token.claim: "true"
+              access.token.claim: "true"
+              userinfo.token.claim: "true"
+
+      # `argocd login --sso`: a public client (the CLI can't keep a secret), PKCE enforced.
+      - clientId: argocd-cli
+        name: Argo CD CLI
+        enabled: true
+        protocol: openid-connect
+        publicClient: true
+        standardFlowEnabled: true
+        implicitFlowEnabled: false
+        directAccessGrantsEnabled: false
+        redirectUris:
+          - http://localhost:8085/auth/callback
+        attributes:
+          pkce.code.challenge.method: S256
+        defaultClientScopes: [web-origins, acr, profile, roles, basic, email]
+        protocolMappers: *groupsMapper
+
+      # Grafana (installed in the observability phase; the client can exist before it does).
+      - clientId: grafana
+        name: Grafana
+        enabled: true
+        protocol: openid-connect
+        publicClient: false
+        clientAuthenticatorType: client-secret
+        secret: "${GRAFANA_CLIENT_SECRET}"
+        standardFlowEnabled: true
+        implicitFlowEnabled: false
+        directAccessGrantsEnabled: false
+        serviceAccountsEnabled: false
+        rootUrl: https://grafana.lab.internal
+        baseUrl: /
+        redirectUris:
+          - https://grafana.lab.internal/login/generic_oauth
+        webOrigins:
+          - https://grafana.lab.internal
+        attributes:
+          post.logout.redirect.uris: https://grafana.lab.internal/login
+        defaultClientScopes: [web-origins, acr, profile, roles, basic, email]
+        protocolMappers: *groupsMapper

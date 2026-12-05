@@ -1,0 +1,43 @@
+# Keycloak operator 26.8.2, installed from the upstream release manifests pinned to that tag (the
+# same files upstream's own kustomization.yml uses). Pinned tag + remote base keeps ~1 MB of CRD
+# YAML out of this repo; bump the version string in all five URLs together, and read the release
+# notes first: the operator and the Keycloak image it deploys move in lockstep.
+#
+# This REPLACES the hand-installed OLM-style operator in `my-keycloak-operator` (v26.6.4). That one
+# watches only its own namespace, so the two never touch each other's resources; retire the old one
+# after the new stack works (docs/phase-2-identity.md). The CRDs are shared cluster-wide: syncing
+# this adopts them (same names, v2beta1 + v2alpha1 still served), it does not duplicate them.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: identity   # rewrites every namespaced object and the RoleBinding subjects
+
+resources:
+  - https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/26.8.2/kubernetes/keycloaks.k8s.keycloak.org-v1.yml
+  - https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/26.8.2/kubernetes/keycloakrealmimports.k8s.keycloak.org-v1.yml
+  - https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/26.8.2/kubernetes/keycloakoidcclients.k8s.keycloak.org-v1.yml
+  - https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/26.8.2/kubernetes/keycloaksamlclients.k8s.keycloak.org-v1.yml
+  - https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/26.8.2/kubernetes/kubernetes.yml
+
+patches:
+  # kustomize's namespace transformer does NOT rewrite the subject of this ClusterRoleBinding, which
+  # upstream hard-codes to `keycloak` (upstream's own kustomization.yml works around it with a
+  # transformer). Left alone, the operator would run without its cluster-scoped permission.
+  - target: { kind: ClusterRoleBinding, name: keycloak-operator-clusterrole-binding }
+    patch: |-
+      - op: replace
+        path: /subjects/0/namespace
+        value: identity
+  # Upstream ships no securityContext. Drop everything the operator doesn't need. (runAsNonRoot is
+  # left to the image: forcing it fails if the image's USER is not numeric.)
+  - target: { kind: Deployment, name: keycloak-operator }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/securityContext
+        value:
+          allowPrivilegeEscalation: false
+          capabilities: { drop: [ALL] }
+          seccompProfile: { type: RuntimeDefault }
+      - op: replace
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: IfNotPresent
