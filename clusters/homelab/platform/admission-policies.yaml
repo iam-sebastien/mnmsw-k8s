@@ -1,0 +1,35 @@
+# Admission guardrails: six native ValidatingAdmissionPolicies in Warn/Audit mode (wave 7).
+# MANUAL sync, on purpose. Merging a PR creates this Application object and nothing else; the
+# policies reach the cluster only when someone presses Sync. Read docs/policy.md first: what each
+# rule flags, how to see the violations, how to roll back, and what could not be checked offline.
+# Even once synced, no binding can reject a request: the actions are [Warn, Audit], never Deny.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: admission-policies
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "7"
+    # The API server fills in defaults on these objects (matchPolicy, scope, selectors). Compare only
+    # what this repo declares, by asking the server to dry-run the apply, instead of reporting that
+    # defaulting as drift.
+    argocd.argoproj.io/compare-options: ServerSideDiff=true
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+    targetRevision: main
+    path: platform/admission-policies
+  # Cluster-scoped objects, so no destination namespace (same as platform-namespaces).
+  destination:
+    server: https://kubernetes.default.svc
+  # No `automated`, and prune stays off for a sync pressed in the UI: removing a file from git does
+  # not delete its object. To take a binding out of service, delete it by hand (docs/policy.md,
+  # "Rolling back"); nothing here will put it back until someone syncs on purpose.
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true
+      # argocd-config also sets DisableClientSideApplyMigration, because it adopts ConfigMaps an
+      # earlier `kubectl apply` created. These objects are new, so there is nothing to adopt.

@@ -1,0 +1,74 @@
+# Production guardrails as native Kubernetes admission policy (ValidatingAdmissionPolicy, CEL).
+# What each rule does, why Warn/Audit first and how to graduate or roll back: docs/policy.md.
+#
+# Six policies, each with a binding whose actions are [Warn, Audit] and never Deny. Merging a PR
+# that touches this directory changes nothing on the cluster by itself: the Application that syncs
+# it (clusters/homelab/platform/admission-policies.yaml) is manual.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: kubernetes-platform
+
+resources:
+  - disallow-latest-tag.yaml
+  - require-requests-limits.yaml
+  - disallow-privileged.yaml
+  - disallow-host-namespaces.yaml
+  - disallow-hostpath.yaml
+  - require-run-as-non-root.yaml
+
+# THE EXEMPTION LIST, in one place. Every *-warn binding gets this namespaceSelector, so the
+# policies skip the namespaces that run the platform itself: Longhorn, MetalLB, the Tailscale
+# operator, node agents and the control plane legitimately use hostPath, host networking and
+# privileged containers, and flagging them every day would only teach people to ignore warnings.
+#
+#   - Kubernetes' own:        kube-system, kube-public, kube-node-lease
+#   - Created by Helm charts: longhorn-system
+#   - platform/namespaces/:   everything labelled `type: platform` there
+#   - Deliberately NOT listed: default, app-dev, app-staging, app-prod and any other namespace made
+#     by hand (studyapps, databases): that is where the findings are wanted.
+#
+# The list is by NAME (the kubernetes.io/metadata.name label every namespace gets automatically),
+# not by a `type: platform` label: an exemption should be a deliberate line in a git diff, not a
+# side effect of labelling a namespace. Add a namespace here when platform/namespaces gains one that
+# runs infrastructure. Removing a name is progress; adding one should need a reason.
+#
+# This only matches bindings named *-warn. A binding made later to graduate one namespace to Deny
+# (docs/policy.md) carries its own selector and is not touched by it.
+patches:
+  - target:
+      group: admissionregistration.k8s.io
+      version: v1
+      kind: ValidatingAdmissionPolicyBinding
+      name: ".*-warn"
+    patch: |-
+      - op: add
+        path: /spec/matchResources
+        value:
+          namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: NotIn
+                values:
+                  - kube-system
+                  - kube-public
+                  - kube-node-lease
+                  - longhorn-system
+                  - backup-system
+                  - cert-manager
+                  - cnpg-system
+                  - dns-system
+                  - gitops-system
+                  - identity
+                  - ingress-nginx
+                  - logging
+                  - metallb-system
+                  - monitoring
+                  - platform
+                  - security-system
+                  - storage-system
+                  - tailscale
+                  - tracing
+                  - traefik

@@ -7,6 +7,7 @@ kind: Kustomization
 #   -> 3 cert-manager-config / traefik / lab-dns / lab-ingress / storage-classes / tailscale-subnet-router
 #   -> 4 identity (Keycloak + PostgreSQL) / kube-prometheus-stack / seaweedfs (S3 store + its credentials)
 #   -> 5 identity-realm (manual) / loki / tempo -> 6 argocd-config (manual) / alloy
+#   -> 7 admission-policies (manual)
 # Waves order the creation of the Application objects; each Application then syncs on its own and
 # retries until what it depends on exists (see docs/bootstrap.md, "Ordering").
 resources:
@@ -36,3 +37,4 @@ resources:
   - loki.yaml
   - tempo.yaml
   - alloy.yaml
+  - admission-policies.yaml

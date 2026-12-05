@@ -1,0 +1,71 @@
+# Disallow sharing the node's network, process or IPC namespace.
+#
+# WHAT: a pod may not set hostNetwork, hostPID or hostIPC to true. They are three separate
+# validations, so a pod that does all three gets three warnings, each saying what that one exposes.
+#
+# PROTECTS AGAINST:
+#   - hostNetwork: the pod sits on the node's own network stack. It can reach services bound to
+#     localhost on the node (on a kubeadm control-plane node that includes etcd and the
+#     controller-manager and scheduler endpoints), sniff node traffic, and bypass NetworkPolicy.
+#     It also claims node ports, which collide.
+#   - hostPID: the pod can see, and with enough rights signal or ptrace, every process on the node,
+#     including other pods' and the kubelet's.
+#   - hostIPC: the pod shares the node's shared memory and message queues with whatever else is there.
+# Node-level agents (node-exporter, the CNI, a log shipper) legitimately need some of these; they run
+# in the exempt namespaces.
+#
+# Pod Security Admission `baseline` forbids all three where it is enforced (app-*); this covers the
+# rest. The `podSpec` variable is explained in disallow-latest-tag.yaml.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: disallow-host-namespaces
+spec:
+  failurePolicy: Fail   # safe only while no binding has Deny; see disallow-latest-tag.yaml
+  matchConstraints:
+    matchPolicy: Equivalent
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+        scope: "Namespaced"
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "statefulsets", "daemonsets"]
+        scope: "Namespaced"
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs", "cronjobs"]
+        scope: "Namespaced"
+  variables:
+    - name: podSpec
+      expression: >-
+        request.kind.kind == 'Pod' ? dyn(object).spec :
+        request.kind.kind == 'CronJob' ? dyn(object).spec.jobTemplate.spec.template.spec :
+        dyn(object).spec.template.spec
+    # Each field is optional and defaults to false, so "absent" and "false" both pass.
+    - name: hostNetwork
+      expression: has(variables.podSpec.hostNetwork) && variables.podSpec.hostNetwork == true
+    - name: hostPID
+      expression: has(variables.podSpec.hostPID) && variables.podSpec.hostPID == true
+    - name: hostIPC
+      expression: has(variables.podSpec.hostIPC) && variables.podSpec.hostIPC == true
+  validations:
+    - expression: "!variables.hostNetwork"
+      message: "hostNetwork: true puts the pod on the node's own network stack: it can reach node-local services and bypass NetworkPolicy."
+    - expression: "!variables.hostPID"
+      message: "hostPID: true lets the pod see and signal every process on the node, including the kubelet."
+    - expression: "!variables.hostIPC"
+      message: "hostIPC: true shares the node's shared memory and IPC objects with the pod."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: disallow-host-namespaces-warn
+spec:
+  policyName: disallow-host-namespaces
+  validationActions: [Warn, Audit]   # never Deny here; see docs/policy.md
+  # matchResources (the exempt namespaces) is added by the patch in kustomization.yaml.

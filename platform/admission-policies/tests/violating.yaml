@@ -1,0 +1,107 @@
+# TEST FIXTURE, never deployed (no kustomization references this directory).
+# Three objects that break every policy at once, one per shape the policies read: a Deployment
+# (pod spec under spec.template), a CronJob (one level deeper) and a bare Pod (spec directly).
+#
+#   kubectl apply --dry-run=server -n default -f platform/admission-policies/tests/violating.yaml
+#
+# Expected: EACH of the three objects prints 8 warnings, all starting with
+# "Validation failed for ValidatingAdmissionPolicy":
+#   disallow-latest-tag (1)       names  init (busybox)  and  app (nginx:latest)
+#   require-requests-limits (1)   names  init, app
+#   disallow-privileged (1)       names  app
+#   disallow-host-namespaces (3)  one each for hostNetwork, hostPID, hostIPC
+#   disallow-hostpath (1)         names  host-logs -> /var/log
+#   require-run-as-non-root (1)   names  init, app
+# If one policy is missing for one object, that policy's path for that shape is wrong. If a warning
+# reads "expression failed" or "no such key", a field name in the policy has a typo.
+#
+# Run it only with --dry-run=server, in a namespace that is not exempt and carries no enforcing Pod
+# Security label (default is fine; app-* would be refused by Pod Security before these policies run).
+# DANGEROUS if applied for real: privileged, host namespaces, hostPath. It is made inert on purpose:
+# replicas 0, a suspended CronJob, and a Pod whose nodeSelector matches no node.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: policy-test-violating
+  labels:
+    policy-test: "true"
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app: policy-test-violating
+  template:
+    metadata:
+      labels:
+        app: policy-test-violating
+    spec:
+      hostNetwork: true
+      hostPID: true
+      hostIPC: true
+      volumes:
+        - name: host-logs
+          hostPath:
+            path: /var/log
+      initContainers:
+        - name: init
+          image: busybox
+      containers:
+        - name: app
+          image: nginx:latest
+          securityContext:
+            privileged: true
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: policy-test-violating
+  labels:
+    policy-test: "true"
+spec:
+  schedule: "0 0 1 1 *"
+  suspend: true
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          hostNetwork: true
+          hostPID: true
+          hostIPC: true
+          volumes:
+            - name: host-logs
+              hostPath:
+                path: /var/log
+          initContainers:
+            - name: init
+              image: busybox
+          containers:
+            - name: app
+              image: nginx:latest
+              securityContext:
+                privileged: true
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: policy-test-violating
+  labels:
+    policy-test: "true"
+spec:
+  nodeSelector:
+    policy-test/never-matches: "true"   # stays Pending forever; no kubelet ever sees it
+  hostNetwork: true
+  hostPID: true
+  hostIPC: true
+  volumes:
+    - name: host-logs
+      hostPath:
+        path: /var/log
+  initContainers:
+    - name: init
+      image: busybox
+  containers:
+    - name: app
+      image: nginx:latest
+      securityContext:
+        privileged: true

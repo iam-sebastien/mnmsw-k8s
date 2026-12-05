@@ -1,0 +1,71 @@
+# Disallow privileged containers.
+#
+# WHAT: no container (init containers included) may set securityContext.privileged: true.
+#
+# PROTECTS AGAINST: a privileged container has almost every Linux capability and access to the
+# host's devices, so a compromise of that one pod is a compromise of the node, and from a node
+# (kubelet credentials, other pods' service-account tokens) often of the cluster. Almost nothing
+# that is not infrastructure needs it. The infrastructure that does (Longhorn, MetalLB, the
+# Tailscale operator) lives in the exempt namespaces.
+#
+# Pod Security Admission already enforces `baseline` on app-dev/staging/prod (platform/namespaces),
+# which forbids this too. This policy is the net for every namespace that carries no Pod Security
+# label (default, and any namespace created by hand), and it names the offending container in the
+# warning.
+#
+# The `podSpec` and `containers` variables are explained in disallow-latest-tag.yaml.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: disallow-privileged
+spec:
+  failurePolicy: Fail   # safe only while no binding has Deny; see disallow-latest-tag.yaml
+  matchConstraints:
+    matchPolicy: Equivalent
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+        scope: "Namespaced"
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "statefulsets", "daemonsets"]
+        scope: "Namespaced"
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs", "cronjobs"]
+        scope: "Namespaced"
+  variables:
+    - name: podSpec
+      expression: >-
+        request.kind.kind == 'Pod' ? dyn(object).spec :
+        request.kind.kind == 'CronJob' ? dyn(object).spec.jobTemplate.spec.template.spec :
+        dyn(object).spec.template.spec
+    - name: containers
+      expression: >-
+        variables.podSpec.containers +
+        (has(variables.podSpec.initContainers) ? variables.podSpec.initContainers : [])
+    # has() guards each optional level: most containers set no securityContext at all.
+    - name: privileged
+      expression: >-
+        variables.containers.filter(c,
+          has(c.securityContext) && has(c.securityContext.privileged) &&
+          c.securityContext.privileged == true)
+  validations:
+    - expression: variables.privileged.size() == 0
+      message: "Privileged containers can take over the node they run on. Drop securityContext.privileged, or add only the specific capability needed."
+      messageExpression: >-
+        'Privileged containers can take over the node they run on. Drop securityContext.privileged, or add only the specific capability needed. Privileged: ' +
+        variables.privileged.map(c, c.name).join(', ')
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: disallow-privileged-warn
+spec:
+  policyName: disallow-privileged
+  validationActions: [Warn, Audit]   # never Deny here; see docs/policy.md
+  # matchResources (the exempt namespaces) is added by the patch in kustomization.yaml.

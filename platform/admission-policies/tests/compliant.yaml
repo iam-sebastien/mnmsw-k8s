@@ -1,0 +1,81 @@
+# TEST FIXTURE, never deployed (no kustomization references this directory).
+# Three objects that satisfy all six policies, one per shape the policies read: a Deployment (pod
+# spec under spec.template), a CronJob (one level deeper) and a bare Pod (spec directly).
+# Expected result of the command below: NO "Warning:" lines.
+#
+#   kubectl apply --dry-run=server -n default -f platform/admission-policies/tests/compliant.yaml
+#
+# Run it only with --dry-run=server, in a namespace that is not exempt and carries no enforcing Pod
+# Security label (default is fine). Even so, nothing here could run if it were applied for real:
+# replicas 0, a suspended CronJob, and a Pod whose nodeSelector matches no node.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: policy-test-compliant
+  labels:
+    policy-test: "true"
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app: policy-test-compliant
+  template:
+    metadata:
+      labels:
+        app: policy-test-compliant
+    spec:
+      securityContext:
+        runAsNonRoot: true   # pod-level: inherited by both containers below
+      initContainers:
+        - name: init
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests: {cpu: 10m, memory: 8Mi}
+            limits: {cpu: 50m, memory: 16Mi}
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests: {cpu: 10m, memory: 8Mi}
+            limits: {cpu: 50m, memory: 16Mi}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: policy-test-compliant
+  labels:
+    policy-test: "true"
+spec:
+  schedule: "0 0 1 1 *"
+  suspend: true
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: app
+              image: registry.k8s.io/pause:3.10
+              resources:
+                requests: {cpu: 10m, memory: 8Mi}
+                limits: {cpu: 50m, memory: 16Mi}
+              securityContext:
+                runAsNonRoot: true   # container-level this time
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: policy-test-compliant
+  labels:
+    policy-test: "true"
+spec:
+  nodeSelector:
+    policy-test/never-matches: "true"   # stays Pending forever; no kubelet ever sees it
+  containers:
+    - name: app
+      image: registry.k8s.io/pause:3.10@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      resources:
+        requests: {cpu: 10m, memory: 8Mi}
+        limits: {cpu: 50m, memory: 16Mi}
+      securityContext:
+        runAsNonRoot: true
