@@ -1,0 +1,12 @@
+# Helm values for the Longhorn chart, consumed by clusters/homelab/platform/longhorn.yaml
+# (Argo CD multi-source: chart from charts.longhorn.io, values from this repo).
+#
+# These MUST match what the release was installed with, otherwise syncing "adopts" the release
+# and silently changes it. Only one non-default value was ever set:
+preUpgradeChecker:
+  jobEnabled: false
+
+# Next step (docs/roadmap.md): a backup target pointing at MinIO.
+# defaultSettings:
+#   backupTarget: s3://longhorn-backups@us-east-1/
+#   backupTargetCredentialSecret: longhorn-backup-credentials   # Secret created out-of-band

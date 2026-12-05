@@ -1,0 +1,23 @@
+# Subnet router for 10.10.10.100/32, run by the Tailscale operator.
+#
+# Replaces the hand-applied Deployment `kube-system/tailscale-subnet-router`, which authenticated
+# with a plain-text auth key in its env. A Connector needs NO auth key: the operator mints a
+# short-lived key per pod from its own OAuth client, so there is nothing to store, rotate or leak.
+#
+# Connector is cluster-scoped (no namespace here). The operator creates the actual pod as a
+# StatefulSet in the `tailscale` namespace, next to the other `ts-*` proxies.
+apiVersion: tailscale.com/v1alpha1
+kind: Connector
+metadata:
+  name: lan-subnet-router
+spec:
+  # A name of its own, so the device is easy to find in the console and could never be confused
+  # with (or renamed `...-1` because of) a leftover router device.
+  hostname: lan-subnet-router
+  # The operator's OAuth client must own this tag (tag:k8s-operator in tagOwners); the ProxyGroup
+  # in platform/tailscale already uses it. This is also the CRD default; explicit on purpose.
+  tags:
+    - tag:k8s
+  subnetRouter:
+    advertiseRoutes:
+      - 10.10.10.100/32

@@ -1,0 +1,32 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - serviceaccount.yaml
+  - rbac.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+
+# Pin the image. `:latest` + imagePullPolicy: Always (the old setup) means a pod restart can
+# silently change versions. This digest is what was running on 2026-12-05; bump it deliberately
+# (Renovate can automate this, see docs/roadmap.md).
+images:
+  - name: ghcr.io/gethomepage/homepage
+    digest: sha256:019d8f063a7299e7c1c51ee4a70b692291809af3244894fbec2c2ac7d1f71b18
+
+# Generated ConfigMap gets a content-hash suffix, so editing a file under config/ renames the
+# ConfigMap, changes the pod template and triggers a rolling restart (subPath mounts never
+# live-reload otherwise). Every key below is mounted by deployment.yaml; empty keys must exist.
+configMapGenerator:
+  - name: homepage-config
+    files:
+      - config/settings.yaml
+      - config/services.yaml
+      - config/widgets.yaml
+      - config/kubernetes.yaml
+    literals:
+      - bookmarks.yaml=
+      - docker.yaml=
+      - custom.css=
+      - custom.js=

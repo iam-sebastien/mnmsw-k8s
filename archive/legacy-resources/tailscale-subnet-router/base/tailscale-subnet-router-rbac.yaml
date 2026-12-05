@@ -1,0 +1,35 @@
+# tailscale-rbac.yaml (Consolidated Role for Subnet Router)
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tailscale-subnet-router-role
+  namespace: tailscale
+rules:
+# 1. Secret Permissions (CRITICAL FIX - Allows persistence)
+- apiGroups: [""]
+  resources: ["secrets"]
+  # By omitting resourceNames, the Pod can now manage (create/read/update/delete)
+  # the 'tailscale-machine-key-k8s-subnet-router' state secret.
+  verbs: ["get", "create", "update", "patch", "delete"] 
+  
+# 2. Event Permissions (Recommended for logging/debugging)
+- apiGroups: [""]
+  resources: ["events"]
+  verbs: ["get", "create", "patch", "update", "delete"]
+
+--- 
+# RoleBinding remains the same, linking the ServiceAccount to the Role
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tailscale-subnet-router-binding
+  namespace: tailscale
+subjects:
+- kind: ServiceAccount
+  name: tailscale-sa 
+  namespace: tailscale
+roleRef:
+  kind: Role
+  name: tailscale-subnet-router-role
+  apiGroup: rbac.authorization.k8s.io

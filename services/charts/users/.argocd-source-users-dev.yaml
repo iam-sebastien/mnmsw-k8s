@@ -1,0 +1,20 @@
+helm:
+  parameters:
+  - name: image.repository
+    value: sebastine/project-tsukinome-features
+    forcestring: false
+  - name: service.port
+    value: "8000"
+    forcestring: false
+  - name: livenessProbe.httpGet.path
+    value: /healthz
+    forcestring: false
+  - name: readinessProbe.httpGet.path
+    value: /healthz
+    forcestring: false
+  - name: image.tag
+    value: v1.1.0
+    forcestring: true
+  - name: image.name
+    value: sebastine/project-tsukinome-features
+    forcestring: true

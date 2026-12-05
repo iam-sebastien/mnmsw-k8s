@@ -1,0 +1,39 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ns-app-dev.yaml
+  - ns-app-prod.yaml
+  - ns-app-staging.yaml
+  - ns-backup-system.yaml
+  - ns-cert-manager.yaml
+  - ns-gitops-system.yaml
+  - ns-ingress-nginx.yaml
+  - ns-logging.yaml
+  - ns-metallb-system.yaml
+  - ns-monitoring.yaml
+  - ns-platform.yaml
+  - ns-security-system.yaml
+  - ns-storage-system.yaml
+  - ns-tailscale.yaml
+  - ns-tracing.yaml
+
+# Pod Security Admission for workload namespaces (type=application). Nothing runs in them yet,
+# so enforcing `baseline` is safe today and catches privileged/hostPath pods before they land.
+# `restricted` is only warn/audit for now; tighten to enforce once the charts set securityContext.
+# Platform namespaces are deliberately NOT labelled: Longhorn, MetalLB and Tailscale need
+# privileged pods.
+patches:
+  - target:
+      kind: Namespace
+      labelSelector: type=application
+    patch: |-
+      - op: add
+        path: /metadata/labels/pod-security.kubernetes.io~1enforce
+        value: baseline
+      - op: add
+        path: /metadata/labels/pod-security.kubernetes.io~1warn
+        value: restricted
+      - op: add
+        path: /metadata/labels/pod-security.kubernetes.io~1audit
+        value: restricted

@@ -1,0 +1,32 @@
+# The ONLY manifest you apply by hand (see docs/bootstrap.md):
+#
+#     kubectl apply -f bootstrap/root-app.yaml
+#
+# It points Argo CD at clusters/homelab/, which declares every other Application. From then on
+# the cluster is changed by merging to `main`, not by running kubectl.
+#
+# Deliberately NOT done here:
+#   * no `resources-finalizer`: deleting this Application must never cascade-delete the platform
+#     (Longhorn volumes, namespaces, ...).
+#   * `prune: false`: removing a file from git will not delete the Application object; delete it
+#     explicitly once you are sure.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: gitops-system   # Argo CD runs in gitops-system on this cluster (not `argocd`)
+  labels:
+    app.kubernetes.io/part-of: gitops
+spec:
+  project: default           # the AppProjects below are created BY this app, so it can't use them
+  source:
+    repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+    targetRevision: main
+    path: clusters/homelab
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: gitops-system
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true

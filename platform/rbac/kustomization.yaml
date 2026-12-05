@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - cluster/cluster-platform-admins.yaml
+  - cluster/cluster-readonly.yaml
+  - namespaces/app-dev/developers-edit.yaml
+  - namespaces/app-dev/sre-edit.yaml
+  - namespaces/app-prod/developers-view.yaml
+  - namespaces/app-prod/sre-admin.yaml
+  - namespaces/app-staging/developers-edit.yaml
+  - namespaces/app-staging/sre-edit.yaml
+  - namespaces/gitops-system/developers-view.yaml
+  - namespaces/gitops-system/sre-admin.yaml
+  - namespaces/logging/developers-view.yaml
+  - namespaces/logging/sre-admin.yaml
+  - namespaces/monitoring/developers-view.yaml
+  - namespaces/monitoring/sre-admin.yaml

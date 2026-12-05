@@ -1,0 +1,27 @@
+# App-of-apps for one environment: syncs services/envs/dev/*/application.yaml, i.e. one
+# Application per microservice. `payments` is intentionally switched off (application.yaml.no).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: services-dev
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: services
+spec:
+  project: platform          # creates Application objects in gitops-system
+  source:
+    repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+    targetRevision: main
+    path: services/envs/dev
+    directory:
+      recurse: true
+      include: "*.yaml"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: gitops-system
+  # No finalizer, prune: false - removing a file from git never deletes a running service
+  # by accident; delete the Application explicitly instead.
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true

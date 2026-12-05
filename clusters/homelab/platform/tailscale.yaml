@@ -1,0 +1,24 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tailscale-config
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+    targetRevision: main
+    path: platform/tailscale
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: tailscale
+  # MANUAL sync: the ProxyGroup is how YOU reach the API server. Read the diff first: the spec
+  # is identical to live; the only change is dropping a stray `app: tailscale-subnet-router`
+  # label (a leftover from the old kustomization).
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true

@@ -1,0 +1,25 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: services-prod
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: services
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+    targetRevision: main
+    path: services/envs/prod
+    directory:
+      recurse: true
+      include: "*.yaml"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: gitops-system
+  # Production changes only arrive via a reviewed PR to main (scripts/gitops.py `push` opens
+  # one), so there is no human sync step - but also no prune, ever, from this level.
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true

@@ -1,0 +1,30 @@
+name: validate
+
+# Gate for `main`: Argo CD syncs whatever is merged, so PRs must prove manifests still build and
+# no credential slipped in. NOTE: written alongside the restructure and not yet run on GitHub.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  manifests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # kubectl (with built-in kustomize) is preinstalled on GitHub-hosted Ubuntu runners.
+      - run: ./scripts/validate.sh
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Free for personal accounts; organisation-owned repos need a GITLEAKS_LICENSE secret.
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

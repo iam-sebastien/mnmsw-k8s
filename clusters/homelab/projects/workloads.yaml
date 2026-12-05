@@ -1,0 +1,28 @@
+# Trust boundary for application workloads: confined to the app-* namespaces, cannot create
+# cluster-scoped resources, and cannot touch quotas (those belong to the platform).
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: workloads
+  namespace: gitops-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: Application workloads in the app-* environment namespaces
+  sourceRepos:
+    - https://github.com/iam-sebastien/mnmsw-k8s.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: app-dev
+    - server: https://kubernetes.default.svc
+      namespace: app-staging
+    - server: https://kubernetes.default.svc
+      namespace: app-prod
+  clusterResourceWhitelist: []
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota
+    - group: ""
+      kind: LimitRange
+  orphanedResources:
+    warn: true

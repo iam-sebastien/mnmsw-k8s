@@ -1,0 +1,23 @@
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Secrets: never commit plaintext. Commit encrypted (SealedSecret / SOPS) or *.example.yaml templates.
+*.secret.yaml
+*.secret.yml
+secrets/
+.env
+kubeconfig
+kubeconfig-*
+*.kubeconfig
+*.pem
+*.key
+*.age
+
+# Python (scripts/gitops.py)
+__pycache__/
+.venv/
+
+# Local-only recovery material (raw cluster dump, original secret file). Never push.
+/archive/homepage-recovery/

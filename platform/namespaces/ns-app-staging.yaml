@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: app-staging
+  labels:
+    type: application
+    environment: staging
+    app.kubernetes.io/part-of: kubernetes-apps

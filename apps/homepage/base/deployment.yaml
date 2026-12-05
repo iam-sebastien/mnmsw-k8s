@@ -1,0 +1,86 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: homepage
+  labels:
+    app: homepage
+    app.kubernetes.io/name: homepage
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app: homepage
+      app.kubernetes.io/name: homepage
+  template:
+    metadata:
+      labels:
+        app: homepage
+        app.kubernetes.io/name: homepage
+    spec:
+      serviceAccountName: homepage
+      # Needed: kubernetes.yaml sets `mode: cluster`, so homepage talks to the API server.
+      automountServiceAccountToken: true
+      # A Service called "homepage" would otherwise inject HOMEPAGE_* env vars into the pod.
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: homepage
+          # Tag/digest is pinned in kustomization.yaml (`images:`), not here.
+          image: ghcr.io/gethomepage/homepage
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          envFrom:
+            # Non-secret settings: HOMEPAGE_ALLOWED_HOSTS and HOMEPAGE_VAR_* URLs (overlay-generated).
+            - configMapRef:
+                name: homepage-env
+            # Optional API keys/tokens for widgets. Never commit these; see
+            # overlays/prod/homepage-secret.example.yaml and docs/security.md.
+            - secretRef:
+                name: homepage-secret
+                optional: true
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          volumeMounts:
+            - { name: config, mountPath: /app/config/custom.js,      subPath: custom.js }
+            - { name: config, mountPath: /app/config/custom.css,     subPath: custom.css }
+            - { name: config, mountPath: /app/config/bookmarks.yaml, subPath: bookmarks.yaml }
+            - { name: config, mountPath: /app/config/docker.yaml,    subPath: docker.yaml }
+            - { name: config, mountPath: /app/config/kubernetes.yaml, subPath: kubernetes.yaml }
+            - { name: config, mountPath: /app/config/services.yaml,  subPath: services.yaml }
+            - { name: config, mountPath: /app/config/settings.yaml,  subPath: settings.yaml }
+            - { name: config, mountPath: /app/config/widgets.yaml,   subPath: widgets.yaml }
+            - { name: logs,   mountPath: /app/config/logs }
+      volumes:
+        - name: config
+          configMap:
+            name: homepage-config
+        - name: logs
+          emptyDir: {}

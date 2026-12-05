@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: metallb-config
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+    targetRevision: main
+    path: platform/metallb
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: metallb-system
+  # MANUAL sync on purpose: this creates the first IPAddressPool on the cluster, which will make
+  # MetalLB assign an address to ingress-nginx's LoadBalancer Service. Confirm the range first.
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true

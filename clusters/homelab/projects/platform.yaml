@@ -1,0 +1,22 @@
+# Trust boundary for cluster platform components: may create cluster-scoped resources
+# (namespaces, RBAC, CRs) anywhere, but only from this repo and the listed Helm repos.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: gitops-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"   # projects first, then the Applications that use them
+spec:
+  description: Cluster platform (namespaces, RBAC, networking, storage, dashboards)
+  sourceRepos:
+    - https://github.com/iam-sebastien/mnmsw-k8s.git
+    - https://charts.longhorn.io/
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: "*"
+  clusterResourceWhitelist:
+    - group: "*"
+      kind: "*"
+  orphanedResources:
+    warn: true
