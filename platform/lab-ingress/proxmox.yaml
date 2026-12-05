@@ -5,6 +5,9 @@
 # answers on 8006). The client only ever talks to Traefik (10.10.10.200), which is reachable from the
 # tailnet through the subnet-router Connector; the Traefik -> Proxmox hop stays on the LAN.
 #
+# The EndpointSlice is NOT in this file: Argo CD ignores that kind by default, so it would never be
+# applied (Traefik would answer 503). It lives in manual/proxmox-endpointslice.yaml, applied by hand.
+#
 # Proxmox serves its own self-signed certificate, so the ServersTransport skips verifying it on that
 # one hop. That weakens it from "verified" to "encrypted only", on a LAN, towards a host that already
 # has the same login page open to that LAN on port 8006. Replace it with `rootCAs` (the Proxmox CA,
@@ -17,26 +20,16 @@ kind: Service
 metadata:
   name: proxmox
   namespace: platform
+  annotations:
+    # These two are SERVICE annotations in Traefik's Ingress provider; on the Ingress they are
+    # silently ignored (Traefik then verifies Proxmox's self-signed cert and answers 500).
+    traefik.ingress.kubernetes.io/service.serversscheme: https
+    traefik.ingress.kubernetes.io/service.serverstransport: platform-proxmox@kubernetescrd
 spec:
   ports:
     - name: https
       port: 8006
       targetPort: 8006
----
-apiVersion: discovery.k8s.io/v1
-kind: EndpointSlice
-metadata:
-  name: proxmox
-  namespace: platform
-  labels:
-    kubernetes.io/service-name: proxmox
-addressType: IPv4
-ports:
-  - name: https
-    port: 8006
-    protocol: TCP
-endpoints:
-  - addresses: ["10.0.0.219"]
 ---
 apiVersion: traefik.io/v1alpha1
 kind: ServersTransport
@@ -54,8 +47,6 @@ metadata:
   annotations:
     cert-manager.io/cluster-issuer: lab-ca
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
-    traefik.ingress.kubernetes.io/service.serversscheme: https
-    traefik.ingress.kubernetes.io/service.serverstransport: platform-proxmox@kubernetescrd
 spec:
   ingressClassName: traefik
   tls:
