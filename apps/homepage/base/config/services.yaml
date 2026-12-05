@@ -52,6 +52,12 @@
         href: https://hub.docker.com
         description: docker images
 
+- Identity:
+    - Keycloak:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/keycloak/default.svg
+        href: "{{HOMEPAGE_VAR_KEYCLOAK_URL}}"
+        description: single sign-on
+
 - Monitoring:
     - Prometheus:
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/prometheus/default.svg
