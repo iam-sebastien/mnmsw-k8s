@@ -52,9 +52,9 @@ spec:
     requests: { cpu: 500m, memory: 1Gi }
     limits: { memory: 1536Mi }   # the JVM sizes its heap from this limit
 
-  # The ServiceMonitor CRD does not exist until the observability phase; flip this on then.
+  # The operator creates a ServiceMonitor for the management port (9000) metrics.
   serviceMonitor:
-    enabled: false
+    enabled: true
 
   # Keep the two replicas on different workers (soft: with one node left they co-locate rather than
   # leave Keycloak down). Labels are the ones the operator puts on every Keycloak pod.

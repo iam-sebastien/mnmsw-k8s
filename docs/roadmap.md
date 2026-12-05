@@ -13,7 +13,9 @@ The full plan is five phases, each on its own branch and PR (you merge, Argo CD 
 2. **Identity**: CloudNativePG (3-instance Postgres), Keycloak with the realm as code, SSO for Argo CD
    and Grafana: written and validated, awaiting Phase 1. See [phase-2-identity.md](phase-2-identity.md)
    (Grafana's side lands with phase 3).
-3. **Observability**: kube-prometheus-stack, Loki + Alloy, Tempo, an in-cluster S3 store.
+3. **Observability**: kube-prometheus-stack (Grafana signs in through Keycloak), Loki + Alloy, Tempo,
+   an in-cluster S3 store (SeaweedFS), and metrics switched on in the earlier phases: written and
+   validated, awaiting Phase 2. See [phase-3-observability.md](phase-3-observability.md).
 4. **Resilience**: Longhorn / Postgres / etcd backups, Velero, one restore drill.
 5. **Hardening and delivery**: Kyverno, quotas, Argo CD notifications, CI/CD, an enforcing CNI.
 

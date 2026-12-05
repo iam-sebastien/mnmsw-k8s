@@ -1,0 +1,257 @@
+# Phase 3: observability (metrics, logs, traces, and a store to keep them)
+
+Three kinds of signal answer three different questions: **metrics** say *that* something is wrong
+and how bad, **logs** say *what* happened, **traces** say *where* in a chain of services the time
+went. This phase installs all three, a place to look at them (Grafana, signed in through Keycloak),
+and the object store that holds the logs and traces.
+
+> **Status:** nothing here has touched the cluster. It builds on [Phase 1](phase-1-foundations.md)
+> (private CA, DNS, Traefik, Sealed Secrets) and [Phase 2](phase-2-identity.md) (Keycloak, the `grafana`
+> client) and cannot work before both are live. What was checked offline: every manifest builds, all
+> 13 Helm charts render and pass schema validation, and the sealing scripts were run against a
+> throwaway key (unsealed again to prove the secrets agree with each other). What only the cluster can
+> tell you is under [Verify](#verify).
+
+## What gets installed
+
+| Application (wave) | Namespace | What it is |
+|---|---|---|
+| `prometheus-operator-crds` (1) | `monitoring` | **Only** the CRDs (`ServiceMonitor`, `PodMonitor`, `PrometheusRule`, ...) |
+| `trust-manager` (2) | `cert-manager` | Copies the private CA's public certificate into labelled namespaces |
+| `seaweedfs` (4) | `storage-system` | In-cluster S3 store: 3 masters, 3 volume servers, filer, 2 S3 gateways |
+| `kube-prometheus-stack` (4) | `monitoring` | Prometheus x2, Alertmanager x2, Grafana, kube-state-metrics, node-exporter, the standard alerts and dashboards |
+| `loki` (5) | `logging` | Log storage: 3 replicas on S3, 14 days |
+| `tempo` (5) | `tracing` | Trace storage: 1 replica on S3, 7 days, span metrics into Prometheus |
+| `alloy` (6) | `logging` | One collector per node (all 7, control planes included) that ships pod logs to Loki |
+
+Also changed: a `longhorn-single` StorageClass (1 replica, for software that replicates itself); a
+trust-manager `Bundle` that publishes the CA as ConfigMap `lab-ca` to namespaces labelled
+`trust.lab.internal/inject=true` (`monitoring` now is); four more chart repos allowed in the
+`platform` AppProject; and **metrics switched on in the earlier phases**: cert-manager, Traefik,
+Sealed Secrets, metrics-server, CloudNativePG (operator and the `keycloak-db` PodMonitor), Keycloak.
+`platform/monitoring-config` adds scrape targets for what isn't installed through Helm here (Argo CD,
+Longhorn, MetalLB, lab-dns) and a short list of alerts of our own.
+
+## How the data flows
+
+```
+ metrics   every component  <--scrape--  Prometheus x2  --rules-->  Alertmanager x2   (evaluated, not delivered: see Limits)
+ logs      pod stdout --> kubelet --> API server <--tail-- Alloy (1 per node) --push--> Loki gateway --> Loki x3 --+
+ traces    app --OTLP :4317/:4318--> Tempo --+--> span metrics --remote write--> Prometheus                         |
+                                             +------------------------------------------------------+            |
+                                                                                                    v            v
+                                                                              SeaweedFS S3 gateway  (buckets: loki, tempo, ...)
+ you       browser --> grafana.lab.internal (Traefik, lab-ca cert) --> Grafana --reads--> Prometheus / Loki / Tempo
+                                  login: Grafana --> keycloak.lab.internal (group -> role)
+```
+
+## Decisions you can defend
+
+- **Why object storage for Loki and Tempo.** Logs and traces are large, append-mostly and
+  disposable after N days. Putting the bulk in S3 leaves the pods nearly stateless (small local
+  volumes for the write-ahead log only), so they can be restarted, rescheduled and scaled freely.
+  Both products are designed around it.
+- **SeaweedFS, not MinIO or Garage.** The MinIO community edition was archived in 2026, and Garage
+  needs imperative layout and key commands that don't fit GitOps. SeaweedFS is Apache-2.0 with a
+  maintained chart, and its buckets, identities and replication are all declarative.
+- **One store endpoint, one value.** Loki and Tempo take
+  `http://seaweedfs-s3.storage-system.svc.cluster.local:8333` from their values files. Pointing them at
+  an off-cluster S3 later is that value plus a key change, nothing else: the storage choice is
+  isolated, the same trick as the single `lab-ca` issuer.
+- **Per-consumer, least-privilege keys.** Loki's key can touch only bucket `loki`, Tempo's only
+  `tempo`. A leaked Loki key cannot read traces or, later, backups. They are generated in memory,
+  sealed, and never printed ([scripts/seal-s3-secrets.sh](../scripts/seal-s3-secrets.sh)).
+- **`longhorn-single` where the application already replicates.** Prometheus (two replicas), the
+  SeaweedFS volume servers (two copies of every object) and Loki (replication factor 3) keep their
+  own copies. On the default Longhorn class (3 copies) each byte would be stored 6 to 9 times for no
+  extra safety. The data that does *not* replicate itself (Grafana, the SeaweedFS filer) stays on the
+  3-replica class.
+- **A Prometheus *pair*, not one.** Two independent replicas scrape the same targets and are kept on
+  different nodes (hard anti-affinity), so losing a worker loses no monitoring. The trade-off, stated
+  honestly: Grafana reaches them through one Service, so a graph can come from either, and
+  after a restart the two differ slightly. Production answer: Thanos or Mimir for de-duplication and
+  long-term storage.
+- **CRDs in their own Application.** cert-manager, Traefik and the rest now ship a `ServiceMonitor`,
+  and they sync *before* kube-prometheus-stack. Traefik's chart will not even *render* one unless the
+  cluster already advertises the API, so the CRDs are installed first, by a chart that contains only
+  CRDs (`prometheus-operator-crds`, wave 1), and the stack runs with `crds.enabled: false`. One owner
+  per CRD, and a CRD upgrade path that is not tied to the stack's.
+- **Logs through the API server, no `hostPath`.** Alloy tails logs with `loki.source.kubernetes`
+  instead of mounting `/var/log/pods`. It needs no host access and runs under restricted Pod Security.
+  The cost, extra API-server traffic, is negligible here. (Promtail, Loki's old agent, is end of life.)
+- **A deliberately small label set.** Loki indexes only `namespace`, `pod`, `container`, `app`, `job`
+  and `cluster`. Every distinct label combination is a separate stream; request ids or pod UIDs as
+  labels are the classic way to make Loki slow. Everything else is searched in the log line.
+- **Grafana: SSO for people, a sealed local admin for emergencies.** Keycloak groups map to roles
+  (`grafana-admins` -> GrafanaAdmin, `grafana-editors` -> Editor, `grafana-viewers` -> Viewer) with
+  `role_attribute_strict`, so someone in none of them is *refused* rather than quietly made a Viewer.
+  The pod verifies Keycloak's certificate with the CA that trust-manager mounted; the client secret
+  arrives as an environment variable from a Sealed Secret, never in `grafana.ini`. The admin password
+  is sealed too: left to the chart it regenerates on every render, which Argo CD would see as endless
+  drift.
+- **Unmonitorable targets are switched off, not left red.** On kubeadm, etcd, the scheduler, the
+  controller-manager and kube-proxy listen on `127.0.0.1`, which a pod cannot reach. Left on, those
+  targets sit permanently down and their alerts fire forever, which trains everyone to ignore alerts.
+  They are disabled with their default rules, and the fix is written down ([below](#control-plane-metrics-the-node-level-fix)).
+- **A short alert list.** The stack's defaults cover generic Kubernetes failures. `platform-alerts`
+  adds four that only this platform can know: a certificate not Ready, a certificate within 14 days of
+  expiry, an Argo CD application Degraded, and fewer than 3 healthy `keycloak-db` instances (written
+  so that losing *all* of them also fires: `sum()` of nothing is nothing, hence `or vector(0)`).
+- **Alerts have a pipeline, even without a destination.** Alertmanager runs as a pair with a
+  `Watchdog` alert that always fires; if the pair or Prometheus dies, that alert disappears, which is
+  what a dead-man's switch is for.
+
+## Capacity
+
+Measured on the live cluster (Longhorn, read-only): 776 GiB raw across the four workers, 153 GiB
+already scheduled to volumes, and a 25% reserve per disk. About **429 GiB** is still schedulable.
+
+| Consumer | Volumes | Longhorn replicas | Raw GiB |
+|---|---|---|---|
+| Prometheus | 2 x 30 | 1 | 60 |
+| Alertmanager | 2 x 1 | 1 | 2 |
+| Grafana | 1 x 2 | 3 | 6 |
+| SeaweedFS masters | 3 x 2 | 1 | 6 |
+| SeaweedFS volume servers | 3 x 40 | 1 | 120 |
+| SeaweedFS filer | 1 x 5 | 3 | 15 |
+| Loki | 3 x 5 | 1 | 15 |
+| Tempo | 1 x 5 | 1 | 5 |
+| **Phase 3 total** | | | **229** |
+
+Phase 2's database adds 60 GiB (3 x 10 GiB, 2 replicas). That leaves roughly **140 GiB**, about a third,
+for everything after. The store's usable size is what matters next: 3 x 40 GiB with every object on two
+servers is **about 60 GiB**. Phase 4 will want to write Longhorn and database backups there, and
+153 GiB of volumes will not fit; it will have to grow the volume servers (Longhorn can expand a PVC)
+or choose which volumes to back up. Better to know now than at the restore drill.
+
+## Order of operations
+
+### Before merging: seal the secrets (needs the live controller, so Phase 1 must be running)
+
+The sealing certificate is public and Phase 1 already provides it, so the secrets can be sealed **on
+this branch before it merges**. Everything then comes up healthy in one pass.
+
+```bash
+./scripts/seal-s3-secrets.sh        # the S3 identities (store, Loki, Tempo): one key per consumer
+./scripts/seal-oidc-secrets.sh      # safe to re-run: keeps Phase 2's client secrets, adds Grafana's admin
+./scripts/validate.sh
+git add -A && git commit -m "chore(observability): seal S3 and Grafana secrets" && git push
+```
+
+The first script refuses to overwrite existing keys (`--rotate` issues new ones). The second never
+changes secrets that must match the imported Keycloak realm, creates only what is missing, and
+registers every sealed file it finds. Both print nothing secret.
+
+### Merge, then watch it converge
+
+1. Merge Phases 1 and 2 first (this PR is stacked on them) and finish their manual steps. **Check that
+   a pod resolves `lab.internal` and trusts the CA.** Grafana's login needs exactly that.
+2. Merge this PR. Argo CD creates the seven Applications; all are automated. Expect a few minutes of
+   restarts while things find each other Expect a few minutes of
+   restarts while things find each other. The five buckets are created by a Helm hook Job that Argo
+   CD runs as a PostSync hook, i.e. once everything in the `seaweedfs` Application is healthy, and
+   that deletes itself on success (so `kubectl get jobs` shows nothing afterwards; use the listing
+   under Verify). Until it has run, expect Loki and Tempo to complain about a missing bucket.
+3. If you merged **before** sealing: the S3 gateway, Grafana, Loki and Tempo cannot start (their
+   Secrets don't exist), and `seaweedfs` may sit with a sync still waiting on the gateway pods. Seal as
+   above, merge, and if `seaweedfs` still shows an operation waiting, **Terminate** it in the UI and
+   sync again.
+4. Give yourself access: in Keycloak (realm `homelab`) your user should already be in `grafana-admins`
+   (Phase 2, step 8).
+
+## Verify
+
+```bash
+kubectl -n gitops-system get applications                        # all Synced / Healthy
+kubectl get crd | grep -c monitoring.coreos.com                  # 10: the CRDs are in
+kubectl -n storage-system get pods                               # masters 3/3, volume 3/3, filer, s3 x2
+kubectl -n storage-system exec seaweedfs-filer-0 -- wget -qO- --header 'Accept: application/json' http://localhost:8888/buckets/
+                                                                 # lists loki, tempo, velero, longhorn-backups, pg-backups
+kubectl -n monitoring get pods -o wide                           # 2 prometheus + 2 alertmanager on different nodes; node-exporter on all 7
+kubectl -n logging get pods -o wide                              # loki x3, gateway x2, alloy on all 7 nodes
+kubectl -n tracing get pods                                      # tempo 1/1
+kubectl -n monitoring get certificate grafana-lab-tls            # Ready=True
+kubectl get pvc -A | grep -c longhorn-single                     # volumes landed on the single-replica class
+```
+
+**Metrics.** Prometheus has no login and is not exposed; look at it through a port-forward:
+
+```bash
+kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090 &
+curl -sG localhost:9090/api/v1/query --data-urlencode 'query=count(up == 0)'          # ideally 0
+curl -sG localhost:9090/api/v1/query --data-urlencode 'query=up == 0' | python3 -m json.tool | grep -E '"(job|instance)"'
+```
+
+If the down targets are `node-exporter` or `kubelet` on port 9100 or 10250, read the note in the
+values file: nodes advertise their **Tailscale** address (100.x), so those scrapes cross the tailnet and a
+Tailscale ACL may be blocking pod-to-node traffic. The same cause would make `kubectl top nodes` fail.
+
+**Logs and traces.** In Grafana: Explore -> Loki -> `{namespace="identity"}` should show Keycloak lines.
+`{namespace="kube-system", pod=~"kube-apiserver-.*"}` proves the control-plane nodes are covered (the
+Alloy toleration). Tempo will be empty until something sends OTLP traces; that is expected.
+
+**Alerts.** `kubectl -n monitoring port-forward svc/kube-prometheus-stack-alertmanager 9093` then
+open `localhost:9093`: the **Watchdog** alert must be firing. It always does; its absence is the problem.
+
+**Login.** Open `https://grafana.lab.internal` -> **Sign in with Keycloak**. Check *Administration ->
+Users* shows you with the Grafana Admin flag. Then prove the break-glass path (the local form at the
+bottom of the login page; the password is in the `grafana-admin` Secret) so you know it works before
+you need it. If the Keycloak login fails with a connection or certificate error, it is the pod-to-
+`keycloak.lab.internal` path from the Phase 1 verify section (DNS stanza, CA trust, access to a
+`Local`-policy LoadBalancer); `kubectl -n monitoring logs deploy/kube-prometheus-stack-grafana` says which.
+
+## Control-plane metrics: the node-level fix
+
+Off today because they cannot work. To switch them on you need a change on the three control-plane
+nodes, which is why it waits for the hardening phase:
+
+| Component | Listens on | Change (a kubeadm extra argument) |
+|---|---|---|
+| etcd | `127.0.0.1:2381` | `etcd.local` -> `listen-metrics-urls=http://0.0.0.0:2381` |
+| kube-scheduler | `127.0.0.1:10259` | `scheduler` -> `bind-address=0.0.0.0` |
+| kube-controller-manager | `127.0.0.1:10257` | `controllerManager` -> `bind-address=0.0.0.0` |
+| kube-proxy | `127.0.0.1:10249` | in the `kube-proxy` ConfigMap, `metricsBindAddress: 0.0.0.0:10249` |
+
+Put them in the kubeadm `ClusterConfiguration` (v1beta4 takes `extraArgs` as a list of name/value pairs)
+so they survive `kubeadm upgrade`, and restrict who
+can reach those ports (a node firewall), because `0.0.0.0` also opens them to the LAN. Then set the four
+`kube*: { enabled: true }` flags and the matching `defaultRules` back on in
+`platform/kube-prometheus-stack/values.yaml`. Also tracked for then: the kubelet's self-signed serving
+certificate (`serverTLSBootstrap` plus a CSR approver), after which `insecureSkipVerify` can go.
+
+## Rollback
+
+| Problem | Undo |
+|---|---|
+| Grafana login broken | Use the local admin form (its password is in `grafana-admin`); fix `auth.generic_oauth` in values, PR, sync |
+| A chart misbehaves | Delete its Application and `kubectl delete namespace <ns>` (`prune: false` leaves objects behind). The others are independent. **Loki, Tempo and Alloy** only need the store and each other |
+| Store full or unhealthy | Loki and Tempo buffer and retry. Shorten `retention_period` / `retention`, or grow the volume servers' PVCs (Longhorn expands them online) |
+| Wrong S3 key after `--rotate` | Merge the new files, then restart Loki, Tempo and the S3 gateways (`kubectl -n <ns> rollout restart ...`): they read the Secret at start |
+| Prometheus volume full | `retentionSize: 25GB` is meant to prevent it; lower it or grow the 30 GiB PVC |
+| Need the CRDs gone | Don't. Deleting a CRD deletes every `ServiceMonitor` and `PrometheusRule` in the cluster. That Application has `prune: false` on purpose |
+
+## Limits (say these out loud in an interview)
+
+- **The store is inside the cluster.** It survives a deleted volume, a node loss and a bad upgrade; it
+  does **not** survive losing the cluster or its disks. Logs and traces are acceptable to lose; for
+  backups (Phase 4) a copy must eventually leave the cluster.
+- **Alerts are evaluated but not delivered.** Alertmanager's default route is a `null` receiver, so you
+  see them in the UI, but nothing wakes you. A real receiver (ntfy, Discord, email) needs a credential,
+  which belongs in a Sealed Secret; it arrives with Argo CD notifications in the hardening phase.
+- **The filer is a single point of failure** (one replica on an embedded store). Losing it stops S3
+  reads and writes for the minutes it takes to reschedule; Loki and Tempo retry, and nothing is lost.
+- **Grafana and Tempo are single replicas.** Grafana keeps its state in SQLite on a volume; two
+  replicas would need a shared database. Tempo's single-binary mode has no replicated ingest.
+- **Nothing emits traces yet**, so Tempo is deployed to prove the storage, datasource and span-metrics
+  wiring, not because it is in use. Keycloak's `tracing-enabled` or the CI/CD phase's demo service is
+  the first source.
+- **Prometheus and Alertmanager are not exposed** (no authentication on either); port-forward or
+  Grafana's Explore. Exposing them properly means an authenticating proxy in front.
+- **`monitoring` has no Pod Security enforcement.** node-exporter legitimately needs the host's `/proc`,
+  `/sys`, network and PID namespaces, which rules out `baseline`. The hardening phase should label the
+  namespace `privileged` explicitly and keep everything else `restricted`, so that exception is visible.
+- **The Alloy configuration is validated only by its chart render** (the `alloy` binary was not
+  available offline). If logs don't arrive, its pod logs show a syntax or relabel error first:
+  `kubectl -n logging logs ds/alloy`.
+- **NetworkPolicies are still not enforced** by Flannel, so "Prometheus can scrape everything" is
+  enforced by nothing but good manners until the CNI changes.

@@ -34,14 +34,16 @@ the token never lands in shell history, and never commit it.
 kubectl apply -f bootstrap/root-app.yaml
 ```
 
-The root app syncs `clusters/homelab/`, which creates two AppProjects and nineteen Applications:
+The root app syncs `clusters/homelab/`, which creates two AppProjects and twenty-six Applications:
 the adopted ones (`platform-namespaces`, `platform-rbac`, `metallb-config`, `tailscale-config`,
 `longhorn`, `tailscale-subnet-router`, `homepage`), the Phase 1 ones (`sealed-secrets`,
 `cert-manager`, `metrics-server`, `cert-manager-config`, `traefik`, `lab-dns`; see
 [phase-1-foundations.md](phase-1-foundations.md)) and the Phase 2 ones (`cnpg-operator`,
 `keycloak-operator`, `storage-classes`, `identity`, `identity-realm`, `argocd-config`; see
-[phase-2-identity.md](phase-2-identity.md)). It creates **Application objects only**. The adopted
-ones, apart from `longhorn`, are manual-sync so nothing existing changes yet. The Phase 1 and 2
+[phase-2-identity.md](phase-2-identity.md)) and the Phase 3 ones (`prometheus-operator-crds`,
+`trust-manager`, `seaweedfs`, `kube-prometheus-stack`, `loki`, `tempo`, `alloy`; see
+[phase-3-observability.md](phase-3-observability.md)). It creates **Application objects only**. The adopted
+ones, apart from `longhorn`, are manual-sync so nothing existing changes yet. The Phase 1, 2 and 3
 infrastructure Applications are automated because they install new things and adopt nothing, so they
 start deploying as soon as they are on `main`; `identity-realm` and `argocd-config` stay manual
 because each needs a step on the live cluster first.
@@ -53,6 +55,25 @@ applied by hand from this same manifest during the key retirement, so syncing it
 ```bash
 kubectl -n gitops-system get applications      # expect most to show OutOfSync / Missing
 ```
+
+### Ordering: what the waves do and do not do
+
+Each Application carries a `sync-wave`, but in an app-of-apps the root app only orders the *creation of
+the Application objects*. Argo CD does not wait for a child Application to be **Healthy** before it
+creates the next wave's (it has no health check for the `Application` kind unless you add one), so
+waves 2-6 start almost together and each Application then syncs on its own. What makes that safe:
+
+- Every Application retries (5 attempts, 30s doubling to 5m: about 12 minutes in all), so one that
+  starts before its dependency simply fails and tries again.
+- Dependencies that cannot be retried into existence are installed early on purpose: the Prometheus
+  CRDs are their own Application in wave 1, because Traefik's chart will not even *render* its
+  `ServiceMonitor` unless the cluster already advertises that API.
+- Anything needing a human step first is **manual** (`identity-realm`, `argocd-config`) or needs its
+  Secrets sealed *before* the merge (Phase 3: `seal-s3-secrets.sh`, see its doc).
+
+If an Application is still red after ~12 minutes its retries are used up: it will show `Failed` or
+`OutOfSync`, and nothing will retry it again until you press **Sync**. That is the normal fix on a first
+bootstrap; read the error first (`argocd app get <name>` or the UI) in case it is not a timing problem.
 
 `longhorn` is automated and should go Synced/Healthy. The *Application object* changes (project
 `default` -> `platform`, values read from `platform/longhorn/values.yaml` instead of inline,

@@ -1,0 +1,13 @@
+# prometheus-operator-crds (chart 33.0.2 = Prometheus Operator v0.95.2): ONLY the CustomResourceDefinitions
+# (ServiceMonitor, PodMonitor, PrometheusRule, Prometheus, Alertmanager, ...). Consumed by
+# clusters/homelab/platform/prometheus-operator-crds.yaml.
+#
+# Why separate from kube-prometheus-stack: cert-manager, Traefik, Sealed Secrets, CloudNativePG and
+# Keycloak all ship a ServiceMonitor/PodMonitor now, and they sync BEFORE the stack. If the CRDs lived
+# inside the stack, each of those syncs would fail on a clean bootstrap until the stack caught up.
+# One owner for the CRDs (and kube-prometheus-stack runs with `crds.enabled: false`) also gives them
+# an independent upgrade path: Helm never upgrades CRDs in a chart's crds/ directory.
+#
+# Keep this version in step with the operator version of the kube-prometheus-stack chart
+# (`helm show chart kube-prometheus-stack | grep appVersion`).
+# No values to set: the chart installs CRDs only.

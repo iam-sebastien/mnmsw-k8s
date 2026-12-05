@@ -1,0 +1,40 @@
+# Metrics, alerting and dashboards (wave 4): Prometheus x2, Alertmanager x2, Grafana (Keycloak
+# login), kube-state-metrics, node-exporter. Three sources: chart, values, and `monitoring-config`
+# (extra scrape targets, platform alerts, Grafana's sealed secrets).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: 94.5.0
+      helm:
+        valueFiles:
+          - $values/platform/kube-prometheus-stack/values.yaml
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      path: platform/monitoring-config
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true                # the chart's CRDs are far too large for client-side apply
+      - SkipDryRunOnMissingResource=true    # safety net only: the CRDs come from prometheus-operator-crds (wave 1)
+    retry:
+      limit: 5
+      backoff: { duration: 30s, factor: 2, maxDuration: 5m }

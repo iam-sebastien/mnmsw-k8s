@@ -1,0 +1,52 @@
+# Tempo (grafana-community chart 3.2.1, app 3.1): distributed tracing backend. Applications send
+# OTLP (gRPC :4317 / HTTP :4318) to tempo.tracing.svc; Grafana's `Tempo` datasource reads it, and
+# the metrics generator turns spans into service-graph and span-metric series in Prometheus.
+#
+# Nothing in the cluster emits traces yet, so this will look empty until an app is instrumented
+# (the CI/CD phase's demo service, or Keycloak's `tracing-enabled`). It is deployed now so the
+# backend, storage and Grafana wiring are proven before they are needed.
+#
+# One replica: this chart is Tempo's single-binary mode, which has no replicated ingest path.
+# Traces are the least critical of the three signals; a restart loses at most the few seconds still
+# in the write-ahead log, and everything already flushed is in S3.
+replicas: 1
+
+tempo:
+  reportingEnabled: false        # no anonymous usage reporting
+  retention: 168h                # 7 days of traces
+  extraArgs:
+    "-config.expand-env": true
+  extraEnvFrom:
+    - secretRef:
+        name: tempo-s3           # SealedSecret in platform/seaweedfs/extras: AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY
+  storage:
+    trace:
+      backend: s3
+      s3:
+        bucket: tempo
+        endpoint: seaweedfs-s3.storage-system.svc.cluster.local:8333   # host:port, no scheme
+        insecure: true           # plain HTTP inside the cluster
+        forcepathstyle: true
+        access_key: ${AWS_ACCESS_KEY_ID}
+        secret_key: ${AWS_SECRET_ACCESS_KEY}
+      wal:
+        path: /var/tempo/wal
+  metricsGenerator:
+    enabled: true
+    # Prometheus accepts remote write because enableRemoteWriteReceiver is on (kube-prometheus-stack).
+    remoteWriteUrl: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/write
+  overrides:
+    defaults:
+      metrics_generator:
+        processors: [service-graphs, span-metrics]
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { memory: 1Gi }
+
+persistence:
+  enabled: true
+  size: 5Gi                      # write-ahead log only; blocks live in S3
+  storageClassName: longhorn-single
+
+serviceMonitor:
+  enabled: true

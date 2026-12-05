@@ -71,7 +71,13 @@ accessLog:
 
 metrics:
   prometheus:
-    entryPoint: metrics   # scrape endpoint on; ServiceMonitor comes with the monitoring phase
+    entryPoint: metrics
+    # A ServiceMonitor selects Services, and Traefik's main Service does not expose the metrics
+    # port, so the chart creates a dedicated headless one for it.
+    service:
+      enabled: true
+    serviceMonitor:
+      enabled: true
 
 resources:
   requests:

@@ -5,3 +5,4 @@ kind: Kustomization
 # own namespace (cert-manager).
 resources:
   - issuers.yaml
+  - trust-bundle.yaml
