@@ -10,6 +10,8 @@ kind: Kustomization
 #   * Longhorn UI: it has no login of its own, and 10.10.10.200 is reachable by the whole LAN.
 #     It stays on its Tailscale link until something authenticates in front of it.
 #   * Prometheus / Alertmanager UIs: no login either. They are reached through Grafana (SSO) instead.
+#   * manual/: the Proxmox EndpointSlice. Argo CD's default resource.exclusions skip EndpointSlice,
+#     so it cannot be synced; it is applied by hand (see the file's header).
 resources:
   - ingresses.yaml
   - proxmox.yaml

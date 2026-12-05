@@ -1,0 +1,32 @@
+# The one object of the Proxmox front door that Argo CD will NOT apply, so it is applied by hand:
+#
+#   kubectl apply -f platform/lab-ingress/manual/proxmox-endpointslice.yaml
+#
+# Why by hand: Argo CD's default `resource.exclusions` (argocd-cm) ignores `Endpoints` and
+# `EndpointSlice` entirely (they are control-plane generated and noisy to watch). An EndpointSlice
+# placed in a synced path is silently skipped, and the Service in ../proxmox.yaml then has no
+# backend: Traefik answers 503. This directory is deliberately not part of any kustomization, so
+# Argo and `scripts/validate.sh` never render it.
+#
+# Changing the exclusion would make Argo cache every EndpointSlice in the cluster, on a control
+# plane whose etcd is on a shared HDD. Using an ExternalName Service instead would need Traefik's
+# `allowExternalNameServices`, which lets any Ingress author point Traefik at an arbitrary host.
+# One hand-applied object was the smaller trade. It only needs re-applying if it is deleted or the
+# hypervisor's LAN address changes.
+#
+# 10.0.0.219 is the Proxmox host's LAN address; the cluster nodes reach it through the gateway
+# (checked from a node: https://10.0.0.219:8006/ answers).
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: proxmox
+  namespace: platform
+  labels:
+    kubernetes.io/service-name: proxmox
+addressType: IPv4
+ports:
+  - name: https
+    port: 8006
+    protocol: TCP
+endpoints:
+  - addresses: ["10.0.0.219"]
