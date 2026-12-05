@@ -9,3 +9,6 @@ kind: Kustomization
 # consumers. Namespaces are set inside each SealedSecret, which is why this has no `namespace:`.
 resources:
   - servicemonitor.yaml
+  - seaweedfs-s3-config.sealed.yaml
+  - loki-s3.sealed.yaml
+  - tempo-s3.sealed.yaml

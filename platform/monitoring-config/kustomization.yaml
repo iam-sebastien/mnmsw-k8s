@@ -9,3 +9,5 @@ kind: Kustomization
 resources:
   - scrape-targets.yaml
   - platform-alerts.yaml
+  - grafana-oidc.sealed.yaml
+  - grafana-admin.sealed.yaml

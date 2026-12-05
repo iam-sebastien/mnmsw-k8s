@@ -47,3 +47,4 @@ resources:
   - ingress.yaml
   # argocd-oidc-keycloak.sealed.yaml (the client secret) is added to this list by
   # scripts/seal-oidc-secrets.sh.
+  - argocd-oidc-keycloak.sealed.yaml
