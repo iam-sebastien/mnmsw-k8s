@@ -1,0 +1,16 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: argocd-oidc-keycloak
+  namespace: gitops-system
+spec:
+  encryptedData:
+    clientSecret: AgAebgaZdlJJKEvx/Mb7GfZEyFAFBaKpjwMGqWj2mS9Buk8Sl42wma8g/HLc25WEjLzE+lZlL9Q4Aj2dLMOLWaSJjjEsO8LVA4RBaAK6LT/I1jfy/NZ+FzvRgr+tJ8XlaJYz6qMGLAe/e3vsMHMPN6ldim/uivY5PhLYYnd5fPAmsUj5pQRWsN9opcGK3Ss7kGYhqGaevGhS6lQB2Cf4hKmyq7rE9tUxncvsHIvlRDTIUfiPNe9L4KSjqsJzv0cCzjgWFJroe2QjEV0E+N7hlNpDJdws/7vIU56UvmbLbG9SLcpFLdTY6yE9vzKLYUWirZqP+D8KPC/Nee3xwCuY3Dgp0z3j2kNThseZi0Os2q+rAuhVcTmyIokdm90W9yqee+uj+GieSPqLVPRy0HhlmrX8mv0qkO4v7dkcUWekXBRWf3Iiv+Nl6P9eTRFaN20ZB8Kc6JZ5Dz8IunmP4HE590lim2EpQR/0qcbuI4xLoNwQYren3Zd1l6rtaLBURyfRVyDXt+7oHW5IF/DGyatfzBQPAXosIW0M7gQtdyujh6s+VRixDNP4SrLG+ejnhCZZbp0HqR0ggDfkyKybZxjm/CLIsz1CaEMDJT4qPwHoH0skGtcjQU7ezib2iLZFPJd2tEmpeZbcS/2gU0o6B7yl6NiX1MmQTrsAfoC59Og80KzVSyWOmx2+BoH7ogBEIK6bT58f0hXx/k9Dcfn1orKUsqUdLFgtyRyzEuzTdktLi7Twbk20/SRCahTOs/8Emcd4z58=
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: argocd
+      name: argocd-oidc-keycloak
+      namespace: gitops-system
+    type: Opaque

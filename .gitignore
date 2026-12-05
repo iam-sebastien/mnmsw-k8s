@@ -13,6 +13,9 @@ kubeconfig-*
 *.kubeconfig
 *.pem
 *.key
+# ...except the Sealed Secrets controller's PUBLIC certificate: it is meant to be committed so anyone
+# can seal offline (only the cluster's private key can decrypt). validate.sh still rejects private keys.
+!platform/sealed-secrets/pub-cert.pem
 *.age
 
 # Python (scripts/gitops.py)

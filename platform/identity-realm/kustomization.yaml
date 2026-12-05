@@ -7,3 +7,4 @@ namespace: identity
 # the Sealed Secrets controller is running (it can't be produced before the cluster has a key).
 resources:
   - realm-homelab.yaml
+  - keycloak-client-secrets.sealed.yaml
