@@ -6,6 +6,7 @@ namespace: platform
 
 resources:
   - ../../base
+  - ingress-lab.yaml
 
 configMapGenerator:
   - name: homepage-env
