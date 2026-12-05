@@ -6,7 +6,7 @@
 preUpgradeChecker:
   jobEnabled: false
 
-# Next step (docs/roadmap.md): a backup target pointing at MinIO.
+# Next step (docs/roadmap.md): a backup target pointing at an S3-compatible store (phase 4).
 # defaultSettings:
 #   backupTarget: s3://longhorn-backups@us-east-1/
 #   backupTargetCredentialSecret: longhorn-backup-credentials   # Secret created out-of-band

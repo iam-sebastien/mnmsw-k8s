@@ -1,0 +1,37 @@
+# Authoritative DNS for the private zone `lab.internal`: every name under it (and the apex)
+# resolves to the ingress controller's LAN address (Traefik, 10.10.10.200). One wildcard instead
+# of a record per service, so adding grafana.lab.internal needs no DNS change.
+#
+# `.internal` is reserved by ICANN for private use, so it can never collide with a real domain.
+lab.internal:1053 {
+    errors
+    health :8080 {
+        lameduck 5s
+    }
+    ready :8181
+    prometheus :9153
+    reload
+
+    template IN A lab.internal {
+        match "^(.+\.)?lab\.internal\.$"
+        answer "{{ .Name }} 60 IN A 10.10.10.200"
+    }
+    # No IPv6 address exists: answer AAAA with "no data" (NOERROR) instead of an error, otherwise
+    # clients wait for a timeout before falling back to IPv4.
+    template IN AAAA lab.internal {
+        rcode NOERROR
+    }
+    # Same for every other record type a browser may ask for (HTTPS/SVCB, etc.).
+    template ANY ANY lab.internal {
+        rcode NOERROR
+    }
+}
+
+# This server is authoritative for lab.internal ONLY. Refuse everything else, so it can never be
+# used as an open resolver by anything that can reach its LoadBalancer address.
+.:1053 {
+    errors
+    template ANY ANY {
+        rcode REFUSED
+    }
+}

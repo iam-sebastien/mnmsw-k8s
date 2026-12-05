@@ -1,0 +1,78 @@
+# cert-manager: issues and renews TLS certificates as Kubernetes objects.
+# Chart: https://charts.jetstack.io, consumed by clusters/homelab/platform/cert-manager.yaml.
+# The issuers (the private CA) live in platform/cert-manager-config, applied AFTER this is Healthy:
+# a ClusterIssuer cannot be created before its CRDs exist.
+
+crds:
+  enabled: true     # installed with the chart so versions can never drift apart
+  keep: true        # ...and never deleted with it (deleting a CRD deletes every Certificate)
+
+global:
+  leaderElection:
+    namespace: cert-manager   # keep the leases out of kube-system
+
+# --- high availability: 2 replicas of everything, never on the same node, survive a drain ----
+replicaCount: 2
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: DoNotSchedule
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/instance: cert-manager
+        app.kubernetes.io/component: controller
+resources:
+  requests:
+    cpu: 50m
+    memory: 96Mi
+  limits:
+    memory: 256Mi
+
+webhook:
+  replicaCount: 2
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: DoNotSchedule
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/instance: cert-manager
+          app.kubernetes.io/component: webhook
+  resources:
+    requests:
+      cpu: 25m
+      memory: 48Mi
+    limits:
+      memory: 128Mi
+
+cainjector:
+  replicaCount: 2
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: DoNotSchedule
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/instance: cert-manager
+          app.kubernetes.io/component: cainjector
+  resources:
+    requests:
+      cpu: 25m
+      memory: 96Mi
+    limits:
+      memory: 256Mi
+
+# Metrics endpoint on; the ServiceMonitor comes with the monitoring phase.
+prometheus:
+  enabled: true
+  servicemonitor:
+    enabled: false
