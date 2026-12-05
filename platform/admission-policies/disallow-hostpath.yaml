@@ -1,0 +1,65 @@
+# Disallow hostPath volumes.
+#
+# WHAT: no pod may declare a volume of type hostPath.
+#
+# PROTECTS AGAINST: a hostPath volume mounts a directory of the NODE's filesystem into the pod.
+# Mount "/" or "/var/lib/kubelet" or "/etc/kubernetes" and the pod can read other pods' secrets,
+# the kubelet's credentials and (on a control-plane node) the cluster's PKI and etcd data, or write
+# a file that the host later executes. It also welds the pod to one node, which breaks scheduling
+# and drains. A PersistentVolumeClaim (Longhorn here) gives the pod storage with none of that.
+# The infrastructure that really needs the host (Longhorn, node-exporter) is in the exempt namespaces.
+#
+# Pod Security Admission `baseline` forbids hostPath where it is enforced (app-*); this covers the rest.
+# The `podSpec` variable is explained in disallow-latest-tag.yaml.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: disallow-hostpath
+spec:
+  failurePolicy: Fail   # safe only while no binding has Deny; see disallow-latest-tag.yaml
+  matchConstraints:
+    matchPolicy: Equivalent
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+        scope: "Namespaced"
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "statefulsets", "daemonsets"]
+        scope: "Namespaced"
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs", "cronjobs"]
+        scope: "Namespaced"
+  variables:
+    - name: podSpec
+      expression: >-
+        request.kind.kind == 'Pod' ? dyn(object).spec :
+        request.kind.kind == 'CronJob' ? dyn(object).spec.jobTemplate.spec.template.spec :
+        dyn(object).spec.template.spec
+    # A volume is a map with exactly one source key (hostPath, emptyDir, persistentVolumeClaim, ...),
+    # so "has a hostPath key" is the whole test. `volumes` is optional.
+    - name: hostPaths
+      expression: >-
+        has(variables.podSpec.volumes)
+          ? variables.podSpec.volumes.filter(v, has(v.hostPath))
+          : []
+  validations:
+    - expression: variables.hostPaths.size() == 0
+      message: "hostPath volumes expose the node's filesystem to the pod. Use a PersistentVolumeClaim (or emptyDir for scratch space)."
+      messageExpression: >-
+        'hostPath volumes expose the node filesystem to the pod. Use a PersistentVolumeClaim (or emptyDir for scratch space). Found: ' +
+        variables.hostPaths.map(v, v.name + ' -> ' + v.hostPath.path).join(', ')
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: disallow-hostpath-warn
+spec:
+  policyName: disallow-hostpath
+  validationActions: [Warn, Audit]   # never Deny here; see docs/policy.md
+  # matchResources (the exempt namespaces) is added by the patch in kustomization.yaml.

@@ -1,0 +1,84 @@
+# Require containers to run as non-root (practical, so: warn only, and likely to stay that way
+# for a long while).
+#
+# WHAT: every container (init containers included) must end up with runAsNonRoot: true, either on
+# the container's own securityContext or inherited from the pod's. A container-level value wins over
+# the pod-level one, so runAsNonRoot: false on a container is flagged even when the pod says true.
+#
+# PROTECTS AGAINST: a process that is root inside the container is one kernel or runtime bug away
+# from being root on the node, and it can write to anything the volumes let it. runAsNonRoot is
+# also enforced by the kubelet: it refuses to start an image that would run as UID 0, which turns
+# "this image quietly runs as root" into a visible error.
+#
+# WHY runAsUser IS NOT ENOUGH: setting runAsUser: 1000 picks a number but promises nothing; the
+# next image or Dockerfile change can revert it unseen. runAsNonRoot is the assertion.
+#
+# WHY "WHERE PRACTICAL": many popular images assume root (they bind port 80 or write to a root-owned
+# directory), and fixing one means rebuilding it or mounting a writable emptyDir, not flipping a flag.
+# Expect a lot of warnings from the older namespaces. That is the point of Warn: a to-do list. This
+# is the rule least likely to graduate to Deny everywhere, and that is fine.
+#
+# The `podSpec` and `containers` variables are explained in disallow-latest-tag.yaml.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: require-run-as-non-root
+spec:
+  failurePolicy: Fail   # safe only while no binding has Deny; see disallow-latest-tag.yaml
+  matchConstraints:
+    matchPolicy: Equivalent
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+        scope: "Namespaced"
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "statefulsets", "daemonsets"]
+        scope: "Namespaced"
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs", "cronjobs"]
+        scope: "Namespaced"
+  variables:
+    - name: podSpec
+      expression: >-
+        request.kind.kind == 'Pod' ? dyn(object).spec :
+        request.kind.kind == 'CronJob' ? dyn(object).spec.jobTemplate.spec.template.spec :
+        dyn(object).spec.template.spec
+    - name: containers
+      expression: >-
+        variables.podSpec.containers +
+        (has(variables.podSpec.initContainers) ? variables.podSpec.initContainers : [])
+    # Pod-level default: true only if the pod's securityContext explicitly says so.
+    - name: podNonRoot
+      expression: >-
+        has(variables.podSpec.securityContext) &&
+        has(variables.podSpec.securityContext.runAsNonRoot) &&
+        variables.podSpec.securityContext.runAsNonRoot == true
+    # A container that states its own runAsNonRoot is judged on that; one that is silent inherits
+    # the pod-level answer.
+    - name: runsAsRoot
+      expression: >-
+        variables.containers.filter(c,
+          (has(c.securityContext) && has(c.securityContext.runAsNonRoot))
+            ? c.securityContext.runAsNonRoot != true
+            : !variables.podNonRoot)
+  validations:
+    - expression: variables.runsAsRoot.size() == 0
+      message: "Containers should set securityContext.runAsNonRoot: true so the kubelet refuses an image that would run as root."
+      messageExpression: >-
+        'Containers should set securityContext.runAsNonRoot: true so the kubelet refuses an image that would run as root. Not asserted on: ' +
+        variables.runsAsRoot.map(c, c.name).join(', ')
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: require-run-as-non-root-warn
+spec:
+  policyName: require-run-as-non-root
+  validationActions: [Warn, Audit]   # never Deny here; see docs/policy.md
+  # matchResources (the exempt namespaces) is added by the patch in kustomization.yaml.

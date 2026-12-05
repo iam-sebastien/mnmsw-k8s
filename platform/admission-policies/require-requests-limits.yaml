@@ -1,0 +1,77 @@
+# Require CPU and memory requests AND limits on every container.
+#
+# WHAT: each container (init containers included) must set resources.requests.cpu,
+# resources.requests.memory, resources.limits.cpu and resources.limits.memory.
+#
+# PROTECTS AGAINST:
+#   - No requests: the scheduler thinks the pod needs nothing, so it packs a node until it is
+#     really out of memory, and the kubelet then evicts by guesswork.
+#   - No memory limit: one leaking pod can use the whole node and take its neighbours, the kubelet
+#     and the container runtime down with it. On this cluster the workers also share a disk with
+#     the control plane, so a runaway workload is not only a workload problem.
+#   - No limits at all also puts the pod in the BestEffort QoS class, the first to be evicted.
+# A CPU limit is a debated choice (it can throttle a pod that has idle CPU to spare). It is required
+# here because the workers are small and the point of this first rule set is "nothing unbounded";
+# relaxing it to memory-only is a one-line change to the `incomplete` variable.
+#
+# Known quirk: on a bare Pod the API server copies limits into missing requests before this runs,
+# but it does not do so for the template inside a Deployment, so a Deployment that sets only limits
+# is warned about while the pods it creates pass. Set both; it is clearer anyway.
+#
+# The `podSpec` and `containers` variables are explained in disallow-latest-tag.yaml.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: require-requests-limits
+spec:
+  failurePolicy: Fail   # safe only while no binding has Deny; see disallow-latest-tag.yaml
+  matchConstraints:
+    matchPolicy: Equivalent
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+        scope: "Namespaced"
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "statefulsets", "daemonsets"]
+        scope: "Namespaced"
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs", "cronjobs"]
+        scope: "Namespaced"
+  variables:
+    - name: podSpec
+      expression: >-
+        request.kind.kind == 'Pod' ? dyn(object).spec :
+        request.kind.kind == 'CronJob' ? dyn(object).spec.jobTemplate.spec.template.spec :
+        dyn(object).spec.template.spec
+    - name: containers
+      expression: >-
+        variables.podSpec.containers +
+        (has(variables.podSpec.initContainers) ? variables.podSpec.initContainers : [])
+    # A container is incomplete unless all four quantities are present (`'cpu' in map` tests the key).
+    - name: incomplete
+      expression: >-
+        variables.containers.filter(c, !(
+          has(c.resources) && has(c.resources.requests) && has(c.resources.limits) &&
+          'cpu' in c.resources.requests && 'memory' in c.resources.requests &&
+          'cpu' in c.resources.limits && 'memory' in c.resources.limits))
+  validations:
+    - expression: variables.incomplete.size() == 0
+      message: "Every container needs CPU and memory requests and limits, so it can be scheduled sensibly and cannot starve its neighbours."
+      messageExpression: >-
+        'Every container needs CPU and memory requests and limits, so it can be scheduled sensibly and cannot starve its neighbours. Missing on: ' +
+        variables.incomplete.map(c, c.name).join(', ')
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: require-requests-limits-warn
+spec:
+  policyName: require-requests-limits
+  validationActions: [Warn, Audit]   # never Deny here; see docs/policy.md
+  # matchResources (the exempt namespaces) is added by the patch in kustomization.yaml.

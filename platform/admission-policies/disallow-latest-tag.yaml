@@ -1,0 +1,90 @@
+# Disallow ":latest" and untagged images.
+#
+# WHAT: every container (init containers included) must name its image with an explicit tag other
+# than "latest", or with a digest (name@sha256:...). A digest wins: it is immutable, so even
+# "app:latest@sha256:..." is accepted.
+#
+# PROTECTS AGAINST: a floating tag turns every pod restart into a silent upgrade, because the node
+# pulls whatever "latest" points to today. Two replicas can end up on different code, a node drain
+# can roll out an untested release at 3am, and a rollback cannot work because the old version has
+# no name. scripts/validate.sh already refuses ":latest" in what is committed to THIS repo; this
+# policy covers what reaches the cluster some other way (kubectl, an operator, a chart's defaults).
+#
+# HOW TO READ IT: a ValidatingAdmissionPolicy is the RULE (CEL expressions the API server runs
+# in-process); the binding at the bottom says WHERE it applies and WHAT HAPPENS on a violation.
+# The `variables` below are named CEL sub-expressions, so the rule itself stays one readable line.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: disallow-latest-tag
+spec:
+  # Fail means "an expression that errors counts as a violation" instead of being skipped in
+  # silence, so a typo in this file shows up as a warning rather than as a rule that never fires.
+  # That is safe only because the binding below has no Deny action: a violation can only warn and
+  # audit. Re-read docs/policy.md before graduating any binding to Deny.
+  failurePolicy: Fail
+  matchConstraints:
+    matchPolicy: Equivalent   # also match requests that arrive through another API version
+    resourceRules:
+      # Pods: CREATE only. Nearly every pod is made by a controller from a template that was already
+      # checked on the workload, and UPDATE would re-warn on every label or finalizer change.
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+        scope: "Namespaced"
+      # Workloads: CREATE and UPDATE, so editing a violating object warns whoever edits it.
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "statefulsets", "daemonsets"]
+        scope: "Namespaced"
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs", "cronjobs"]
+        scope: "Namespaced"
+  variables:
+    # Where the pod spec lives depends on the kind: on the Pod itself, under spec.template for the
+    # other workloads, and one level deeper for a CronJob. dyn() makes the API server's advisory type
+    # check (status.typeChecking) skip these paths instead of reporting every kind that lacks one.
+    # The trade-off: a typo in a field name is found at run time (as a warning, see failurePolicy),
+    # not by the type checker. The same three variables open every policy in this directory.
+    - name: podSpec
+      expression: >-
+        request.kind.kind == 'Pod' ? dyn(object).spec :
+        request.kind.kind == 'CronJob' ? dyn(object).spec.jobTemplate.spec.template.spec :
+        dyn(object).spec.template.spec
+    # Init containers are real containers and can pull a floating image too. Ephemeral (debug)
+    # containers arrive through a different subresource and are deliberately out of scope.
+    - name: containers
+      expression: >-
+        variables.podSpec.containers +
+        (has(variables.podSpec.initContainers) ? variables.podSpec.initContainers : [])
+    # Pinned = has a digest, OR has a tag that is not "latest". The pattern asks for a colon in the
+    # LAST path segment, so a registry port ("localhost:5000/app") does not count as a tag.
+    - name: unpinned
+      expression: >-
+        variables.containers.filter(c,
+          !(c.image.contains('@') ||
+            (c.image.matches('^(.*/)?[^/:]+:[^/:]+$') && !c.image.endsWith(':latest'))))
+  validations:
+    - expression: variables.unpinned.size() == 0
+      message: "Images need an explicit tag other than latest (or a digest), so a pod restart is never a silent upgrade."
+      messageExpression: >-
+        'Images need an explicit tag other than latest (or a digest), so a pod restart is never a silent upgrade. Offending containers: ' +
+        variables.unpinned.map(c, c.name + ' (' + c.image + ')').join(', ')
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: disallow-latest-tag-warn
+spec:
+  policyName: disallow-latest-tag
+  # Warn: printed in the kubectl output of whoever applies the object.
+  # Audit: added as an annotation to the API server's audit event (only if the API server has an
+  #        audit policy at all; kubeadm does not set one by default, see docs/policy.md).
+  # Never Deny here. Moving a policy to Deny is a separate, per-namespace change (docs/policy.md).
+  validationActions: [Warn, Audit]
+  # matchResources (which namespaces are exempt) is added to every *-warn binding by the patch in
+  # kustomization.yaml, so the exemption list exists in exactly one place.
