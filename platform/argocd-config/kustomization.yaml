@@ -1,11 +1,20 @@
 # Argo CD's own SSO settings, applied to the ConfigMaps Argo CD already has.
 #
-# These ConfigMaps were created by the Argo CD install, not by this repo. The Application that
-# syncs this directory uses Server-Side Apply, which records ownership PER FIELD: this repo owns
-# only the keys listed below, and everything else in those ConfigMaps (resource customizations,
-# exclusions, ...) stays exactly as the installer left it. That is how you configure a tool with
-# itself without taking over its install. If a key here is removed from git it is NOT removed from
-# the cluster (prune is off); delete it by hand.
+# These ConfigMaps were created by the Argo CD install, not by this repo, and the install put its
+# own defaults into argocd-cm (`resource.exclusions`, `resource.customizations.*`). Those defaults
+# matter: they stop the controller from watching Endpoints, Leases and similar noise.
+#
+# The Application that syncs this directory uses Server-Side Apply, which on its own records
+# ownership PER FIELD, so this repo would own only the keys listed below. There is a trap: before
+# the first server-side apply, Argo CD runs a "client-side apply migration". It adopts every field
+# an earlier `kubectl apply` (the install) recorded as ITS OWN, and the apply then removes the
+# adopted fields that git does not list. The first sync of this app deleted all of argocd-cm's
+# defaults that way (restored by hand from the upstream manifest). The Application now sets
+# `DisableClientSideApplyMigration=true` (named `ClientSideApplyMigration=false` from Argo CD 3.3)
+# so the installer's fields keep their original owner and are left alone.
+#
+# If a key here is removed from git it is NOT removed from the cluster (prune is off); delete it
+# by hand.
 #
 # Why Argo CD is not fully self-managed yet: it is the one component you cannot afford to break
 # mid-sync. Adopting its install manifests comes last (docs/roadmap.md).

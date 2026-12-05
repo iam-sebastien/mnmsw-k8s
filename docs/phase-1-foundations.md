@@ -82,7 +82,10 @@ Only the **first** is hard to undo; do them in this order.
 
 1. **Confirm the address range is free.** MetalLB will answer ARP for `10.10.10.200-220`. Make
    sure your router's DHCP pool doesn't hand those out and nothing static uses them. We use `.200`
-   (Traefik) and `.201` (DNS).
+   (Traefik) and `.201` (DNS). Also check no existing Service already holds one:
+   `kubectl get svc -A | grep LoadBalancer`. Here a hand-edited `ingress-nginx` Service held `.200`
+   and left Traefik `<pending>`; setting it back to `NodePort` (what its manifest declares)
+   released the address.
 2. **Merge the PRs, bootstrap Argo CD** per [bootstrap.md](bootstrap.md). The Phase 1 Applications
    are automated (nothing existing to adopt). Sync `platform-namespaces` and `metallb-config`
    first, then everything else follows its wave.

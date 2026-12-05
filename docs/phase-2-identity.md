@@ -71,8 +71,11 @@ Two consequences shape the whole design:
   client secret is not embedded in the realm file.
 - **Argo CD configures itself without adopting its install.** `argocd-config` uses Server-Side
   Apply, which tracks ownership per field: this repo owns only `url`, `oidc.config`, `policy.csv`,
-  `scopes`, `policy.default` and `server.insecure`; the rest of those ConfigMaps stays as the
-  installer left it.
+  `scopes`, `policy.default` and `server.insecure`. One trap, learned the hard way: Argo CD's
+  default *client-side apply migration* adopts whatever the original `kubectl apply` left behind
+  and then prunes what git does not list, which wiped `argocd-cm`'s installer defaults on the
+  first sync. The Application sets `DisableClientSideApplyMigration=true` to prevent that (see
+  [What went wrong](#what-went-wrong-and-what-it-taught)).
 - **The local `admin` account stays (break-glass).** The existing Tailscale route to Argo CD
   (`argocd-mobility`) is untouched and depends on none of DNS, the CA, Traefik, Keycloak or Postgres.
   When SSO breaks, you can still get in and fix it. Disable `admin` only if you accept that.
@@ -119,15 +122,23 @@ Two consequences shape the whole design:
    kubectl -n identity get secret keycloak-initial-admin -o jsonpath='{.data.username}' | base64 -d; echo
    kubectl -n identity get secret keycloak-initial-admin -o jsonpath='{.data.password}' | base64 -d; echo
    ```
+   The username is `temp-admin` (not `admin`). Paste the password and use the eye icon to check
+   it is 32 characters with nothing at either end; a bad paste shows up in Keycloak's log as
+   `invalid_user_credentials`.
    Log in at `https://keycloak.lab.internal` (realm `master`). Create your own admin user
    (Users -> Add, then Role mapping -> `admin`), sign in as that user, and **delete the temporary
    one**. Turn on MFA for yourself.
 8. **Create your user in the `homelab` realm** (switch realm, Users -> Add), set a password, and
    put it in groups `argocd-admins` and `grafana-admins`. Optionally make "Configure OTP" a default
    required action (Authentication -> Required actions) so every user enrols MFA.
-9. **Turn on Argo CD SSO.** Review and sync `argocd-config` (manual; the diff should show only the
-   keys listed above), then restart the server, since `server.insecure` is read at startup:
+9. **Turn on Argo CD SSO.** First back up `argocd-cm` (kept out of git), then review and sync
+   `argocd-config` (manual). The diff may change only the keys listed above and must **not**
+   remove `resource.exclusions` or any `resource.customizations.*`; if it does, stop and see the
+   rollback table. The old `oidc.config` and `url` are replaced, so any SSO that worked through a
+   previous Keycloak stops working. Then restart the server, since `server.insecure` is read at
+   startup:
    ```bash
+   kubectl -n gitops-system get cm argocd-cm -o yaml > argocd-cm.backup.yaml
    kubectl -n gitops-system rollout restart deploy/argocd-server
    ```
    Open `https://argocd.lab.internal` -> **Log in via Keycloak**. Check *User Info* (top right)
@@ -152,6 +163,25 @@ Two consequences shape the whole design:
 | Keycloak won't start | `kubectl -n identity describe keycloak keycloak`; `kubectl -n identity logs -l app=keycloak` (JSON logs). Argo CD still works through the Tailscale path |
 | Wrong client secret after import | Regenerate it in Keycloak (Clients -> argocd -> Credentials) and reseal the consumer; the realm file is **not** re-read |
 | Start over | Delete the `KeycloakRealmImport` *and* the realm in the console, re-sync `identity-realm` (users are lost) |
+| `argocd-cm` lost its installer defaults (`resource.exclusions`, `resource.customizations.*`) | Restore from the backup taken in step 9, or re-apply the defaults from the upstream manifest of **your** Argo CD version: take the `data:` of `argocd-cm` from `https://raw.githubusercontent.com/argoproj/argo-cd/v<version>/manifests/install.yaml` into a ConfigMap named `argocd-cm` and run `kubectl apply --server-side --field-manager=argocd-install-defaults -f <file>`. The separate field manager means `argocd-config` can never prune them |
+
+## What went wrong (and what it taught)
+
+Kept here on purpose: it is the part of the build worth talking about.
+
+- **Argo CD pruned its own defaults.** The comment in `platform/argocd-config/kustomization.yaml`
+  claimed Server-Side Apply leaves everything outside git alone. It does not, for objects that
+  were first created with `kubectl apply`: Argo CD's client-side apply migration adopts those
+  fields and then deletes the ones git omits. The signal was there: a client-side `kubectl diff`
+  of the same manifests showed the `resource.exclusions` lines being removed, and it was
+  dismissed because the comment said otherwise. Lesson: **trust the diff over the comment, and
+  back up a live object before the first sync that adopts it.** Nothing was lost for good:
+  the lost keys matched the installer's defaults, restored from the upstream manifest.
+- **A hand-edited Service held `10.10.10.200`.** The old `ingress-nginx` Service had been switched
+  to `LoadBalancer` by hand (its manifest says `NodePort`), so MetalLB gave it the address
+  Traefik was configured to take and Traefik sat at `<pending>`. Lesson: before Phase 1, run
+  `kubectl get svc -A | grep LoadBalancer`. The fix was to set it back to what its manifest
+  declares.
 
 ## Limits (say these out loud in an interview)
 
