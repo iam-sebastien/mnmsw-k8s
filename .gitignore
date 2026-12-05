@@ -30,3 +30,8 @@ sealed-secrets-key*.yaml
 coredns-cm.backup.yaml
 argocd-cm.backup.yaml
 lab-ca.crt
+
+# Local tool state that is never part of the repo: agent worktrees and a third-party agent
+# framework's data directory. validate.sh also skips ./.claude/ so worktree copies are not rendered.
+/.claude/worktrees/
+/.claude-flow/

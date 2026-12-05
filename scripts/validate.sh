@@ -24,7 +24,7 @@ while IFS= read -r k; do
   if grep -Eq '^kind: Secret$' <<<"$out"; then
     note "FAIL policy  $d renders a Secret (commit it encrypted instead)"; fail=1
   fi
-done < <(find . -name kustomization.yaml -not -path './archive/*' -not -path './.git/*' | sort)
+done < <(find . -name kustomization.yaml -not -path './archive/*' -not -path './.git/*' -not -path './.claude/*' | sort)
 
 # 2. Cheap secret-pattern scan of the whole tree (CI additionally runs gitleaks over history).
 if hits=$(grep -rEn -e 'tskey-[a-z]+-[A-Za-z0-9]+' -e '-----BEGIN [A-Z ]*PRIVATE KEY-----' \
