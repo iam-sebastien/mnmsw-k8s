@@ -17,8 +17,14 @@ The full plan is five phases, each on its own branch and PR (you merge, Argo CD 
    an in-cluster S3 store (SeaweedFS), and metrics switched on in the earlier phases: written and
    validated offline, **parked** (see [Parked: Phase 3 observability](#parked-phase-3-observability)).
    See [phase-3-observability.md](phase-3-observability.md).
-4. **Resilience**: Longhorn / Postgres / etcd backups, Velero, one restore drill.
-5. **Hardening and delivery**: Kyverno, quotas, Argo CD notifications, CI/CD, an enforcing CNI.
+4. **Resilience**: Longhorn / Postgres / etcd backups, Velero, one restore drill. Design in
+   [phase-4-resilience.md](phase-4-resilience.md); nothing built, and anything needing the S3 store is blocked.
+5. **Hardening and delivery**: Kyverno (or native policy), quotas, Argo CD notifications, CI/CD, an enforcing
+   CNI. Design in [phase-5-hardening.md](phase-5-hardening.md). The native admission policies are already
+   in, in Warn/Audit mode: [policy.md](policy.md). Note that Kubernetes 1.34 reached end of life on
+   2026-10-27, so an upgrade path (1.35 then 1.36) comes first.
+
+For explaining all of this out loud, see the [interview guide](interview-guide.md).
 
 The sections below are the original suggestions and the reasoning; the Phase numbers there are
 the older grouping, not these.

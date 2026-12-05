@@ -68,7 +68,8 @@ root, and fixing one means rebuilding it. It is the to-do list, not a gate.
 Platform components legitimately break these rules (Longhorn, MetalLB, the Tailscale operator and
 node agents use hostPath, host networking and privileged containers), and warning about them daily
 would teach everyone to ignore warnings. So every binding skips a named list of namespaces:
-`kube-system`, `kube-public`, `kube-node-lease`, `longhorn-system`, and every namespace in
+`kube-system`, `kube-public`, `kube-node-lease`, `longhorn-system`, `kube-flannel`, `my-keycloak-operator`,
+and every namespace in
 [`platform/namespaces`](../platform/namespaces) labelled `type: platform`. The list is written once,
 as a patch in [`platform/admission-policies/kustomization.yaml`](../platform/admission-policies/kustomization.yaml).
 
@@ -249,7 +250,7 @@ This was written with no cluster access and no CEL engine, so:
   fixtures under `platform/admission-policies/tests/`.
 - **What I did check:** every manifest builds (`scripts/validate.sh`); the rendered objects have six
   policies and six bindings, each binding is `[Warn, Audit]`, carries the exemption selector, and the
-  exempt list equals the `type: platform` namespaces plus the four non-repo ones; brackets and quotes
+  exempt list equals the `type: platform` namespaces plus the six non-repo ones; brackets and quotes
   balance and every variable is defined before use; and the image-tag logic, the only non-trivial
   string handling, gives the intended answer on 19 sample images (checked in Python, whose regex
   agrees with CEL's RE2 for this simple pattern).

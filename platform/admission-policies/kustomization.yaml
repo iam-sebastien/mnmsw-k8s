@@ -26,6 +26,8 @@ resources:
 #
 #   - Kubernetes' own:        kube-system, kube-public, kube-node-lease
 #   - Created by Helm charts: longhorn-system
+#   - Installed by hand, from upstream manifests: kube-flannel (the CNI needs hostNetwork, hostPath and
+#     privileged) and my-keycloak-operator
 #   - platform/namespaces/:   everything labelled `type: platform` there
 #   - Deliberately NOT listed: default, app-dev, app-staging, app-prod and any other namespace made
 #     by hand (studyapps, databases): that is where the findings are wanted.
@@ -56,6 +58,8 @@ patches:
                   - kube-public
                   - kube-node-lease
                   - longhorn-system
+                  - kube-flannel
+                  - my-keycloak-operator
                   - backup-system
                   - cert-manager
                   - cnpg-system
