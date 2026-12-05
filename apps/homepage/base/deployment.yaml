@@ -50,6 +50,8 @@ spec:
           # against DNS rebinding). The kubelet's probe would otherwise send the pod IP as the Host,
           # get HTTP 400, and the liveness probe would restart the pod forever (62 restarts seen).
           # So both probes send an explicit Host that the overlay allows (`localhost:3000`).
+          # `timeoutSeconds: 5` (the default is 1): on this cluster's shared HDD a busy node can take longer
+          # than a second to answer, and three slow answers in a row restart the pod for nothing.
           readinessProbe:
             httpGet:
               path: /
@@ -58,6 +60,7 @@ spec:
                 - { name: Host, value: "localhost:3000" }
             initialDelaySeconds: 5
             periodSeconds: 10
+            timeoutSeconds: 5
           livenessProbe:
             httpGet:
               path: /
@@ -66,6 +69,7 @@ spec:
                 - { name: Host, value: "localhost:3000" }
             initialDelaySeconds: 30
             periodSeconds: 20
+            timeoutSeconds: 5
             failureThreshold: 3
           securityContext:
             allowPrivilegeEscalation: false
