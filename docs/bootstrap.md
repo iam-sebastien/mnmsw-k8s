@@ -34,14 +34,17 @@ the token never lands in shell history, and never commit it.
 kubectl apply -f bootstrap/root-app.yaml
 ```
 
-The root app syncs `clusters/homelab/`, which creates two AppProjects and thirteen Applications:
+The root app syncs `clusters/homelab/`, which creates two AppProjects and nineteen Applications:
 the adopted ones (`platform-namespaces`, `platform-rbac`, `metallb-config`, `tailscale-config`,
-`longhorn`, `tailscale-subnet-router`, `homepage`) and the new Phase 1 ones (`sealed-secrets`,
+`longhorn`, `tailscale-subnet-router`, `homepage`), the Phase 1 ones (`sealed-secrets`,
 `cert-manager`, `metrics-server`, `cert-manager-config`, `traefik`, `lab-dns`; see
-[phase-1-foundations.md](phase-1-foundations.md)). It creates **Application objects only**. The
-adopted ones, apart from `longhorn`, are manual-sync so nothing existing changes yet; the Phase 1
-ones are automated because they install new things and adopt nothing, so they start deploying as
-soon as they are on `main`.
+[phase-1-foundations.md](phase-1-foundations.md)) and the Phase 2 ones (`cnpg-operator`,
+`keycloak-operator`, `storage-classes`, `identity`, `identity-realm`, `argocd-config`; see
+[phase-2-identity.md](phase-2-identity.md)). It creates **Application objects only**. The adopted
+ones, apart from `longhorn`, are manual-sync so nothing existing changes yet. The Phase 1 and 2
+infrastructure Applications are automated because they install new things and adopt nothing, so they
+start deploying as soon as they are on `main`; `identity-realm` and `argocd-config` stay manual
+because each needs a step on the live cluster first.
 `tailscale-subnet-router` needs nothing created first (no Secret): its `Connector` was already
 applied by hand from this same manifest during the key retirement, so syncing it only adopts it
 (row 6 in step 3; details in

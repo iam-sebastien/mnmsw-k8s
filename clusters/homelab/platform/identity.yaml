@@ -1,0 +1,29 @@
+# Keycloak + its PostgreSQL (wave 4): needs the CNPG operator and Keycloak operator (wave 2), the
+# `longhorn-db` StorageClass and the `lab-ca` issuer (wave 3), and Traefik (wave 3) to serve it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: identity
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+    targetRevision: main
+    path: platform/identity
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: identity
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff: { duration: 30s, factor: 2, maxDuration: 5m }

@@ -1,0 +1,26 @@
+# Argo CD through Traefik at argocd.lab.internal (TLS from the private CA via cert-manager).
+# The existing Tailscale Ingress (`argocd-mobility`) is left alone on purpose: it is the break-glass
+# path that keeps working when DNS, the CA, Traefik, Keycloak or its database is broken.
+# Needs `server.insecure: "true"` (argocd-cmd-params-cm, kustomization.yaml) because Traefik ends TLS.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: argocd-server-lab
+  annotations:
+    cert-manager.io/cluster-issuer: lab-ca
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [argocd.lab.internal]
+      secretName: argocd-lab-tls
+  rules:
+    - host: argocd.lab.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: argocd-server
+                port: { name: http }
