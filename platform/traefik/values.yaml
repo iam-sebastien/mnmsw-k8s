@@ -30,7 +30,9 @@ service:
   annotations:
     # A fixed address: DNS (`*.lab.internal`) points here, so it must never move. The MetalLB pool
     # has autoAssign: false, so only Services that ask for an address by name ever get one.
-    metallb.io/loadBalancerIPs: 10.10.10.200
+    # Prefix: MetalLB v0.14.5 only understands `metallb.universe.tf/`; the newer `metallb.io/` is
+    # silently ignored by it (see platform/lab-dns/lab-dns.yaml). Switch when MetalLB is upgraded.
+    metallb.universe.tf/loadBalancerIPs: 10.10.10.200
   spec:
     type: LoadBalancer
     # Keep the real client IP and skip a second hop; MetalLB announces from a node that has a pod.
