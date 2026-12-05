@@ -6,3 +6,6 @@ metadata:
     type: platform
     app.kubernetes.io/name: monitoring
     app.kubernetes.io/part-of: kubernetes-platform
+    # trust-manager copies the private CA into every namespace carrying this label (ConfigMap `lab-ca`),
+    # so Grafana can verify Keycloak's certificate without pasting a PEM anywhere.
+    trust.lab.internal/inject: "true"

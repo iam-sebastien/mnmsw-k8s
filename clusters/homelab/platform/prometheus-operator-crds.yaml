@@ -1,0 +1,35 @@
+# Prometheus Operator CRDs (wave 1): so every later Application can ship a ServiceMonitor / PodMonitor /
+# PrometheusRule without caring when kube-prometheus-stack (wave 4) syncs.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: prometheus-operator-crds
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: prometheus-operator-crds
+      targetRevision: 33.0.2
+      helm:
+        valueFiles:
+          - $values/platform/prometheus-operator-crds/values.yaml
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: false          # never auto-delete a CRD: that would delete every object of that kind
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true   # several of these CRDs exceed the client-side apply annotation limit
+    retry:
+      limit: 5
+      backoff: { duration: 30s, factor: 2, maxDuration: 5m }

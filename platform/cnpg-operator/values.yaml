@@ -23,7 +23,7 @@ resources:
 # The operator watches every namespace (chart default, config.clusterWide: true). The namespace is
 # Pod Security `restricted`; the chart's pods already comply (non-root, seccomp, no capabilities).
 
-# Metrics + dashboard are switched on in the observability phase, once the Prometheus Operator CRDs
-# exist (a PodMonitor for a missing CRD would fail the sync).
+# Operator metrics. The chart's Grafana dashboard ConfigMap is left off for now; the Grafana
+# sidecar (searchNamespace: ALL) would pick it up if you enable it later.
 monitoring:
-  podMonitorEnabled: false
+  podMonitorEnabled: true

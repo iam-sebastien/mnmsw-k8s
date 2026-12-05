@@ -3,3 +3,4 @@ kind: Kustomization
 
 resources:
   - longhorn-db.yaml
+  - longhorn-single.yaml

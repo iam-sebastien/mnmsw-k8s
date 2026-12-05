@@ -71,8 +71,10 @@ cainjector:
     limits:
       memory: 256Mi
 
-# Metrics endpoint on; the ServiceMonitor comes with the monitoring phase.
+# Metrics endpoint plus the ServiceMonitor (the Prometheus Operator CRDs arrive with
+# kube-prometheus-stack; the Application skips the dry-run for a missing CRD so the first sync
+# can land in either order). Alerts on certificate expiry live in platform/monitoring-config.
 prometheus:
   enabled: true
   servicemonitor:
-    enabled: false
+    enabled: true
