@@ -1,0 +1,14 @@
+# Keycloak, its operator and its PostgreSQL cluster. Labelled `type: platform` like the others, but
+# given Pod Security `baseline` explicitly (see platform/namespaces/kustomization.yaml): nothing here
+# needs privileges, so enforcing it costs nothing and blocks a privileged pod from ever landing.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: identity
+  labels:
+    type: platform
+    app.kubernetes.io/name: identity
+    app.kubernetes.io/part-of: kubernetes-platform
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

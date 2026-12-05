@@ -4,9 +4,26 @@ Ordered for someone getting back into DevOps: each phase makes the next one safe
 item teaches one thing that transfers to production work. Findings are from read-only
 inspection of the live cluster on 2026-12-05.
 
+## Progress (2026-12-05)
+
+The full plan is five phases, each on its own branch and PR (you merge, Argo CD syncs):
+1. **Foundations** (Sealed Secrets, cert-manager + private CA, Traefik, MetalLB pool, lab DNS,
+   metrics-server): written and validated, awaiting merge. See
+   [phase-1-foundations.md](phase-1-foundations.md).
+2. **Identity**: CloudNativePG (3-instance Postgres), Keycloak with the realm as code, SSO for Argo CD
+   and Grafana: written and validated, awaiting Phase 1. See [phase-2-identity.md](phase-2-identity.md)
+   (Grafana's side lands with phase 3).
+3. **Observability**: kube-prometheus-stack, Loki + Alloy, Tempo, an in-cluster S3 store.
+4. **Resilience**: Longhorn / Postgres / etcd backups, Velero, one restore drill.
+5. **Hardening and delivery**: Kyverno, quotas, Argo CD notifications, CI/CD, an enforcing CNI.
+
+The sections below are the original suggestions and the reasoning; the Phase numbers there are
+the older grouping, not these.
+
 ## Where the cluster stands
 
-**Running:** Argo CD v3.2.2 (`gitops-system`), Longhorn v1.10.1, ingress-nginx v1.14.0, MetalLB
+**Running:** Argo CD v3.2.2 (`gitops-system`), Longhorn v1.10.1, ingress-nginx v1.14.0 (retired
+upstream in March 2026; **Traefik replaces it**, see Phase 1 item 4), MetalLB
 v0.14.5, Tailscale operator + kube-apiserver ProxyGroup, Keycloak *operator*, homepage,
 `studyapps` (BookStack, Trilium, OnlyOffice, Redis, RabbitMQ), `databases` (Postgres, MariaDB).
 
@@ -81,7 +98,12 @@ Then enable the Argo CD `ServiceMonitor`s (examples are in
 *Teaches:* the metrics/logs/traces split, SLO-style alerting, PromQL.
 
 ### 4. Decide ONE ingress strategy
-You currently have two half-built paths.
+**Decided:** Traefik + MetalLB + cert-manager with a private CA and the `lab.internal` zone
+([phase-1-foundations.md](phase-1-foundations.md)); Tailscale Ingresses remain for the things you
+reach only yourself. ingress-nginx and its Tailscale proxy get retired once the first service
+runs through Traefik. The original comparison, for the record:
+
+You had two half-built paths.
 
 - **Tailscale ingress (what actually works):** private, automatic HTTPS, zero ports opened.
   **Recommended as the default** for everything you reach yourself.
@@ -159,6 +181,8 @@ Argo CD *with* Argo CD last: it's the delicate one.
 
 1. Bootstrap GitOps (the subnet-router key is already retired).
 2. Sealed Secrets.
-3. Longhorn backups to MinIO (and one restore).
+3. Longhorn backups to an S3 store (and one restore). You chose an in-cluster store; that protects
+   against deleted volumes and bad upgrades but **not** against losing the cluster, so it isn't
+   disaster recovery until a copy leaves the cluster.
 4. kube-prometheus-stack + metrics-server.
 5. Keycloak SSO for Argo CD and Grafana.

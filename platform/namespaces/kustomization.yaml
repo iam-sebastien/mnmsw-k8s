@@ -7,7 +7,10 @@ resources:
   - ns-app-staging.yaml
   - ns-backup-system.yaml
   - ns-cert-manager.yaml
+  - ns-cnpg-system.yaml
+  - ns-dns-system.yaml
   - ns-gitops-system.yaml
+  - ns-identity.yaml
   - ns-ingress-nginx.yaml
   - ns-logging.yaml
   - ns-metallb-system.yaml
@@ -17,6 +20,7 @@ resources:
   - ns-storage-system.yaml
   - ns-tailscale.yaml
   - ns-tracing.yaml
+  - ns-traefik.yaml
 
 # Pod Security Admission for workload namespaces (type=application). Nothing runs in them yet,
 # so enforcing `baseline` is safe today and catches privileged/hostPath pods before they land.

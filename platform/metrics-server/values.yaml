@@ -1,0 +1,38 @@
+# metrics-server: the resource-metrics API behind `kubectl top`, HorizontalPodAutoscalers and the
+# node/pod tiles in Homepage. Chart: https://kubernetes-sigs.github.io/metrics-server/,
+# consumed by clusters/homelab/platform/metrics-server.yaml. (It is NOT a monitoring system: the
+# Prometheus stack in the observability phase is. This only answers "how much right now?".)
+
+replicas: 2
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: DoNotSchedule
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: metrics-server
+
+# The chart APPENDS `args` to `defaultArgs`, which left duplicate flags. Setting defaultArgs
+# outright makes the final command line exactly what is written here.
+defaultArgs:
+  - --cert-dir=/tmp
+  # Nodes advertise their Tailscale address as InternalIP (the overlay itself runs on the LAN),
+  # and pod DNS cannot resolve node hostnames, so scrape by InternalIP only.
+  - --kubelet-preferred-address-types=InternalIP
+  - --kubelet-use-node-status-port
+  - --metric-resolution=15s
+args:
+  # kubeadm kubelets serve self-signed certificates. The production fix is kubelet
+  # `serverTLSBootstrap: true` plus a CSR approver (node-level change, tracked in the roadmap);
+  # until then this flag is the standard, knowingly-accepted trade-off for kubeadm clusters.
+  - --kubelet-insecure-tls
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 100Mi
+  limits:
+    memory: 200Mi

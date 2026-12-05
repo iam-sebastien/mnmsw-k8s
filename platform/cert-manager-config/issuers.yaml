@@ -1,0 +1,51 @@
+# The private CA for `*.lab.internal`, built entirely by cert-manager (no key ever touches git):
+#
+#   selfsigned-bootstrap  --signs-->  lab-ca-root (a CA certificate + key, stored as a Secret)
+#   lab-ca (ClusterIssuer) --uses--> that Secret to sign every service certificate
+#
+# Services then just annotate an Ingress with `cert-manager.io/cluster-issuer: lab-ca` and get a
+# certificate that renews itself. Browsers/clients must TRUST lab-ca-root's public certificate
+# once (docs/phase-1-foundations.md, "Trust the CA"); that is the one manual cost of having no
+# public domain.
+#
+# The Certificate CRDs come from the cert-manager chart, so the `cert-manager` Application (wave 2)
+# must be Healthy before this one (wave 3) syncs.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: selfsigned-bootstrap
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: lab-ca-root
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: lab.internal root CA
+  subject:
+    organizations:
+      - homelab
+  secretName: lab-ca-root
+  duration: 87600h        # 10 years: this is the trust anchor you install on devices
+  renewBefore: 17520h     # re-issue 2 years before expiry, leaving time to re-distribute trust
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    # Never: a renewal re-signs with the SAME key, so devices that already trust the CA keep
+    # trusting it. `Always` would change the key and break trust on every client at once.
+    rotationPolicy: Never
+  issuerRef:
+    name: selfsigned-bootstrap
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: lab-ca
+spec:
+  ca:
+    secretName: lab-ca-root   # lives in the `cert-manager` namespace (the cluster resource namespace)

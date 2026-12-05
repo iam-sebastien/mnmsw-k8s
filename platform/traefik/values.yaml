@@ -1,0 +1,81 @@
+# Traefik: the cluster's ingress controller, replacing ingress-nginx.
+#
+# WHY NOT ingress-nginx: the Kubernetes project retired it; maintenance ended March 2026, so it
+# gets no further security fixes (kubernetes.io/blog/2025/11/11/ingress-nginx-retirement). Traefik
+# is actively maintained, serves both `Ingress` objects (which the Keycloak operator, Argo CD and
+# Grafana all emit) and the Gateway API (the Ingress successor) when we turn that on.
+#
+# Chart: https://traefik.github.io/charts, consumed by clusters/homelab/platform/traefik.yaml.
+# Traffic: client -> 10.10.10.200 (MetalLB, announced on the LAN) -> Traefik -> service.
+# TLS: certificates come from cert-manager (the `lab-ca` ClusterIssuer), requested per Ingress.
+
+global:
+  checkNewVersion: false      # no phoning home from a homelab
+  sendAnonymousUsage: false
+
+deployment:
+  replicas: 2
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: DoNotSchedule
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: traefik
+
+service:
+  annotations:
+    # A fixed address: DNS (`*.lab.internal`) points here, so it must never move. The MetalLB pool
+    # has autoAssign: false, so only Services that ask for an address by name ever get one.
+    metallb.io/loadBalancerIPs: 10.10.10.200
+  spec:
+    type: LoadBalancer
+    # Keep the real client IP and skip a second hop; MetalLB announces from a node that has a pod.
+    externalTrafficPolicy: Local
+
+ingressClass:
+  enabled: true
+  isDefaultClass: false   # existing Ingresses pick `tailscale` explicitly; don't hijack any
+  name: traefik
+
+providers:
+  kubernetesIngress:
+    enabled: true
+    publishedService:
+      enabled: true       # Ingress status shows the LB address, which cert-manager/Argo expect
+  kubernetesGateway:
+    enabled: false        # flip on when the Gateway API CRDs are installed (a later phase)
+
+ports:
+  web:
+    http:
+      redirections:
+        entryPoint:
+          to: websecure   # plain http -> https, always
+          scheme: https
+          permanent: true
+  websecure:
+    http:
+      tls:
+        enabled: true
+
+log:
+  level: INFO
+  format: json            # structured, so the logging phase (Loki) can parse it
+accessLog:
+  enabled: true
+  format: json
+
+metrics:
+  prometheus:
+    entryPoint: metrics   # scrape endpoint on; ServiceMonitor comes with the monitoring phase
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
