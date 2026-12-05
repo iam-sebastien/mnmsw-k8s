@@ -1,0 +1,73 @@
+# Proxmox web UI at https://proxmox.lab.internal, through Traefik, with a certificate from the private CA.
+#
+# Proxmox is not in the cluster, so there is nothing to select: a Service without a selector plus a
+# hand-written EndpointSlice points Traefik at the hypervisor's LAN address (checked from a node: it
+# answers on 8006). The client only ever talks to Traefik (10.10.10.200), which is reachable from the
+# tailnet through the subnet-router Connector; the Traefik -> Proxmox hop stays on the LAN.
+#
+# Proxmox serves its own self-signed certificate, so the ServersTransport skips verifying it on that
+# one hop. That weakens it from "verified" to "encrypted only", on a LAN, towards a host that already
+# has the same login page open to that LAN on port 8006. Replace it with `rootCAs` (the Proxmox CA,
+# from /etc/pve/pve-root-ca.pem) if you want the hop verified too.
+#
+# Proxmox has its own login (and 2FA if enabled), so exposing it on lab.internal adds no new
+# unauthenticated surface. The existing Tailscale link to it is untouched.
+apiVersion: v1
+kind: Service
+metadata:
+  name: proxmox
+  namespace: platform
+spec:
+  ports:
+    - name: https
+      port: 8006
+      targetPort: 8006
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: proxmox
+  namespace: platform
+  labels:
+    kubernetes.io/service-name: proxmox
+addressType: IPv4
+ports:
+  - name: https
+    port: 8006
+    protocol: TCP
+endpoints:
+  - addresses: ["10.0.0.219"]
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: proxmox
+  namespace: platform
+spec:
+  insecureSkipVerify: true
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: proxmox-lab
+  namespace: platform
+  annotations:
+    cert-manager.io/cluster-issuer: lab-ca
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/service.serversscheme: https
+    traefik.ingress.kubernetes.io/service.serverstransport: platform-proxmox@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [proxmox.lab.internal]
+      secretName: proxmox-lab-tls
+  rules:
+    - host: proxmox.lab.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: proxmox
+                port: { number: 8006 }
