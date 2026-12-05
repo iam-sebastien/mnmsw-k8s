@@ -1,0 +1,27 @@
+# Storage class for workloads that already keep their own copies of the data: Prometheus (two
+# independent replicas scraping the same targets), the SeaweedFS volume servers (replication 001,
+# i.e. every object stored on two servers), Loki/Tempo caches.
+#
+# One Longhorn replica per volume: the application replicates, so Longhorn must not do it again
+# (3 Longhorn copies x 2 application copies = 6x raw usage on a cluster with ~700 GiB of disk).
+# The trade-off is that losing a node makes its volumes unavailable until it returns; the
+# application-level replica on another node keeps serving in the meantime.
+#
+# reclaimPolicy Delete: metrics and logs are reproducible or disposable; for irreplaceable data use
+# longhorn-db (Retain) or the default class. `dataLocality: best-effort` keeps the one replica on
+# the node that runs the pod, so reads are local.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: longhorn-single
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+provisioner: driver.longhorn.io
+allowVolumeExpansion: true
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer
+parameters:
+  numberOfReplicas: "1"
+  dataLocality: best-effort
+  staleReplicaTimeout: "30"
+  fsType: ext4

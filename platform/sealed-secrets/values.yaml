@@ -27,7 +27,6 @@ resources:
   limits:
     memory: 256Mi
 
-# Flip to true in the monitoring phase (needs the Prometheus Operator CRDs).
 metrics:
   serviceMonitor:
-    enabled: false
+    enabled: true

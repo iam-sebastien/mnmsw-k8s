@@ -1,0 +1,30 @@
+# trust-manager (chart v0.26.0): distributes a CA certificate bundle to namespaces as a ConfigMap.
+# Used for ONE thing: copying the private CA's public certificate to workloads that must trust it
+# (Grafana -> Keycloak). The Bundle itself is platform/cert-manager-config/trust-bundle.yaml.
+replicaCount: 2            # leader-elected; a second replica keeps distribution going through a drain
+
+crds:
+  enabled: true
+  keep: true               # never delete the Bundle CRD (and every Bundle) on uninstall
+
+# The Debian "default package" would add the public web CAs to the bundle. We want ONLY our own CA,
+# so a pod that trusts the bundle trusts nothing else it didn't ask for.
+defaultPackage:
+  enabled: false
+
+app:
+  trust:
+    namespace: cert-manager   # where Bundle sources (the Secret lab-ca-root) are read from
+  logFormat: json
+
+resources:
+  requests: { cpu: 25m, memory: 48Mi }
+  limits: { memory: 128Mi }
+
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: trust-manager

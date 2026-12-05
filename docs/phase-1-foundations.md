@@ -23,9 +23,10 @@ Also changed: `metallb-config` (pool `autoAssign: false`, so only services that 
 address get one), two new namespaces (`traefik`, `dns-system`), and the Tailscale `Connector`
 (now also advertises `10.10.10.200/29`).
 
-Waves only order the *first* sync (namespaces first, charts, then things that need the charts'
-CRDs). `cert-manager-config` is wave 3 because it creates `ClusterIssuer` objects, which exist
-only after cert-manager's CRDs do; the retry/backoff in each Application covers the race.
+Waves order only the *creation of the Application objects* by the root app; Argo CD does not wait
+for one to be Healthy before creating the next (see [bootstrap.md](bootstrap.md), "Ordering").
+`cert-manager-config` is wave 3 because it creates `ClusterIssuer` objects, which exist only after
+cert-manager's CRDs do; in practice the race is covered by each Application's retry/backoff.
 
 ## How a request flows
 
@@ -125,7 +126,7 @@ Only the **first** is hard to undo; do them in this order.
 
 ```bash
 kubectl -n gitops-system get applications                      # all Synced / Healthy
-kubectl top nodes                                              # metrics-server works
+kubectl top nodes                                              # metrics-server works (if it errors, see below)
 kubectl -n traefik get svc traefik                             # EXTERNAL-IP 10.10.10.200
 kubectl -n dns-system get svc                                  # EXTERNAL-IP 10.10.10.201
 
@@ -153,6 +154,11 @@ kubectl -n default wait certificate/ca-smoke-test --for=condition=Ready --timeou
 kubectl -n default delete certificate,secret ca-smoke-test
 ```
 
+If `kubectl top nodes` fails, or Prometheus later shows node-level targets down (Phase 3): the nodes
+advertise their **Tailscale** address (100.x) as `InternalIP`, so metrics-server and Prometheus reach
+each node's kubelet (`:10250`) and node-exporter (`:9100`) across the tailnet. A Tailscale ACL that
+blocks pod-originated traffic between nodes on those ports is the likely cause.
+
 If the `dnstest` pod fails but `dig @10.10.10.201` works, the problem is step 4 (the CoreDNS
 stanza) or in-cluster access to a `Local`-policy LoadBalancer; check `kube-proxy`'s cluster CIDR
 before changing anything else.
@@ -174,6 +180,7 @@ Every piece is independent and additive.
   them once the first service is served through Traefik. (The pool's `autoAssign: false` already
   stops ingress-nginx from taking `.200`.)
 - kubelet `serverTLSBootstrap` and etcd / scheduler / controller-manager metrics bind addresses
-  (needed for full Prometheus coverage) need node-level access; planned with the hardening phase.
+  (needed for full Prometheus coverage) need node-level access; planned with the hardening phase. The
+  exact changes are in [phase-3-observability.md](phase-3-observability.md#control-plane-metrics-the-node-level-fix).
 - Phase 2 (Keycloak, CloudNativePG, Argo CD OIDC) builds directly on this: its hostnames
   (`keycloak.lab.internal`, `argocd.lab.internal`, `grafana.lab.internal`) all land on Traefik.

@@ -2,13 +2,17 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 # Sync order is set by argocd.argoproj.io/sync-wave on each Application:
-#   0 namespaces -> 1 rbac -> 2 metallb / tailscale / longhorn / sealed-secrets / cert-manager /
+#   0 namespaces -> 1 rbac / prometheus-operator-crds -> 2 metallb / tailscale / longhorn / sealed-secrets / cert-manager /
 #   metrics-server / cnpg-operator / keycloak-operator
 #   -> 3 cert-manager-config / traefik / lab-dns / storage-classes / tailscale-subnet-router
-#   -> 4 identity (Keycloak + PostgreSQL) -> 5 identity-realm (manual) -> 6 argocd-config (manual)
+#   -> 4 identity (Keycloak + PostgreSQL) / kube-prometheus-stack / seaweedfs (S3 store + its credentials)
+#   -> 5 identity-realm (manual) / loki / tempo -> 6 argocd-config (manual) / alloy
+# Waves order the creation of the Application objects; each Application then syncs on its own and
+# retries until what it depends on exists (see docs/bootstrap.md, "Ordering").
 resources:
   - namespaces.yaml
   - rbac.yaml
+  - prometheus-operator-crds.yaml
   - metallb.yaml
   - tailscale.yaml
   - longhorn.yaml
@@ -25,3 +29,9 @@ resources:
   - identity.yaml
   - identity-realm.yaml
   - argocd-config.yaml
+  - trust-manager.yaml
+  - seaweedfs.yaml
+  - kube-prometheus-stack.yaml
+  - loki.yaml
+  - tempo.yaml
+  - alloy.yaml

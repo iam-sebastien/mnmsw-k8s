@@ -12,6 +12,9 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 K8S_VERSION="${K8S_VERSION:-1.34.0}"   # the cluster's minor version
+# Some charts (Traefik) only render a ServiceMonitor when the cluster ADVERTISES monitoring.coreos.com/v1,
+# and Argo CD passes the live API list when it renders. `helm template` has no cluster, so declare what
+# the prometheus-operator-crds Application (sync-wave 1) guarantees before those charts are rendered.
 CRD_SCHEMAS='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 
 for tool in helm kubeconform; do
@@ -42,7 +45,8 @@ for app in clusters/homelab/platform/*.yaml clusters/homelab/apps/*.yaml; do
   # stdout is the manifest stream and must stay pure YAML: Helm prints warnings (e.g. chart
   # symlink notices) on stderr, and mixing them in makes kubeconform choke on a "document".
   errf=$(mktemp)
-  out=$(helm template "$name" "$chart" --repo "$repo" --version "$version" -n "$ns" -f "$values" 2>"$errf") \
+  out=$(helm template "$name" "$chart" --repo "$repo" --version "$version" -n "$ns" -f "$values" \
+          --api-versions monitoring.coreos.com/v1 2>"$errf") \
     || { echo "FAIL  helm template"; head -5 "$errf" | sed 's/^/    /'; rm -f "$errf"; fail=1; continue; }
   rm -f "$errf"
   res=$(printf '%s\n' "$out" | kubeconform -strict -summary -ignore-missing-schemas \

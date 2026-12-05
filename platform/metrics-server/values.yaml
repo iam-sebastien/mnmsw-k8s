@@ -30,6 +30,13 @@ args:
   # until then this flag is the standard, knowingly-accepted trade-off for kubeadm clusters.
   - --kubelet-insecure-tls
 
+# metrics-server's own health (request latency, scrape failures); not to be confused with the
+# resource metrics it serves to `kubectl top`.
+metrics:
+  enabled: true
+serviceMonitor:
+  enabled: true
+
 resources:
   requests:
     cpu: 50m

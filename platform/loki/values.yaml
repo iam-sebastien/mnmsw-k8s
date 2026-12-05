@@ -1,0 +1,101 @@
+# Loki (grafana-community chart 21.6.6, app 3.7.x): log storage and query. Grafana's `Loki`
+# datasource (kube-prometheus-stack values) points at the gateway Service created here.
+#
+# Chart repo: the Loki and Tempo charts moved from grafana/helm-charts to grafana-community/helm-charts
+# (the old repo's last versions are 6 months behind and carry Loki 3.6 / Tempo 2.9).
+#
+# Shape: Monolithic mode (every Loki component in one process), 3 replicas on object storage.
+# Right-sized for a homelab (a few GB of logs a day); the chart marks it "without HA" for
+# filesystem storage, but with S3 several replicas share the work through a memberlist ring and a
+# replication factor of 3 keeps every log line on all three until it is flushed to the object store.
+# Outgrowing this means switching `deploymentMode` to Distributed, not rewriting the data (it's S3).
+deploymentMode: Monolithic
+
+loki:
+  # Single tenant, cluster-internal, no ingress: multi-tenancy would only add an X-Scope-OrgID
+  # header every client must remember.
+  auth_enabled: false
+
+  commonConfig:
+    replication_factor: 3
+
+  schemaConfig:
+    configs:
+      - from: "2024-04-01"
+        store: tsdb
+        object_store: s3
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h
+
+  storage:
+    type: s3
+    bucketNames:
+      chunks: loki
+      ruler: loki
+      admin: loki
+    s3:
+      endpoint: http://seaweedfs-s3.storage-system.svc.cluster.local:8333
+      region: us-east-1          # required by the S3 client; SeaweedFS ignores it
+      s3ForcePathStyle: true     # buckets are paths, not DNS names, on a non-AWS store
+      insecure: true             # plain HTTP inside the cluster
+      # Resolved from the environment (Secret `loki-s3`, a SealedSecret in platform/seaweedfs/extras) because
+      # -config.expand-env=true is set below: the key never appears in the rendered ConfigMap.
+      accessKeyId: ${AWS_ACCESS_KEY_ID}
+      secretAccessKey: ${AWS_SECRET_ACCESS_KEY}
+
+  limits_config:
+    retention_period: 336h       # 14 days; the compactor deletes older chunks from S3
+    allow_structured_metadata: true
+    volume_enabled: true
+
+  compactor:
+    retention_enabled: true
+    delete_request_store: s3
+
+singleBinary:
+  replicas: 3
+  extraArgs:
+    - -config.expand-env=true
+  extraEnvFrom:
+    - secretRef:
+        name: loki-s3
+  persistence:
+    enabled: true
+    size: 5Gi                    # write-ahead log + compactor scratch space; the data is in S3
+    storageClass: longhorn-single
+  resources:
+    requests: { cpu: 200m, memory: 512Mi }
+    limits: { memory: 1Gi }
+
+# The chart still defaults the legacy SimpleScalable components to 3 replicas each; they must be
+# zero in Monolithic mode (the chart refuses to render otherwise).
+write: { replicas: 0 }
+read: { replicas: 0 }
+backend: { replicas: 0 }
+
+# nginx in front of Loki: the stable in-cluster address (loki-gateway) that Grafana and Alloy use.
+gateway:
+  replicas: 2
+  resources:
+    requests: { cpu: 25m, memory: 32Mi }
+    limits: { memory: 64Mi }
+
+# Off, with reasons:
+# - memcached caches: the defaults reserve several GiB each, a bad deal at this log volume.
+# - canary and helm test: they generate synthetic traffic and extra pods nobody is watching yet.
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+lokiCanary:
+  enabled: false
+test:
+  enabled: false
+
+# Metrics for Prometheus (chart-managed ServiceMonitor; its CRD comes from the prometheus-operator-crds
+# Application, wave 1).
+monitoring:
+  serviceMonitor:
+    enabled: true

@@ -8,10 +8,17 @@
 #   identity/keycloak-client-secrets   -> platform/identity-realm/keycloak-client-secrets.sealed.yaml
 #   gitops-system/argocd-oidc-keycloak -> platform/argocd-config/argocd-oidc-keycloak.sealed.yaml
 #   monitoring/grafana-oidc            -> platform/monitoring-config/grafana-oidc.sealed.yaml
+#   monitoring/grafana-admin           -> platform/monitoring-config/grafana-admin.sealed.yaml
+#                                         (Grafana's break-glass local login, not an OIDC secret)
 #
-# Run it ONCE, before the realm is first imported. After that Keycloak is the source of truth for a
-# client's secret (a re-run would not change it there), so to rotate: regenerate it in the admin
-# console (Clients -> <client> -> Credentials), then update the consumer's sealed secret.
+# Safe to re-run, in any order of the phases:
+#   - the three OIDC client secrets are created ONCE. If all three exist they are KEPT, because after
+#     the realm import Keycloak is the source of truth for a client's secret (a re-run would not change
+#     it there). To rotate one: regenerate it in the admin console (Clients -> <client> -> Credentials),
+#     then update the consumer's sealed secret. `--force` regenerates all of them: only before import.
+#   - grafana-admin is created if it is missing (Phase 2 predates it). To rotate it: delete the file,
+#     re-run.
+#   - every sealed file that exists is registered in its kustomization (idempotent).
 #
 # Needs: kubeseal, openssl, python3, and either kubectl access to the live Sealed Secrets controller
 # or an existing platform/sealed-secrets/pub-cert.pem. The public certificate is NOT a secret; commit
@@ -19,70 +26,64 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-CERT=platform/sealed-secrets/pub-cert.pem
-CONTROLLER=(--controller-name sealed-secrets-controller --controller-namespace security-system)
+source scripts/lib/seal.sh
 FORCE=0; [ "${1:-}" = "--force" ] && FORCE=1
 
-for tool in kubeseal openssl python3; do command -v "$tool" >/dev/null || { echo "missing tool: $tool" >&2; exit 2; }; done
+require_tools kubeseal openssl python3
 
 OUT_REALM=platform/identity-realm/keycloak-client-secrets.sealed.yaml
 OUT_ARGO=platform/argocd-config/argocd-oidc-keycloak.sealed.yaml
 OUT_GRAFANA=platform/monitoring-config/grafana-oidc.sealed.yaml
-if [ "$FORCE" -eq 0 ] && { [ -e "$OUT_REALM" ] || [ -e "$OUT_ARGO" ] || [ -e "$OUT_GRAFANA" ]; }; then
-  echo "sealed secrets already exist; re-running would create NEW values that no longer match the" >&2
-  echo "imported realm. Rotate in the Keycloak console instead, or pass --force if the realm has not" >&2
-  echo "been imported yet." >&2
-  exit 1
+OUT_GRAFANA_ADMIN=platform/monitoring-config/grafana-admin.sealed.yaml
+
+# The OIDC trio must stay consistent with each other and with the imported realm: all or nothing.
+n_oidc=0
+for f in "$OUT_REALM" "$OUT_ARGO" "$OUT_GRAFANA"; do [ -e "$f" ] && n_oidc=$((n_oidc + 1)); done
+DO_OIDC=1
+if [ "$FORCE" -eq 0 ]; then
+  if [ "$n_oidc" -eq 3 ]; then
+    DO_OIDC=0
+    echo "keeping the existing OIDC client secrets (they must match the imported realm; --force replaces them)"
+  elif [ "$n_oidc" -gt 0 ]; then
+    echo "only $n_oidc of the 3 OIDC sealed secrets exist; they must be created together. Pass --force to" >&2
+    echo "regenerate all three (only if the realm has not been imported yet)." >&2
+    exit 1
+  fi
+fi
+DO_ADMIN=1; { [ "$FORCE" -eq 0 ] && [ -e "$OUT_GRAFANA_ADMIN" ]; } && DO_ADMIN=0
+
+if [ "$DO_OIDC" -eq 1 ] || [ "$DO_ADMIN" -eq 1 ]; then
+  ensure_cert
 fi
 
-if [ ! -s "$CERT" ]; then
-  echo "fetching the controller's public certificate -> $CERT"
-  kubeseal --fetch-cert "${CONTROLLER[@]}" > "$CERT"
+if [ "$DO_OIDC" -eq 1 ]; then
+  # 36 random bytes -> 48 URL-safe characters. Held in exported variables (not on any command line).
+  export ARGOCD_SECRET GRAFANA_SECRET
+  ARGOCD_SECRET=$(random_token)
+  GRAFANA_SECRET=$(random_token)
+  seal keycloak-client-secrets identity "$OUT_REALM" "" ARGOCD_CLIENT_SECRET=ARGOCD_SECRET GRAFANA_CLIENT_SECRET=GRAFANA_SECRET
+  # Argo CD only resolves `$secret:key` references from Secrets carrying this label.
+  seal argocd-oidc-keycloak gitops-system "$OUT_ARGO" "app.kubernetes.io/part-of=argocd" clientSecret=ARGOCD_SECRET
+  seal grafana-oidc monitoring "$OUT_GRAFANA" "" client-secret=GRAFANA_SECRET
+  unset ARGOCD_SECRET GRAFANA_SECRET
 fi
-grep -q 'BEGIN CERTIFICATE' "$CERT" || { echo "$CERT is not a certificate" >&2; exit 1; }
 
-# 36 random bytes -> 48 URL-safe characters. Held in exported variables (not on any command line).
-export ARGOCD_SECRET GRAFANA_SECRET
-ARGOCD_SECRET=$(openssl rand -base64 36 | tr '+/' '-_' | tr -d '=\n')
-GRAFANA_SECRET=$(openssl rand -base64 36 | tr '+/' '-_' | tr -d '=\n')
+if [ "$DO_ADMIN" -eq 1 ]; then
+  # Grafana's break-glass local admin (the Keycloak login is the normal path). Read it from the cluster
+  # when you need it: kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d
+  export GRAFANA_ADMIN_USER GRAFANA_ADMIN_PASSWORD
+  GRAFANA_ADMIN_USER=admin
+  GRAFANA_ADMIN_PASSWORD=$(random_token)
+  seal grafana-admin monitoring "$OUT_GRAFANA_ADMIN" "" admin-user=GRAFANA_ADMIN_USER admin-password=GRAFANA_ADMIN_PASSWORD
+  unset GRAFANA_ADMIN_USER GRAFANA_ADMIN_PASSWORD
+fi
 
-# seal NAME NAMESPACE OUTFILE LABELS KEY=ENVVAR ...   (LABELS: "k=v,k2=v2" or "" for none)
-# The value of each ENVVAR becomes the secret value under KEY. The file is written atomically, so a
-# failed run never leaves a truncated SealedSecret behind.
-seal() {
-  local name=$1 ns=$2 out=$3 labels=$4; shift 4
-  mkdir -p "$(dirname "$out")"
-  python3 - "$name" "$ns" "$labels" "$@" <<'PY' | kubeseal --cert "$CERT" --scope strict --format yaml > "$out.tmp"
-import base64, json, os, sys
-name, ns, labels = sys.argv[1], sys.argv[2], sys.argv[3]
-labels = dict(l.split("=", 1) for l in labels.split(",") if l)
-data = {}
-for kv in sys.argv[4:]:
-    key, env = kv.split("=", 1)
-    data[key] = base64.b64encode(os.environ[env].encode()).decode()
-print(json.dumps({"apiVersion": "v1", "kind": "Secret",
-                  "metadata": {"name": name, "namespace": ns, "labels": labels},
-                  "type": "Opaque", "data": data}))
-PY
-  [ -s "$out.tmp" ] || { rm -f "$out.tmp"; echo "sealing $ns/$name failed" >&2; exit 1; }
-  mv "$out.tmp" "$out"
-  echo "sealed  $ns/$name -> $out"
-}
-
-seal keycloak-client-secrets identity "$OUT_REALM" "" ARGOCD_CLIENT_SECRET=ARGOCD_SECRET GRAFANA_CLIENT_SECRET=GRAFANA_SECRET
-# Argo CD only resolves `$secret:key` references from Secrets carrying this label.
-seal argocd-oidc-keycloak gitops-system "$OUT_ARGO" "app.kubernetes.io/part-of=argocd" clientSecret=ARGOCD_SECRET
-seal grafana-oidc monitoring "$OUT_GRAFANA" "" client-secret=GRAFANA_SECRET
-unset ARGOCD_SECRET GRAFANA_SECRET
-
-# Register the new files with the kustomizations that should deploy them (idempotent).
-add_resource() {  # add_resource DIR FILE
-  # match the whole list entry: the file's comments also mention these names
-  grep -qx "  - $2" "$1/kustomization.yaml" || printf '  - %s\n' "$2" >> "$1/kustomization.yaml"
-}
+# Register every sealed file that exists with the kustomization that should deploy it (idempotent;
+# this also repairs a tree where the Phase 2 run left a file the Phase 3 kustomization doesn't list).
 add_resource platform/identity-realm keycloak-client-secrets.sealed.yaml
 add_resource platform/argocd-config argocd-oidc-keycloak.sealed.yaml
-# platform/monitoring-config does not exist yet: the observability phase creates it and lists the file.
+add_resource platform/monitoring-config grafana-oidc.sealed.yaml
+add_resource platform/monitoring-config grafana-admin.sealed.yaml
 
 echo
 echo "done. Review with: git status && git diff, run ./scripts/validate.sh, then commit the sealed files."

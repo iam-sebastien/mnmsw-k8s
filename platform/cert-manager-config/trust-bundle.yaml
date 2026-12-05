@@ -1,0 +1,18 @@
+# Publishes the private CA's PUBLIC certificate as ConfigMap `lab-ca` (key `ca.crt`) in every
+# namespace labelled trust.lab.internal/inject=true. Needs trust-manager (platform/trust-manager).
+# Only the public half is ever copied: the source is the `tls.crt` key of the root CA Secret.
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata:
+  name: lab-ca
+spec:
+  sources:
+    - secret:
+        name: lab-ca-root
+        key: tls.crt
+  target:
+    configMap:
+      key: ca.crt
+    namespaceSelector:
+      matchLabels:
+        trust.lab.internal/inject: "true"
