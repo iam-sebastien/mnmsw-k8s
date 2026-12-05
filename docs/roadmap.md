@@ -8,19 +8,66 @@ inspection of the live cluster on 2026-12-05.
 
 The full plan is five phases, each on its own branch and PR (you merge, Argo CD syncs):
 1. **Foundations** (Sealed Secrets, cert-manager + private CA, Traefik, MetalLB pool, lab DNS,
-   metrics-server): written and validated, awaiting merge. See
-   [phase-1-foundations.md](phase-1-foundations.md).
+   metrics-server): **live**. See [phase-1-foundations.md](phase-1-foundations.md). Open item: the
+   trust-manager pod is crash-looping and has not been investigated yet.
 2. **Identity**: CloudNativePG (3-instance Postgres), Keycloak with the realm as code, SSO for Argo CD
-   and Grafana: written and validated, awaiting Phase 1. See [phase-2-identity.md](phase-2-identity.md)
-   (Grafana's side lands with phase 3).
+   and Grafana: **live for Argo CD** (SSO and the local `admin` fallback both verified). Grafana's
+   side waits for Phase 3. See [phase-2-identity.md](phase-2-identity.md).
 3. **Observability**: kube-prometheus-stack (Grafana signs in through Keycloak), Loki + Alloy, Tempo,
    an in-cluster S3 store (SeaweedFS), and metrics switched on in the earlier phases: written and
-   validated, awaiting Phase 2. See [phase-3-observability.md](phase-3-observability.md).
+   validated offline, **parked** (see [Parked: Phase 3 observability](#parked-phase-3-observability)).
+   See [phase-3-observability.md](phase-3-observability.md).
 4. **Resilience**: Longhorn / Postgres / etcd backups, Velero, one restore drill.
 5. **Hardening and delivery**: Kyverno, quotas, Argo CD notifications, CI/CD, an enforcing CNI.
 
 The sections below are the original suggestions and the reasoning; the Phase numbers there are
 the older grouping, not these.
+
+## Parked: Phase 3 observability
+
+**State:** merged and deployed on 2026-12-05, then scaled to zero and held. The five Applications
+(`seaweedfs`, `loki`, `tempo`, `kube-prometheus-stack`, `alloy`) carry
+`argocd.argoproj.io/skip-reconcile: "true"` in git, so Argo CD skips them and nothing scales them
+back up by accident. Their StatefulSets (SeaweedFS master, volume and filer, Loki, Tempo,
+Prometheus) and the Prometheus operator are at 0 replicas by hand. Their SealedSecrets are not
+applied (they live inside the held Applications), so Grafana and the S3 gateway sit waiting for
+secrets. While parked there is no metrics, log or trace storage and no Grafana SSO.
+
+**Why:** the control-plane VMs and the workers share one HDD. etcd on that disk measured a mean WAL
+fsync of about 44 ms (healthy is a few ms) and IO pressure around 40%. Deploying Phases 1 to 3 at
+once made the control plane flap (apiservers restarting, scheduler and controller-manager in crash
+loops). Scaling Phase 3 down and tuning etcd stabilised it. A later staged restore failed at its
+very first step: scaling only the three SeaweedFS master pods from 0 to 3 took control-plane IO
+pressure from 15% to 51% in about 70 seconds and failed an apiserver `/readyz` etcd check once. The
+gate rolled it back and the cluster recovered in about a minute. The likely cause is the cold start
+(image pulls and Longhorn attaching volumes) on the shared disk. The real fix is hardware: move
+the control-plane VM disks to SSD or NVMe, separate from the worker and Longhorn disks.
+
+**etcd tuning that is in place** (heartbeat 500 ms, election timeout 5000 ms instead of the
+defaults 100 and 1000): added to `/etc/kubernetes/manifests/etcd.yaml` on all three control planes
+and recorded in `kube-system/kubeadm-config` under `etcd.local.extraArgs`, so `kubeadm upgrade`
+keeps it. Re-check both after any upgrade. It trades slower failure detection for stability on slow
+disks; it does not make the disk faster.
+
+**Un-park only when one of these is true:**
+1. The control-plane disks are on SSD or NVMe. Check with the read-only fsync test: mean WAL fsync
+   under about 10 ms and control-plane IO pressure `avg10` steadily under about 15% at idle.
+2. Or the footprint is cut for this hardware (single-replica SeaweedFS, Loki and Tempo, fewer
+   Longhorn replicas) and a gated trial survives.
+
+**How to bring it up (never all at once):**
+1. Take the stop line before touching anything: abort and scale the step back to 0 if control-plane
+   `avg10` stays above 30% for about 40 seconds, or `/readyz` fails twice.
+2. Apply each stage's SealedSecret by hand (the ciphertext in git), then scale only that stage, and
+   wait until the control plane has been calm again for a few samples before the next:
+   SeaweedFS master, volume, filer, then the S3 secret (the gateway pods are already waiting);
+   Loki and Tempo; the Prometheus operator (it recreates Prometheus); Alloy last.
+3. Once everything is Ready, remove `skip-reconcile` from the five Applications in git (a PR) so
+   Argo CD takes over, and watch the first sync. A no-op sync is the expected result.
+
+**Lesson:** a deploy order that is correct on paper still needs a measured gate. The safety limit
+here is the disk, not the YAML, and the way to find it is to watch the control plane, not to trust
+the plan.
 
 ## Where the cluster stands
 

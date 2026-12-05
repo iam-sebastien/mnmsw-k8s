@@ -10,6 +10,9 @@ metadata:
     app.kubernetes.io/part-of: platform
   annotations:
     argocd.argoproj.io/sync-wave: "4"
+    # PARKED with the rest of Phase 3, see clusters/homelab/platform/seaweedfs.yaml and docs/roadmap.md.
+    # While parked, Grafana SSO is off too (its sealed secrets live in this Application).
+    argocd.argoproj.io/skip-reconcile: "true"
 spec:
   project: platform
   sources:
