@@ -1,0 +1,40 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: longhorn
+  namespace: argocd # Namespace where your Argo CD is running
+  labels:
+    app.kubernetes.io/part-of: storage-system
+  # ⚠️ CRITICAL ANNOTATIONS FOR ADOPTION ⚠️
+  annotations:
+    # Tells Argo CD to ignore resources found in the cluster that it didn't create 
+    # (like old Helm secrets or release objects)
+    argocd.argoproj.io/compare-options: IgnoreExtraneous
+    # Prevents Argo CD from deleting the live resources during the initial sync.
+    argocd.argoproj.io/sync-option: Prune=false
+    # Allows Argo CD to take ownership of existing resources.
+    argocd.argoproj.io/sync-option: ApplyOutOfSyncOnly=true
+spec:
+  project: default
+  
+  sources:
+    - chart: longhorn
+      repoURL: https://charts.longhorn.io/
+      # ⬅️ MUST match the version currently running in your cluster (v1.10.1)
+      targetRevision: v1.10.1 
+      helm:
+        values: |
+          # ⬅️ MUST include ALL custom values used during the original helm install
+          preUpgradeChecker:
+            jobEnabled: false
+          # Include any other customizations you applied to Longhorn here!
+          
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: longhorn-system # Target the existing namespace
+    
+  syncPolicy:
+    # Keep automated sync disabled until initial adoption is complete, then enable.
+    automated:
+      selfHeal: true 
+      prune: true

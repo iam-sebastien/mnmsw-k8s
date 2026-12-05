@@ -1,0 +1,55 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: platform-services
+  namespace: argocd
+spec:
+  # Using the Git Generator as planned:
+  generators:
+    - git:
+        repoURL: https://github.com/Sebastine-Atemnkeng/mnmsw-k8s.git 
+        revision: HEAD
+        directories:
+          - path: resources/* template:
+    metadata:
+      # Naming the applications after the subdirectory:
+      name: '{{path.basename}}' 
+      labels:
+        app.kubernetes.io/part-of: platform-services
+        # Add component label for better filtering
+        app.kubernetes.io/component: '{{path.basename}}'
+    spec:
+      project: default
+      
+      source:
+        repoURL: https://github.com/Sebastine-Atemnkeng/mnmsw-k8s.git
+        targetRevision: HEAD
+        # Path points to the Kustomize base:
+        path: '{{path}}/base'
+        
+      destination:
+        server: https://kubernetes.default.svc
+        # ⚠️ CRITICAL CORRECTION: Explicitly map resource names to existing namespaces
+        namespace: |
+          {{ if eq .path.basename "argocd-service" }}gitops-system
+          {{ else if eq .path.basename "dashy-service" }}platform
+          {{ else if eq .path.basename "grafana-service" }}monitoring
+          {{ else if eq .path.basename "jenkins-service" }}platform
+          {{ else if eq .path.basename "keycloak-service" }}security-system
+          {{ else if eq .path.basename "metallb-config" }}metallb-system
+          {{ else if eq .path.basename "nginx-service" }}ingress-nginx
+          {{ else if eq .path.basename "prometheus-service" }}monitoring
+          {{ else if eq .path.basename "tailscale-subnet-router" }}tailscale
+          {{ else if eq .path.basename "rbac" }}default # Assuming RBAC/Namespaces are in default
+          {{ else }}default # Fallback for any resource not explicitly listed
+          {{ end }}
+
+      # Sync Policy: Enable automatic synchronization and self-healing
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          # Since all these namespaces exist, we set this to false to avoid issues
+          # and ensure we deploy to the existing namespace.
+          - CreateNamespace=false
