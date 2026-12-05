@@ -115,7 +115,8 @@ flowchart TB
     style OBS stroke-dasharray: 5 5
 ```
 
-Kubernetes is v1.34 (kubeadm), the CNI is Flannel, storage is Longhorn. The cluster existed before
+Kubernetes is v1.34 (kubeadm; that minor reached end of life on 2026-10-27, see the limits in
+[interview-qa.md](interview-qa.md)), the CNI is Flannel, storage is Longhorn. The cluster existed before
 this repo: Argo CD managed one Application (`longhorn`), and most other things had been applied by
 hand. The repo adopts what was there and adds Phases 1 to 3.
 

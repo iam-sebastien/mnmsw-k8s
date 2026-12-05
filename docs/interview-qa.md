@@ -247,7 +247,7 @@ CRDs are installed so they do not break syncs.
 **Q41. How do you upgrade things?**
 Chart versions are pinned, so an upgrade is a PR that bumps the version, and `render-charts.sh` renders
 and schema-checks it. Kubernetes itself is upgraded with kubeadm by hand, and that is unfinished: the
-nodes sit between v1.34.2 and v1.34.13. After an upgrade I re-check the etcd arguments and the CoreDNS
+nodes sit between v1.34.2 and v1.34.13, and 1.34 is past end of life (2026-10-27). After an upgrade I re-check the etcd arguments and the CoreDNS
 stanza. In git I left a note to rename an Argo CD sync option when going from 3.2 to 3.3.
 
 **Q42. How do you test a platform change with no staging cluster?**
@@ -311,7 +311,8 @@ state lives outside git.
 ### Known open items, from the docs
 
 - trust-manager restarted repeatedly earlier and has been steady since; the cause was not investigated (roadmap).
-- Node versions between v1.34.2 and v1.34.13 (an unfinished upgrade).
+- Node versions between v1.34.2 and v1.34.13 (an unfinished upgrade). Kubernetes 1.34 itself reached end of
+  life on 2026-10-27, so even 1.34.13 gets no more fixes. The fix is 1.35 and then 1.36, one minor at a time.
 - ingress-nginx still installed and unused.
 - Older, hand-applied workloads outside git (`studyapps`, `databases`) with unpinned or unmaintained
   images (`bitnami/redis:latest`, `bitnamilegacy/rabbitmq`), and a default StorageClass whose reclaim
@@ -357,7 +358,7 @@ breaks, and I can tell you exactly where it is not production."
 | Thing | Value |
 |---|---|
 | Nodes | 3 control planes, 4 workers, VMs on one Proxmox host, HDD storage |
-| Kubernetes | v1.34 (nodes v1.34.2 to v1.34.13), kubeadm, Flannel |
+| Kubernetes | v1.34 (nodes v1.34.2 to v1.34.13; 1.34 reached end of life 2026-10-27), kubeadm, Flannel |
 | Argo CD | v3.2.2 in namespace `gitops-system` (not `argocd`) |
 | Applications | 26 (13 Helm charts), 2 AppProjects, 18 automated and 8 manual, 5 parked |
 | Addresses | `10.10.10.100` control-plane endpoint, `.200` Traefik, `.201` lab-dns, pool `.200` to `.220` |
