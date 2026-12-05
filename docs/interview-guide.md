@@ -25,7 +25,7 @@ The rest is split so no file is over 500 lines:
 
 | Area | State | Where to see it |
 |---|---|---|
-| GitOps core: root Application, 2 AppProjects, 26 Applications (13 of them Helm charts) | **LIVE**. 18 Applications are automated, 8 are manual-sync on purpose | `bootstrap/root-app.yaml`, `clusters/homelab/` |
+| GitOps core: root Application, 2 AppProjects, 28 Applications (13 of them Helm charts) | **LIVE**. 19 Applications are automated, 9 are manual-sync on purpose | `bootstrap/root-app.yaml`, `clusters/homelab/` |
 | Secrets: Sealed Secrets | **LIVE**. Off-cluster backup of the sealing key is a documented step, not a recorded one (**UNVERIFIED**) | `platform/sealed-secrets/`, `docs/phase-1-foundations.md` step 6 |
 | TLS: cert-manager and the private CA `lab-ca` | **LIVE**. trust-manager restarted repeatedly earlier and was steady on 2026-12-05; the cause was not investigated (roadmap open item) | `platform/cert-manager-config/`, `docs/roadmap.md` |
 | Front door: MetalLB, Traefik (2 replicas), lab-dns (2 replicas) | **LIVE**. The old ingress-nginx is still installed and unused per the docs; retiring it is a pending clean-up | `platform/metallb/`, `platform/traefik/`, `platform/lab-dns/` |
@@ -104,7 +104,7 @@ flowchart TB
     end
     CP --- WK
     subgraph plat["Platform, declared in git"]
-        GIT["Argo CD: root plus 26 Applications"]
+        GIT["Argo CD: root plus 28 Applications"]
         NET["MetalLB, Traefik, lab-dns, Tailscale Connector"]
         TLS["cert-manager, private CA, trust-manager"]
         SEC["Sealed Secrets"]
@@ -130,7 +130,7 @@ flowchart LR
     D --> E["I review and merge"]
     E --> F[("main on GitHub")]
     F -->|"Argo CD fetches main"| G["root Application, path clusters/homelab"]
-    G --> H["2 AppProjects and 26 child Applications"]
+    G --> H["2 AppProjects and 28 child Applications"]
     H --> I["Each Application renders a kustomize directory, or a pinned Helm chart plus my values file"]
     I --> J["Cluster"]
     J -.->|"selfHeal puts back anything edited by hand"| I
@@ -146,9 +146,10 @@ Points to be able to say about this picture:
 - **Helm for third-party software, Kustomize for my own manifests.** For Helm, the chart comes from
   the vendor at a pinned version and the values live in this repo (multi-source Application with
   `$values/...`).
-- **Automated vs manual.** In git today, 8 of 26 Applications are manual-sync: the adopted ones that
+- **Automated vs manual.** In git today, 9 of 28 Applications are manual-sync: the adopted ones that
   needed a diff review first (`namespaces`, `rbac`, `metallb`, `tailscale`, `tailscale-subnet-router`,
-  `homepage`) and the two that need a human step first (`identity-realm`, `argocd-config`).
+  `homepage`), the two that need a human step first (`identity-realm`, `argocd-config`) and the native
+  admission policies (`admission-policies`, which only warn).
 - **Waves order creation, not health.** The root app creates Application objects in wave order, but
   it does not wait for a child to be Healthy. What makes that safe is that every Application retries
   (5 attempts, 30 s doubling to 5 min, about 12 minutes in all).

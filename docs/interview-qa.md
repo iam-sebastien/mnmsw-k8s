@@ -21,7 +21,7 @@ hand. It points Argo CD at `clusters/homelab/`, which declares every other Appli
 **Q2. What happens between "I merge" and "it is running"?**
 Argo CD fetches `main`, the root Application renders `clusters/homelab/`, and each child Application
 renders its own source: a kustomize directory, or a pinned Helm chart plus my values file. Automated
-Applications apply. Manual ones wait for me to press Sync after reading the diff (8 of 26). `selfHeal`
+Applications apply. Manual ones wait for me to press Sync after reading the diff (9 of 28). `selfHeal`
 reverts hand edits. Prune is off, so deleting a file in git does not delete the object.
 
 **Q3. Why an explicit Application per component and not ApplicationSets?**
@@ -360,7 +360,7 @@ breaks, and I can tell you exactly where it is not production."
 | Nodes | 3 control planes, 4 workers, VMs on one Proxmox host, HDD storage |
 | Kubernetes | v1.34 (nodes v1.34.2 to v1.34.13; 1.34 reached end of life 2026-10-27), kubeadm, Flannel |
 | Argo CD | v3.2.2 in namespace `gitops-system` (not `argocd`) |
-| Applications | 26 (13 Helm charts), 2 AppProjects, 18 automated and 8 manual, 5 parked |
+| Applications | 28 (13 Helm charts), 2 AppProjects, 19 automated and 9 manual, 5 parked |
 | Addresses | `10.10.10.100` control-plane endpoint, `.200` Traefik, `.201` lab-dns, pool `.200` to `.220` |
 | Advertised routes | `10.10.10.100/32` and `10.10.10.200/29` |
 | MetalLB | v0.14.5 (annotation prefix `metallb.universe.tf/`) |
