@@ -91,7 +91,7 @@ Use the UI (App -> **App Diff**, then **Sync**) or the CLI (`brew install argocd
 | 1 | `platform-rbac` | **No diff.** These bindings were applied by hand earlier | none |
 | 2 | `platform-namespaces` | PSA labels on `app-dev/staging/prod`; new empty namespaces `platform`, `security-system`, `storage-system` | low (nothing runs in `app-*`) |
 | 3 | `tailscale-config` | One line: a stray `app: tailscale-subnet-router` label on the live ProxyGroup (left over from the old kustomization) is removed. Spec is identical | none, but it is your way in, so read the diff |
-| 4 | `metallb-config` | New `IPAddressPool` (`autoAssign: false`) + `L2Advertisement`. Only services that request an address get one, so the retired `ingress-nginx` stays `<pending>` | low; confirm `10.10.10.200-220` is free on your LAN first. Sync before `traefik`, whose Service stays pending without it |
+| 4 | `metallb-config` | New `IPAddressPool` (`autoAssign: false`) + `L2Advertisement`. Only services that request an address by name get one. **Beware:** the live `ingress-nginx` Service has `spec.loadBalancerIP: 10.10.10.200` hard-coded, so it takes Traefik's address the moment this syncs; free it first (see [phase-1-foundations.md](phase-1-foundations.md), "Still manual / deferred") | low; confirm `10.10.10.200-220` is free on your LAN first. Sync before `traefik`, whose Service stays pending without it |
 | 5 | `homepage` | Brand-new objects in `platform` (see below) | low; runs beside the old copy |
 | 6 | `tailscale-subnet-router` | **One new route**: `10.10.10.200/29` is added to the advertised routes (the `/32` stays). Approve it afterwards in the Tailscale console | low, but it carries your `kubectl` access to `10.10.10.100`, so read the diff |
 

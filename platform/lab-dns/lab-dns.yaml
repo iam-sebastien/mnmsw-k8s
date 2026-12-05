@@ -77,7 +77,11 @@ metadata:
   labels:
     app.kubernetes.io/name: lab-dns
   annotations:
-    metallb.io/loadBalancerIPs: 10.10.10.201
+    # The installed MetalLB (v0.14.5) only understands the `metallb.universe.tf/` prefix. The newer
+    # `metallb.io/` prefix is ignored by it, so the request is not seen, MetalLB falls back to automatic
+    # allocation, and the pool's `autoAssign: false` refuses ("no available IPs"). Move to the new
+    # prefix when MetalLB is upgraded (the old one is then deprecated but still honoured).
+    metallb.universe.tf/loadBalancerIPs: 10.10.10.201
 spec:
   type: LoadBalancer
   externalTrafficPolicy: Local

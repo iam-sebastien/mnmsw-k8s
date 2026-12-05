@@ -6,9 +6,13 @@ metadata:
 spec:
   addresses:
     - 10.10.10.200-10.10.10.220
-  # NOT first-come-first-served. A Service only gets an address from this pool if it asks for one
-  # by name (annotation `metallb.io/loadBalancerIPs`). That keeps the addresses DNS depends on
-  # stable, and stops the retired ingress-nginx (still `<pending>`) from grabbing 10.10.10.200.
+  # NOT first-come-first-served: `autoAssign: false` stops MetalLB handing out addresses AUTOMATICALLY.
+  # A Service gets one only if it asks by name (annotation `metallb.universe.tf/loadBalancerIPs`, the
+  # prefix MetalLB v0.14.5 understands). That keeps the addresses DNS depends on stable.
+  # It does NOT stop a Service that asks explicitly: the retired ingress-nginx had a hard-coded
+  # `spec.loadBalancerIP: 10.10.10.200` and took Traefik's address the moment this pool existed. An
+  # existing allocation also survives removing the request; releasing it needs the Service to stop
+  # being a LoadBalancer (see docs/phase-1-foundations.md, "Still manual / deferred").
   #   10.10.10.200  Traefik (ingress)        10.10.10.201  lab-dns (CoreDNS for lab.internal)
   #   10.10.10.202-207  spare, inside the /29 the subnet-router Connector advertises to the tailnet
   autoAssign: false

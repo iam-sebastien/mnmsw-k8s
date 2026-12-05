@@ -19,8 +19,8 @@ to it, and basic cluster metrics. This phase adds them, all as Argo CD Applicati
 | `traefik` (3) | `traefik` | Ingress controller, 2 replicas, LoadBalancer `10.10.10.200` | The single front door; replaces the retired ingress-nginx |
 | `lab-dns` (3) | `dns-system` | CoreDNS answering `*.lab.internal` -> `10.10.10.200`, LoadBalancer `10.10.10.201` | Names for the services, for browsers **and** pods |
 
-Also changed: `metallb-config` (pool `autoAssign: false`, so only services that ask for an
-address get one), two new namespaces (`traefik`, `dns-system`), and the Tailscale `Connector`
+Also changed: `metallb-config` (pool `autoAssign: false`, so MetalLB assigns nothing
+automatically: a Service gets an address only by asking for it by name), two new namespaces (`traefik`, `dns-system`), and the Tailscale `Connector`
 (now also advertises `10.10.10.200/29`).
 
 Waves order only the *creation of the Application objects* by the root app; Argo CD does not wait
@@ -177,8 +177,19 @@ Every piece is independent and additive.
 ## Still manual / deferred
 
 - `ingress-nginx` and its `ts-ingress-nginx-controller` Tailscale proxy are still running; retire
-  them once the first service is served through Traefik. (The pool's `autoAssign: false` already
-  stops ingress-nginx from taking `.200`.)
+  them once the first service is served through Traefik. **Free `10.10.10.200` before syncing
+  `metallb-config`:** the live `ingress-nginx` Service has `spec.loadBalancerIP: 10.10.10.200`
+  hard-coded, and an explicit request is not stopped by `autoAssign: false`, so it takes Traefik's
+  address as soon as the pool exists. Nothing uses ingress-nginx (every Ingress is class `tailscale`),
+  so make it a plain ClusterIP Service, which releases the address:
+  `kubectl -n ingress-nginx patch svc ingress-nginx-controller -p '{"spec":{"type":"ClusterIP"}}'`.
+  Merely deleting `spec.loadBalancerIP` is not enough: MetalLB keeps an allocation a Service
+  already holds.
+- **MetalLB annotation prefix:** the installed MetalLB is v0.14.5, which only understands
+  `metallb.universe.tf/loadBalancerIPs`. The newer `metallb.io/` prefix is ignored by it, and the
+  Service then falls into automatic allocation and fails with `no available IPs` in the controller log.
+  Check the version (`kubectl -n metallb-system get deploy controller -o jsonpath='{..image}'`)
+  before using a prefix.
 - kubelet `serverTLSBootstrap` and etcd / scheduler / controller-manager metrics bind addresses
   (needed for full Prometheus coverage) need node-level access; planned with the hardening phase. The
   exact changes are in [phase-3-observability.md](phase-3-observability.md#control-plane-metrics-the-node-level-fix).
