@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# MetalLB itself (controller + speakers, v0.14.5) is installed on the cluster but this pool was
+# never applied, which is why ingress-nginx's LoadBalancer Service has stayed <pending>.
+# Check that 10.10.10.200-220 is free on the LAN the nodes sit on before syncing.
+resources:
+  - metallb-config.yaml

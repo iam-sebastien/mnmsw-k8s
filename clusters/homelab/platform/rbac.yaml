@@ -1,0 +1,24 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-rbac
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+    targetRevision: main
+    path: platform/rbac
+  destination:
+    server: https://kubernetes.default.svc
+  # ADOPTION PHASE: manual sync. These bindings are already live (applied by hand earlier), so
+  # the first diff should be empty. Once it is, enable:
+  #   automated: { prune: false, selfHeal: true }
+  # RBAC is the one place where drift = privilege escalation, so selfHeal is worth having.
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true

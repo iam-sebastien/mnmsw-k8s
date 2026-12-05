@@ -1,0 +1,12 @@
+# Everything listed here is ENABLED on the homelab cluster. A directory that exists in the repo
+# but is not referenced from here is "available, not deployed".
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - projects
+  - platform
+  - apps
+  # Per-environment microservices (users/payments). Disabled until you have your own images,
+  # a registry credential and Argo CD Image Updater (see docs/roadmap.md, "CI/CD").
+  # - services

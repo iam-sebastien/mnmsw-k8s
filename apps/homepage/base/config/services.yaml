@@ -1,0 +1,99 @@
+- Hypervisor:
+    - Proxmox:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/proxmox/default.svg
+        href: "{{HOMEPAGE_VAR_PROXMOX_URL}}"
+        description: host
+    - Tailscale:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/tailscale/default.svg
+        href: https://login.tailscale.com/admin/machines
+        description: dashboard
+
+- Storage:
+    - Longhorn:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/longhorn/default.svg
+        href: "{{HOMEPAGE_VAR_LONGHORN_URL}}"
+        description: k8s storage
+    - MinIO:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/minio/default.svg
+        href: "{{HOMEPAGE_VAR_MINIO_URL}}"
+        description: object storage
+
+- Continuous Integration:
+    - GitLab:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/gitlab/default.svg
+        href: "{{HOMEPAGE_VAR_GITLAB_URL}}"
+        description: source code
+    - GitHub:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/github/default.svg
+        href: "{{HOMEPAGE_VAR_GITHUB_URL}}"
+        description: source code
+    - Jenkins:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/jenkins/default.svg
+        href: "{{HOMEPAGE_VAR_JENKINS_URL}}"
+        description: continuous integration
+
+- Continuous Deployment:
+    - ArgoCD:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/argocd/default.svg
+        href: "{{HOMEPAGE_VAR_ARGOCD_URL}}"
+        description: continuous deployment
+    - Ansible:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/ansible/default.svg
+        href: https://www.ansible.com
+        description: automation
+
+- Artifact Repository:
+    - Nexus:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/nexus/default.svg
+        href: "{{HOMEPAGE_VAR_NEXUS_URL}}"
+        description: artifact repository
+    - DockerHub:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/dockerhub/default.svg
+        href: https://hub.docker.com
+        description: docker images
+
+- Monitoring:
+    - Prometheus:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/prometheus/default.svg
+        href: "{{HOMEPAGE_VAR_PROMETHEUS_URL}}"
+        description: monitoring
+    - Grafana:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/grafana/default.svg
+        href: "{{HOMEPAGE_VAR_GRAFANA_URL}}"
+        description: monitoring
+
+- Tracing:
+    - Jaeger:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/jaeger/default.svg
+        href: "{{HOMEPAGE_VAR_JAEGER_URL}}"
+        description: tracing
+
+- Logging:
+    - Elasticsearch:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/elasticsearch/default.svg
+        href: "{{HOMEPAGE_VAR_ELASTICSEARCH_URL}}"
+        description: logging
+    - Kibana:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/kibana/default.svg
+        href: "{{HOMEPAGE_VAR_KIBANA_URL}}"
+        description: logging
+
+- Deployed Services:
+    - BookStack:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/bookstack/default.svg
+        href: "{{HOMEPAGE_VAR_BOOKSTACK_URL}}"
+        description: BookStack Management
+    - Trilium:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/trilium/default.svg
+        href: "{{HOMEPAGE_VAR_TRILIUM_URL}}"
+        description: Trilium Note
+
+- Media:
+    - peakcut:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/plex/default.svg
+        href: "{{HOMEPAGE_VAR_PLEX_URL}}"
+        description: Plex Media Server
+    - youtube:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/youtube/default.svg
+        href: https://www.youtube.com
+        description: YouTube

@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: logging
+  labels:
+    type: platform
+    app.kubernetes.io/name: logging
+    app.kubernetes.io/part-of: kubernetes-platform

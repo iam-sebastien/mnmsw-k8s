@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: app-dev
+  labels:
+    type: application
+    environment: dev
+    app.kubernetes.io/part-of: kubernetes-apps

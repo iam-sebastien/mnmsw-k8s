@@ -1,0 +1,37 @@
+# Adopts the Longhorn release that is already running (v1.10.1) and is Synced/Healthy today.
+# Mirrors the live Application, with these deliberate differences:
+#   * project `platform` instead of `default`
+#   * values come from platform/longhorn/values.yaml (multi-source) instead of inline
+#   * prune: false  - storage must never be pruned by a sync
+#   * the live copy's `compare-options` / `sync-option` *annotations* did nothing on an
+#     Application; the intended ApplyOutOfSyncOnly is now a real syncOption
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: longhorn
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: longhorn-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://charts.longhorn.io/
+      chart: longhorn
+      targetRevision: v1.10.1
+      helm:
+        valueFiles:
+          - $values/platform/longhorn/values.yaml
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: longhorn-system
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - ApplyOutOfSyncOnly=true

@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: services-staging
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: services
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+    targetRevision: main
+    path: services/envs/staging
+    directory:
+      recurse: true
+      include: "*.yaml"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: gitops-system
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true

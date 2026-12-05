@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Sync order is set by argocd.argoproj.io/sync-wave on each Application:
+#   0 namespaces -> 1 rbac -> 2 metallb / tailscale / longhorn -> 3 tailscale-subnet-router
+resources:
+  - namespaces.yaml
+  - rbac.yaml
+  - metallb.yaml
+  - tailscale.yaml
+  - longhorn.yaml
+  - tailscale-subnet-router.yaml

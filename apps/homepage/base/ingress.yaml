@@ -1,0 +1,32 @@
+# Private access over the tailnet via the Tailscale operator (IngressClass `tailscale`).
+# `tls.hosts[0]` sets the stable MagicDNS name (https://homepage.<tailnet>.ts.net) so the URL
+# no longer depends on the namespace (it used to be <namespace>-homepage-ingress).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: homepage
+  labels:
+    app: homepage
+    app.kubernetes.io/name: homepage
+  annotations:
+    # Lets homepage list itself via its own Kubernetes service discovery.
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/name: Homepage
+    gethomepage.dev/description: Dynamically Detected Homepage
+    gethomepage.dev/group: Cluster Management
+    gethomepage.dev/icon: Homepage.png
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts:
+        - homepage
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: homepage
+                port:
+                  name: http

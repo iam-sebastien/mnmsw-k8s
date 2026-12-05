@@ -1,0 +1,16 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: group-platform-admins-cluster-admin
+  labels:
+    managed-by: platform
+    access-level: cluster-admin
+    scope: cluster
+subjects:
+  - kind: Group
+    apiGroup: rbac.authorization.k8s.io
+    name: "group:platform-admins"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin

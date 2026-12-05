@@ -1,0 +1,16 @@
+# kube-apiserver proxy: lets tailnet users reach the API server and maps their Tailscale
+# identity/groups to Kubernetes RBAC via impersonation (see docs/rbac.md and platform/rbac).
+# Mirrors the live object (2 replicas, mode: auth). ProxyGroup is cluster-scoped, so it has no
+# namespace (the previous copy set one, which Argo CD would flag).
+apiVersion: tailscale.com/v1alpha1
+kind: ProxyGroup
+metadata:
+  name: homelab-cluster
+spec:
+  type: kube-apiserver
+  replicas: 2
+  # Must be owned by tag:k8s-operator in the tailnet ACLs.
+  tags:
+    - tag:k8s
+  kubeAPIServer:
+    mode: auth

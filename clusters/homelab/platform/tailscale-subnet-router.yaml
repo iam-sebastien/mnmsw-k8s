@@ -1,0 +1,25 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tailscale-subnet-router
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+    targetRevision: main
+    path: platform/tailscale-subnet-router
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: tailscale
+  # Manual sync for the first adoption. The Connector (cluster-scoped; no auth key, no Secret) was
+  # applied by hand from this same manifest, so the first sync should show no spec diff. It
+  # carries kubectl access to 10.10.10.100, so enable `automated` only after reading that diff.
+  # Details: platform/tailscale-subnet-router/README.md.
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true
