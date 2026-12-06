@@ -8,8 +8,8 @@ reading the upstream notes.
 
 > **Status: a plan written on 2026-12-05. Nothing that changes the cluster has been run.** Phase A's
 > manifest steps were run the same evening: both renders and two server-side dry-run diffs (results are
-> in Phase A; they corrected two statements in the first version of this plan). The Helm 3 against Helm 4
-> render diff has not been run. The facts about the cluster were read from the live cluster that day, read-only. The upstream facts come from the sources at the end;
+> in Phase A; they corrected two statements in the first version of this plan), and so was the Helm 3
+> against Helm 4 render comparison (clean, with a caveat). The facts about the cluster were read from the live cluster that day, read-only. The upstream facts come from the sources at the end;
 > [Not verified](#not-verified) says which are weaker. Every step that changes the cluster is done by
 > hand, behind the IO gate below, and only when the person who owns the cluster says go.
 
@@ -122,10 +122,25 @@ tested on 1.34, so it can also go first.
    flags that `scripts/render-charts.sh` uses, and `diff -u` the two. The Mac already has Helm 4.3.2 (so
    `render-charts.sh` already validates schemas under Helm 4), but that proves the output is valid, not that it is
    the same as Helm 3's. Argo CD 3.5 bundles Helm 4.2.x, close to but not the same as 4.3.2, and 3.2.2 bundles an earlier Helm 3 than
-   3.19 (3.3 moved to 3.19.2; I did not look up the exact one). Helm 3 is not installed on the Mac; fetching it
-   is a download, so it needs a yes when the time comes. **The go signal is an empty
-   diff for the eight live charts.** A non-empty one is handled before the upgrade (a values or chart PR),
-   not on the day.
+   3.19 (3.3 moved to 3.19.2; I did not look up the exact one). Helm 3 was not installed on the Mac, so fetching it
+   was a download that needed a yes (given and used, see the result). **The go signal is that the two renders
+   contain the same objects** (compare the parsed objects keyed by apiVersion, kind, namespace and name; a text
+   `diff -u` is too strict, see the result). A difference is handled before the upgrade (a values or chart PR),
+   not on the day. Run it again on the day if a chart pin or a values file has changed since.
+
+   **Result (2026-12-05).** Helm v3.22.1 (from `get.helm.sh`, 17.3 MB, checksum matched, kept outside the repo and
+   off the `PATH`) against Helm 4.3.2, each with its own cache: `helm template` with the pinned chart version, this
+   repo's values, `-n <namespace>`, `--api-versions monitoring.coreos.com/v1`, `--kube-version v1.34.2` and
+   `--include-crds`. All eight live charts render under both. **The text is not identical; the objects are.** Helm 4
+   adds a blank line before each `---` separator in all eight charts (cosmetic), and in three of them
+   (cert-manager, cnpg-operator, trust-manager) it places some documents elsewhere in the stream (for example
+   trust-manager's `ValidatingWebhookConfiguration`). Parsed and keyed as above, the two renders are the same in
+   every chart: the same object counts (cert-manager 54, cnpg-operator 23, longhorn 43, metrics-server 11,
+   prometheus-operator-crds 10, sealed-secrets 12, traefik 36, trust-manager 15), no object on only one side, none
+   with a different content, no duplicate keys. Argo CD orders what it applies by sync wave, then kind, then name, so
+   the position of a document in the stream does not matter. The go signal is met. One Helm 4 warning: for
+   Longhorn, whose Application pins `v1.10.1` while the chart repository lists `1.10.1`, Helm 4 reports that it fell
+   back to the closest available version and used 1.10.1.
 2. **Render the manifests.** A scratch kustomization with upstream's `install.yaml` pinned to `v3.5.10`,
    `namespace: gitops-system` and a `replicas` entry that sets `argocd-application-controller` to 0 (without it,
    the apply sets the StatefulSet back to upstream's 1 replica and the controller starts before anything is
@@ -207,7 +222,7 @@ The stop line is the roadmap's: stop if a control plane's IO `avg10` stays above
    - `kubectl auth can-i list pods -A --as=system:serviceaccount:gitops-system:argocd-server` and the same for
      the applicationset-controller **still say no**, as before (the ClusterRoleBindings are untouched);
    - the user logs in through Keycloak and through the local `admin`.
-6. **Bring the controller back, last.** Only with an empty Helm diff from Phase A:
+6. **Bring the controller back, last.** Only with a clean Helm comparison from Phase A (re-run if anything changed):
    `kubectl -n gitops-system scale statefulset argocd-application-controller --replicas=1`. Watch the first
    reconcile of all 29 Applications for ten minutes: IO, then `kubectl -n gitops-system get applications`
    against the baseline. If Redis was restarted by the rollout it starts empty, so the repo-server renders
@@ -261,7 +276,8 @@ back at all, the cluster keeps running: Argo CD is not in the data path of anyth
    upgrade a pull request plus a diff. It would not be synced by Argo CD, on purpose.
 4. **When, and who watches.** An evening, with the IO gate; my estimate is a few hours of preparation and
    about an hour of cluster work with the waits.
-5. **A Helm 3 binary** for Phase A is a download; say yes to it when the time comes.
+5. **A Helm 3 binary** for Phase A was a download. Yes was given and it was used on 2026-12-05 (v3.22.1, kept
+   outside the repo).
 6. **The orphaned ClusterRoleBindings: fix them, and when.** The upgrade does not touch them (finding 2). Fixing
    them is a separate patch that gives `argocd-server` and the applicationset-controller the cluster-wide rights
    upstream intends, and it widens what they may do. My recommendation is to keep it out of the upgrade
@@ -288,8 +304,11 @@ back at all, the cluster keeps running: Argo CD is not in the data path of anyth
   dry-run is not the apply: field ownership after the real apply is read from a second `kubectl diff`.
 - **Whether `argocd-server` accepts the extra argument** that the unpatched apply would give it. I did not run
   it; the plan avoids the case instead of testing it.
-- **What the new version does to the Helm outputs** is unknown until Phase A is run. The notes name 4.2.0 in one
-  place and 4.2.1 in another.
+- **What the new version does to the Helm outputs** is now measured (Phase A), with caveats: the Helm 4 used was
+  4.3.2 and Argo CD 3.5 bundles 4.2.x (the notes name 4.2.0 in one place and 4.2.1 in another); the Helm 3 used was
+  3.22.1, not the older one that 3.2.2 bundles; the render used a declared `--api-versions` list, where Argo CD
+  passes the cluster's own; the five parked charts were not compared; and I did not check whether Argo CD resolves
+  the pinned `v1.10.1` of Longhorn itself before it calls Helm.
 - **Downgrade behavior**, as above: none of the upgrade pages I read mentions downgrading.
 - **What the missing cluster permissions break in the UI** is inferred from `kubectl auth can-i`.
 - Release dates and patch numbers are as of 2026-12-05; the future ones (3.7 to 3.9) are upstream's schedule.
