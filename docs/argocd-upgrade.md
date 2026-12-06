@@ -75,7 +75,8 @@ reading the upstream notes.
    `argocd.argoproj.io/compare-options: ServerSideDiff=false`. This is why the plan targets 3.5, not 3.6
    (see [Decisions](#decisions-and-things-only-you-can-do) for the support-runway cost of that).
 7. **The repo's own cadence rule says one minor at a time, never skipping.** (`docs/phase-5-hardening.md`,
-   item 8.) A single hop from 3.2 to 3.5 departs from it. See the first decision.
+   item 8.) A single hop from 3.2 to 3.5 departs from it. This was decided on 2026-12-05: the single hop
+   stays, as a deliberate exception (see the first decision).
 
 Items in the 3.3 to 3.6 upgrade notes that do not apply here: the Source Hydrator changes (no Application
 uses it), the cluster-version format change in 3.4 (it only affects ApplicationSet cluster generators; there
@@ -206,15 +207,16 @@ back at all, the cluster keeps running: Argo CD is not in the data path of anyth
 
 ## Decisions and things only you can do
 
-1. **One hop or three.** The plan above goes from 3.2.2 straight to 3.5.10, which departs from this repo's own
+1. **One hop or three. Decided 2026-12-05: one hop, 3.2.2 straight to 3.5.10.** This departs from this repo's own
    rule (one minor at a time, never skipping) and is not a path upstream documents (its notes are
-   adjacent-minor). Reasons for the single hop: the forced server-side apply is the same procedure at
-   each step; the known changes that touch this cluster (the CRD size, the option rename, Helm 4) do not
-   interact; Phase A's diffs cover them whatever the route; and each hop costs a controller restart and a
-   full reconcile on a control plane that cannot take many. The stepwise route is 3.2.2 to 3.3.19 (where
-   the option rename lands), then 3.4.16, then 3.5.10 (where only Helm 4 lands), on separate evenings, each
-   with the same Phase C (3.3 is already outside the three supported minors, so it is a stepping stone only).
-   It matches the policy and isolates a failure to one change, for two more evenings. Either is defensible. The decision is yours.
+   adjacent-minor), so it is a deliberate exception to that rule and not a change to it. Reasons: the forced
+   server-side apply is the same procedure at each step; the known changes that touch this cluster (the CRD
+   size, the option rename, Helm 4) do not interact; Phase A's diffs cover them whatever the route; and each
+   hop costs a controller restart and a full reconcile on a control plane that cannot take many. The price is
+   that a failure cannot be pinned on one minor, so Phase C keeps its stop line and the rollback below stays
+   the answer. The stepwise route, if the single hop is ever reconsidered, is 3.2.2 to 3.3.19 (where the
+   option rename lands), then 3.4.16, then 3.5.10 (where only Helm 4 lands), on separate evenings, each with
+   the same Phase C (3.3 is already outside the three supported minors, so it is a stepping stone only).
 2. **3.5 or 3.6.** 3.6.0 is a month old (3.6.4 is the latest patch) and adds a longer runway (patches to about 2027-08) and tested
    support for Kubernetes 1.37, at the price of setting `ServerSideDiff=false` on the Server-Side Apply
    Applications (or accepting the load). 3.5 means a second upgrade within about five months.
