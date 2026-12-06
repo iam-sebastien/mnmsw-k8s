@@ -20,8 +20,12 @@
 #      platform/identity-realm/realm-homelab.yaml),
 #   c. sync this Application (the controller restarts; plugins oic-auth and matrix-auth are downloaded),
 #   d. create your user in Keycloak, add it to `jenkins-admins`, log in. Until then, and whenever
-#      Keycloak is down, https://jenkins.lab.internal/securityRealm/escapeHatch with user `breakglass`
+#      Keycloak is down, the form on https://jenkins.lab.internal/login with user `breakglass`
 #      (password: ci/jenkins-sso, key escape-hatch-password) is the way in.
+#
+# Every start re-downloads all plugins (values.yaml explains why and what the proper fix is), and the
+# download can take from half a minute to a quarter of an hour: watch the `init` container, not the
+# controller, and do it under the stop line.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
