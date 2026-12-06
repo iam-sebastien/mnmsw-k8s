@@ -17,7 +17,7 @@ provider; Argo CD (now) and Grafana (observability phase) delegate authenticatio
 | `keycloak-operator` (2) | `identity` | Keycloak operator 26.8.2 + CRDs, pinned to the upstream tag |
 | `storage-classes` (3) | cluster | `longhorn-db`: 2 Longhorn replicas, `Retain`, for self-replicating databases |
 | `identity` (4) | `identity` | `keycloak-db` (3-instance PostgreSQL 17), `Keycloak` (2 replicas), Traefik Ingress `keycloak.lab.internal` |
-| `identity-realm` (5, **manual**) | `identity` | The `homelab` realm as code: groups + OIDC clients for Argo CD (UI and CLI) and Grafana |
+| `identity-realm` (5, **manual**) | `identity` | The `homelab` realm as code: groups + OIDC clients for Argo CD (UI and CLI), Grafana and Jenkins |
 | `argocd-config` (6, **manual**) | `gitops-system` | Argo CD's SSO settings and RBAC, plus an Ingress at `argocd.lab.internal` |
 
 Also: namespaces `identity` (Pod Security `baseline`) and `cnpg-system` (`restricted`); the

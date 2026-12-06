@@ -6,3 +6,4 @@ kind: Kustomization
 # has no `namespace:`. Jenkins will not start until the Secret exists.
 resources:
   - jenkins-admin.sealed.yaml
+  - jenkins-sso.sealed.yaml
