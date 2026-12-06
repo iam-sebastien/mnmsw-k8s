@@ -29,12 +29,12 @@
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/github/default.svg
         href: "{{HOMEPAGE_VAR_GITHUB_URL}}"
         description: source code
-    # Not deployed (CI runs on GitHub Actions; a JVM CI server would not fit this control plane's disk).
-    # Uncomment and set HOMEPAGE_VAR_JENKINS_URL in homepage.env once it exists.
-    # - Jenkins:
-    #     icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/jenkins/default.svg
-    #     href: "{{HOMEPAGE_VAR_JENKINS_URL}}"
-    #     description: continuous integration
+    # Not deployed yet (CI runs on GitHub Actions; a JVM CI server would not fit this control plane's disk).
+    # Until it exists the tile opens the project page; then set HOMEPAGE_VAR_JENKINS_URL in homepage.env.
+    - Jenkins:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/jenkins/default.svg
+        href: "{{HOMEPAGE_VAR_JENKINS_URL}}"
+        description: continuous integration (not deployed yet)
 
 - Continuous Deployment:
     - ArgoCD:
@@ -47,11 +47,12 @@
         description: automation
 
 - Artifact Repository:
-    # Not deployed. Uncomment and set HOMEPAGE_VAR_NEXUS_URL in homepage.env once it exists.
-    # - Nexus:
-    #     icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/nexus/default.svg
-    #     href: "{{HOMEPAGE_VAR_NEXUS_URL}}"
-    #     description: artifact repository
+    # Not deployed yet. Until it exists the tile opens the project page; then set HOMEPAGE_VAR_NEXUS_URL in
+    # homepage.env. (The thesvg icon set has no Nexus logo, so this one comes from dashboard-icons.)
+    - Nexus:
+        icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/nexus.svg
+        href: "{{HOMEPAGE_VAR_NEXUS_URL}}"
+        description: artifact repository (not deployed yet)
     - DockerHub:
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/dockerhub/default.svg
         href: https://hub.docker.com
@@ -81,23 +82,33 @@
         href: "{{HOMEPAGE_VAR_ALERTMANAGER_URL}}"
         description: alerting, in Grafana (parked)
 
+# Jaeger, Elasticsearch and Kibana are not deployed yet either: their tiles open the project pages until
+# their own HOMEPAGE_VAR_*_URL is pointed at a running instance (homepage.env).
 - Tracing:
     - Tempo:
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/grafana/default.svg
         href: "{{HOMEPAGE_VAR_TEMPO_URL}}"
         description: traces, in Grafana (parked)
+    - Jaeger:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/jaeger/default.svg
+        href: "{{HOMEPAGE_VAR_JAEGER_URL}}"
+        description: trace search (not deployed yet)
 
 - Logging:
     - Loki:
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/grafana/default.svg
         href: "{{HOMEPAGE_VAR_LOKI_URL}}"
         description: logs, in Grafana (parked)
+    - Elasticsearch:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/elasticsearch/default.svg
+        href: "{{HOMEPAGE_VAR_ELASTICSEARCH_URL}}"
+        description: log search (not deployed yet)
+    - Kibana:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/kibana/default.svg
+        href: "{{HOMEPAGE_VAR_KIBANA_URL}}"
+        description: log dashboards (not deployed yet)
 
 - Deployed Services:
-    - BookStack:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/bookstack/default.svg
-        href: "{{HOMEPAGE_VAR_BOOKSTACK_URL}}"
-        description: BookStack Management
     - Trilium:
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/trilium/default.svg
         href: "{{HOMEPAGE_VAR_TRILIUM_URL}}"
