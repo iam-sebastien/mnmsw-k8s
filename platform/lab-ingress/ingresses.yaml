@@ -1,34 +1,6 @@
-# Both apps have their own login, which is why they are safe to put on the LAN-wide address.
+# Trilium has its own login, which is why it is safe to put on the LAN-wide address.
 # cert-manager's ingress-shim reads the annotation, issues <secretName> from ClusterIssuer lab-ca and
-# renews it. The Tailscale Ingresses (`bookstack-ingress`, `trilium-ingress`) are untouched.
-#
-# BookStack builds absolute links from APP_URL. Its Deployment is hand-applied, so APP_URL is changed
-# there (kubectl set env), not here: until it matches, logging in at bookstack.lab.internal redirects
-# back to the old tailnet name. Steps and rollback are in the PR that introduced this file.
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: bookstack-lab
-  namespace: studyapps
-  annotations:
-    cert-manager.io/cluster-issuer: lab-ca
-    traefik.ingress.kubernetes.io/router.entrypoints: websecure
-spec:
-  ingressClassName: traefik
-  tls:
-    - hosts: [bookstack.lab.internal]
-      secretName: bookstack-lab-tls
-  rules:
-    - host: bookstack.lab.internal
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: bookstack
-                port: { number: 80 }
----
+# renews it. The Tailscale Ingress (`trilium-ingress`) is untouched.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

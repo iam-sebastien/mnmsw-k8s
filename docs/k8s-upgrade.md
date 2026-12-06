@@ -48,7 +48,7 @@ the etcd image does not change (3.6.5-0).
    2 are the live Alertmanager volumes), and all four instance-manager PDBs allow 0 disruptions.
    Longhorn's own upgrade guidance suggests `allow-if-replica-is-stopped`.
 5. **Single replicas everywhere else.** Argo CD (every component), Keycloak's operator, sealed-secrets,
-   BookStack, Trilium, the Tailscale operator and subnet router, MariaDB, Postgres, RabbitMQ and Redis run
+   Trilium, the Tailscale operator and subnet router, MariaDB, Postgres, RabbitMQ and Redis run
    one replica each. A drain means a short outage for each of them; that is expected, not a failure.
 6. **Nothing here uses what 1.35 and 1.36 remove.** No pod has a `gitRepo` volume (removed in 1.36), no
    Service sets `externalIPs` (deprecated in 1.36), kube-proxy is not in ipvs mode (deprecated in 1.35),

@@ -2,8 +2,8 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 # lab.internal entries (Traefik + private-CA TLS) for things that are NOT deployed from this repo:
-# BookStack and Trilium (applied by hand into `studyapps`; only their front door lives here, the
-# Deployments, Services and data stay as they are) and the Proxmox web UI (a host outside the cluster). Each object names its own namespace,
+# Trilium (applied by hand into `studyapps`; only its front door lives here, the
+# Deployment, Service and data stay as they are) and the Proxmox web UI (a host outside the cluster). Each object names its own namespace,
 # so there is deliberately no `namespace:` override.
 #
 # Not here, on purpose:
