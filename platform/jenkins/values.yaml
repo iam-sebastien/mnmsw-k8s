@@ -39,7 +39,7 @@ controller:
   installLatestPlugins: false
   installLatestSpecifiedPlugins: false
   additionalPlugins:
-    - oic-auth:4.737.vb_3d1a_0e7cf0b_   # OpenID Connect login (Keycloak)
+    - oic-auth:4.737.vb_3d1a_0e7cf0b_   # OpenID Connect login (Keycloak). gitleaks:allow, a public plugin version, not a key
     - matrix-auth:3.3                   # permissions per group
   # Must stay false. With true, the chart's init script exits at its first line on every start after
   # the first, so it installs no plugin added later and copies no changed JCasC file: the first install

@@ -12,10 +12,12 @@
 # Keycloak SSO (values.yaml, "Single sign-on") needs, IN THIS ORDER, because the controller restarts in
 # the middle of it: without the CA ConfigMap the new pod cannot start, without the client login fails:
 #   a. sync `platform-namespaces` (labels `ci` so trust-manager creates ConfigMap `lab-ca` there),
-#   b. the `homelab` realm must contain the `jenkins` client. KeycloakRealmImport only creates a realm, so
-#      on a running realm that means deleting and re-creating the `homelab` KeycloakRealmImport, which
-#      loses any user created in it: do it before the first user, or add the client by hand in the admin
-#      console (Clients -> Create, same settings as platform/identity-realm/realm-homelab.yaml),
+#   b. the `homelab` realm must contain the `jenkins` client. KeycloakRealmImport only creates a realm and
+#      SKIPS one that already exists (re-creating the CR alone does nothing), so on a running realm: delete
+#      the realm in the admin console (Realm settings -> Action -> Delete; its users are lost, so do it
+#      before the first user), then delete and re-create the `homelab` KeycloakRealmImport so the operator
+#      imports again. Or add the client by hand (Clients -> Create, same settings as
+#      platform/identity-realm/realm-homelab.yaml),
 #   c. sync this Application (the controller restarts; plugins oic-auth and matrix-auth are downloaded),
 #   d. create your user in Keycloak, add it to `jenkins-admins`, log in. Until then, and whenever
 #      Keycloak is down, https://jenkins.lab.internal/securityRealm/escapeHatch with user `breakglass`
