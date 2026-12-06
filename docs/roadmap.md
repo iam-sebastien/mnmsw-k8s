@@ -144,7 +144,10 @@ All three namespaces already exist and are empty.
    Ingress like homepage's. Send alerts somewhere you'll see them (ntfy, Discord, email).
 3. **Loki + Grafana Alloy** into `logging`. Prefer this to the Elasticsearch/Kibana tiles in
    your homepage layout: ELK is heavy for four workers, and Promtail (Loki's old agent) is
-   end-of-life, so use Alloy.
+   end-of-life, so use Alloy. Elasticsearch and Kibana are in git anyway (`platform/eck-operator`,
+   `platform/elastic`; one node, manual-sync, not synced), because the Homepage tiles are the deploy
+   backlog. They are the heaviest thing in it, so they wait for the disk caps, and nothing ships logs
+   into them yet.
 4. **Tempo** (or Jaeger) into `tracing` once an app emits traces. Jaeger is in git as a manual-sync
    Application (`platform/jaeger`, in-memory store, UI over the tailnet because it has no login); it is
    not synced yet. It does not wait for Phase 3: it is one small pod, but it still needs the calm-control-plane
