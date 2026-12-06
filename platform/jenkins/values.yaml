@@ -1,0 +1,73 @@
+# Values for the Jenkins chart (https://charts.jenkins.io, chart 5.14.10 = Jenkins 2.580.3 LTS).
+# Only what differs from the chart's defaults is set here. The chart's schema is not checked by
+# `helm template` (unknown keys are ignored), which is why scripts/render-charts.sh renders it in CI.
+
+controller:
+  image:
+    # The chart default is Always: a registry round trip on every start, and a ~300 MiB pull if the
+    # tag ever moved. On a cluster whose workers share one HDD with the control plane, a pull is the
+    # most expensive thing a pod start can do.
+    pullPolicy: IfNotPresent
+
+  # The controller only schedules. Builds run in short-lived agent pods (Kubernetes plugin), so a
+  # build can never starve the controller, and nothing a build does lands on the controller's disk.
+  numExecutors: 0
+
+  # The chart ships a `helm test` Pod (a bats image plus a second Jenkins container, neither with
+  # resource limits). Nothing in this GitOps flow runs `helm test`, so left on it would only be an
+  # extra unbounded Pod in the render and one more image to pull.
+  testEnabled: false
+
+  # Break-glass local admin, sealed by scripts/seal-jenkins-secrets.sh (extras/). The chart's own
+  # generated password changes on every render, and Argo CD renders on every sync.
+  admin:
+    existingSecret: jenkins-admin
+
+  # Bounded on purpose (policy: require-requests-limits; see docs/roadmap.md for why this cluster
+  # cannot afford unbounded pods). Heap is half the memory limit; the rest is metaspace, thread
+  # stacks and off-heap buffers, which a JVM needs on top of -Xmx.
+  resources:
+    requests: { cpu: 250m, memory: 1Gi }
+    limits: { cpu: "2", memory: 2Gi }
+  javaOpts: "-Xms512m -Xmx1g"
+
+  # Plugins are installed at first start from the chart's pinned list (kubernetes, workflow-aggregator,
+  # git, configuration-as-code). Not "latest": that makes the same commit install different software
+  # on different days. `initializeOnce` stops the init container re-downloading them on every restart
+  # (the plugins then live on the volume).
+  installLatestPlugins: false
+  installLatestSpecifiedPlugins: false
+  initializeOnce: true
+
+  # The sidecar only watches ConfigMaps to reload JCasC without a restart. It is another container
+  # and another image pull; a config change here is reviewed in git and rolled out as a restart.
+  sidecars:
+    configAutoReload:
+      enabled: false
+
+  # Front door: Traefik with a certificate from the private CA, like Keycloak and Grafana.
+  jenkinsUrl: https://jenkins.lab.internal
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hostName: jenkins.lab.internal
+    annotations:
+      cert-manager.io/cluster-issuer: lab-ca
+      traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    tls:
+      - secretName: jenkins-lab-tls
+        hosts: [jenkins.lab.internal]
+
+# Build agents: one pod per build, deleted afterwards. Small on purpose; raise per pipeline with a
+# podTemplate in the Jenkinsfile when a build needs more.
+agent:
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: "1", memory: 1Gi }
+
+# Jenkins home: job definitions, credentials, build history. Jenkins does not replicate it, so it
+# stays on the default Longhorn class (3 replicas): see platform/storage-classes for when a lighter
+# class is right (it is not, for a single copy of the only state).
+persistence:
+  enabled: true
+  size: 8Gi
