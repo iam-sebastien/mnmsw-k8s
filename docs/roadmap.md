@@ -22,7 +22,8 @@ The full plan is five phases, each on its own branch and PR (you merge, Argo CD 
 5. **Hardening and delivery**: Kyverno (or native policy), quotas, Argo CD notifications, CI/CD, an enforcing
    CNI. Design in [phase-5-hardening.md](phase-5-hardening.md). The native admission policies are already
    in, in Warn/Audit mode: [policy.md](policy.md). Note that Kubernetes 1.34 reached end of life on
-   2026-10-27, so an upgrade path (1.35 then 1.36) comes first.
+   2026-10-27, so the upgrade comes first (a patch hop to 1.34.13, then 1.35, then 1.36):
+   [k8s-upgrade.md](k8s-upgrade.md).
 
 For explaining all of this out loud, see the [interview guide](interview-guide.md).
 
