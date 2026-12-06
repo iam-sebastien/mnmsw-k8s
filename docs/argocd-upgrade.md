@@ -6,8 +6,10 @@ is one `kubectl apply`. What makes it worth a written plan is what that apply ov
 version does on its first reconcile: the seven findings below come from inspecting the live cluster and
 reading the upstream notes.
 
-> **Status: a plan written on 2026-12-05. Nothing in it has been run.** The facts about the cluster
-> were read from the live cluster that day, read-only. The upstream facts come from the sources at the end;
+> **Status: a plan written on 2026-12-05. Nothing that changes the cluster has been run.** Phase A's
+> manifest steps were run the same evening: both renders and two server-side dry-run diffs (results are
+> in Phase A; they corrected two statements in the first version of this plan). The Helm 3 against Helm 4
+> render diff has not been run. The facts about the cluster were read from the live cluster that day, read-only. The upstream facts come from the sources at the end;
 > [Not verified](#not-verified) says which are weaker. Every step that changes the cluster is done by
 > hand, behind the IO gate below, and only when the person who owns the cluster says go.
 
@@ -37,17 +39,26 @@ reading the upstream notes.
    name ServiceAccounts in `argocd`, which does not exist. `kubectl auth can-i ... --as=system:serviceaccount:gitops-system:<sa>`
    answers **no** for both (list pods, get secrets, list applications). Only the application controller works,
    through a separate binding, `argocd-application-controller-cluster-admin`, that names `gitops-system`.
-   Rendering the new manifests with kustomize `namespace: gitops-system` fixes the subjects. That is the
-   intended state, but it is a change in what the accounts may do: `argocd-server` gets `delete,get,patch`
-   on all resources plus pod logs, and the applicationset-controller gets its Application and Secret access.
-   The effect today is probably that pod logs and resource actions in the Argo CD UI do not work; that is
-   inferred from the `can-i` result, not seen in the UI.
+   **Rendering with kustomize `namespace: gitops-system` does not fix them.** I rendered it (Phase A, 2026-12-05):
+   kustomize set the namespace on the six RoleBinding subjects but left the three ClusterRoleBinding subjects
+   at `argocd`, so the apply leaves these bindings exactly as they are and nothing widens during the upgrade.
+   Fixing them takes an explicit patch, and it is a change in what the accounts may do: `argocd-server` would get
+   `delete,get,patch` on all resources plus pod logs, and the applicationset-controller its Application and Secret
+   access. The effect today is probably that pod logs and resource actions in the Argo CD UI do not work; that is
+   inferred from the `can-i` result, not seen in the UI. See the last decision.
 3. **`argocd-server` has a hand patch.** Its container has `command: [argocd-server, --insecure]` and
    `args: [--insecure]`, so the flag is there twice. The supported way is already in place:
-   `argocd-cmd-params-cm` has `server.insecure: "true"`. The forced apply resets `command` and `args` to
-   upstream, and the ConfigMap value takes over. If it did not, the server would start speaking TLS to
-   Traefik and the Tailscale Ingress, which expect plain HTTP, so the check after the rollout is that
-   `https://argocd.lab.internal` answers 200.
+   `argocd-cmd-params-cm` has `server.insecure: "true"`. **The forced apply does not reset it, and that is a trap.**
+   The server-side dry-run (Phase A) shows the merged result: `command` stays `[argocd-server, --insecure]`, because
+   upstream does not define `command` and the field belongs to the manager `kubectl-patch`, while `args` becomes
+   upstream's `[/usr/local/bin/argocd-server]`. The container would start as
+   `argocd-server --insecure /usr/local/bin/argocd-server`. I did not run that, so I do not know whether
+   `argocd-server` accepts the extra word; if it does not, the new pod crash-loops. The old pod would keep serving
+   (one replica, rolling update with `maxUnavailable` 25% rounds down to 0), but the rollout would hang. The fix
+   is to remove `command` and set `args` in one JSON patch before the apply (Phase C, step 2), after which the
+   `server.insecure` value in the ConfigMap is what keeps the server on plain HTTP. If it did not, the server
+   would speak TLS to Traefik and the Tailscale Ingress, which expect plain HTTP, so the check after the rollout
+   is that `https://argocd.lab.internal` answers 200.
 4. **A sync option was renamed, and nothing says the old name still works.** `argocd-config` sets
    `DisableClientSideApplyMigration=true`. The 3.2 documentation lists only that spelling. The 3.3, 3.4,
    3.5 and `stable` pages list only `ClientSideApplyMigration=false`. None of the pages says one replaced
@@ -129,10 +140,29 @@ tested on 1.34, so it can also go first.
    install, so I expect `kubectl-client-side-apply` there (not checked). A forced apply under a new manager
    takes over the fields it sets, but I expect a key that 3.5 drops and 3.2.2 had to stay behind under the old
    manager; a second `kubectl diff` after the upgrade shows any.
+
+   **Result (2026-12-05, `kubectl diff --server-side --force-conflicts --field-manager=argocd-install`, the dry-run
+   merge of the held v3.5.10 render over the live objects):** 21 of 59 objects differ. The three CRDs gain fields
+   and reworded descriptions (the ApplicationSet one by about 5,500 lines); the lines the diff removes from them
+   are descriptions, not properties. The six Deployments move to the 3.5.10 image, Redis 8.2.3 and Dex 2.45.1, and
+   gain optional environment variables read from `argocd-cmd-params-cm`; `argocd-server` and `argocd-repo-server`
+   gain an optional mTLS Secret volume; Dex gains `runAsUser: 1001`; the repo-server `copyutil` init container
+   changes from `cp -n` to `sh -c "cp ... && ln -sf ..."`. The StatefulSet goes from 1 to 0 replicas (the hold).
+   The six RoleBindings gain a subject namespace; three ConfigMaps and `argocd-secret` gain labels; the SSH known
+   hosts ConfigMap gains Bitbucket's keys. **No `data` key of `argocd-cm`, `argocd-cmd-params-cm` or
+   `argocd-rbac-cm` changes**, and no ClusterRole, ClusterRoleBinding, Role, Service, NetworkPolicy or
+   ServiceAccount differs. Anything not in that list is identical. The only hand edit the forced apply collides with is
+   the `argocd-server` one described in finding 3. The same diff for the v3.2.2 render (the rollback copy) differs
+   from live in that one Deployment plus the labels and subject namespaces.
+
+   **Run the two diffs one at a time, inside the IO gate.** Right after the second one, a control plane showed
+   IO `avg10` 49% and `/readyz` failed its etcd checks once; both were back to normal within about 40 seconds. A
+   dry-run writes nothing, and I cannot say the diff caused it, but the control plane has no headroom, so treat
+   even this step as load.
 4. **Open a small PR** that lists both `DisableClientSideApplyMigration=true` and `ClientSideApplyMigration=false`
    on `argocd-config`, and updates the comment. The `root` app syncs the Application object itself.
-5. **Pick the field manager name** for the apply (for example `argocd-install`) and use that same one for
-   every future upgrade, so a later upgrade can remove what upstream drops.
+5. **The field manager name is `argocd-install`** (the dry-runs above used it). Use that same one for every
+   future upgrade, so a later upgrade can remove what upstream drops.
 
 ### Phase B: back up (private, outside the repo)
 
@@ -161,23 +191,28 @@ The stop line is the roadmap's: stop if a control plane's IO `avg10` stays above
 1. **Hold the controller.** `kubectl -n gitops-system scale statefulset argocd-application-controller --replicas=0`.
    Nothing reverts it, because Argo CD does not manage itself. Running workloads are not affected; the
    Applications simply stop being compared until it is back.
-2. **Apply the reviewed render.**
-   `kubectl apply --server-side --force-conflicts --field-manager=<chosen name> -f render-v3.5.10-held.yaml`.
-3. **Wait for each Deployment**, one at a time:
+2. **Fix the `argocd-server` hand patch first, alone** (finding 3):
+   `kubectl -n gitops-system patch deploy argocd-server --type=json -p '[{"op":"remove","path":"/spec/template/spec/containers/0/command"},{"op":"replace","path":"/spec/template/spec/containers/0/args","value":["/usr/local/bin/argocd-server"]}]'`.
+   This is upstream's own v3.2.2 spec, so it rolls a 3.2.2 pod on plain HTTP through the ConfigMap value. Wait for
+   `rollout status` and check `https://argocd.lab.internal` answers 200 before going on. If it does not, put the
+   old `command` and `args` back; nothing else has changed yet.
+3. **Apply the reviewed render.**
+   `kubectl apply --server-side --force-conflicts --field-manager=argocd-install -f render-v3.5.10-held.yaml`.
+4. **Wait for each Deployment**, one at a time:
    `for d in argocd-server argocd-repo-server argocd-redis argocd-dex-server argocd-applicationset-controller argocd-notifications-controller; do kubectl -n gitops-system rollout status deploy/$d --timeout=300s; done`.
-4. **Check what Phase A predicted:**
+5. **Check what Phase A predicted:**
    - every image is 3.5.10, and the controller StatefulSet is at 0 replicas;
-   - `argocd-server`'s `command` is `["argocd-server"]` with no `--insecure`;
+   - `argocd-server` has no `command` and its `args` are `["/usr/local/bin/argocd-server"]`;
    - `https://argocd.lab.internal` answers 200 (not a TLS error), and so does the Tailscale Ingress;
-   - `kubectl auth can-i list pods -A --as=system:serviceaccount:gitops-system:argocd-server` now says yes, and
-     the same for the applicationset-controller;
+   - `kubectl auth can-i list pods -A --as=system:serviceaccount:gitops-system:argocd-server` and the same for
+     the applicationset-controller **still say no**, as before (the ClusterRoleBindings are untouched);
    - the user logs in through Keycloak and through the local `admin`.
-5. **Bring the controller back, last.** Only with an empty Helm diff from Phase A:
+6. **Bring the controller back, last.** Only with an empty Helm diff from Phase A:
    `kubectl -n gitops-system scale statefulset argocd-application-controller --replicas=1`. Watch the first
    reconcile of all 29 Applications for ten minutes: IO, then `kubectl -n gitops-system get applications`
    against the baseline. If Redis was restarted by the rollout it starts empty, so the repo-server renders
    every Application once.
-6. **Canary the config.** `argocd-config` is manual-sync: hard-refresh it, read the diff, sync it, and compare
+7. **Canary the config.** `argocd-config` is manual-sync: hard-refresh it, read the diff, sync it, and compare
    `argocd-cm`, `argocd-rbac-cm` and `argocd-cmd-params-cm` with the backup. Their `url`, `oidc.config`,
    `policy.csv`, `policy.default`, `scopes` and `server.insecure` must be unchanged, and so must the
    `argocd-cm` defaults (`resource.exclusions` and the `ignoreResourceUpdates` keys).
@@ -194,8 +229,8 @@ Upstream's upgrade notes say nothing about downgrading, so this is my reasoning,
 
 1. Scale the controller to 0 again.
 2. Re-apply the saved v3.2.2 render with `--server-side --force-conflicts` and the same field manager. The
-   corrected ClusterRoleBindings stay corrected, and `server.insecure` in the ConfigMap keeps the server on
-   plain HTTP.
+   ClusterRoleBindings are not touched by either render, and `server.insecure` in the ConfigMap keeps the
+   server on plain HTTP (the v3.2.2 render has no `command`, so step 2 of Phase C is not undone by it).
 3. Restart Redis (it is only a cache).
 4. Restore any single object that looks wrong from the Phase B backup with `kubectl apply -f` of that object,
    not the whole file; check the three ConfigMaps first.
@@ -227,13 +262,18 @@ back at all, the cluster keeps running: Argo CD is not in the data path of anyth
 4. **When, and who watches.** An evening, with the IO gate; my estimate is a few hours of preparation and
    about an hour of cluster work with the waits.
 5. **A Helm 3 binary** for Phase A is a download; say yes to it when the time comes.
+6. **The orphaned ClusterRoleBindings: fix them, and when.** The upgrade does not touch them (finding 2). Fixing
+   them is a separate patch that gives `argocd-server` and the applicationset-controller the cluster-wide rights
+   upstream intends, and it widens what they may do. My recommendation is to keep it out of the upgrade
+   evening, so that one change at a time can fail, and to do it afterwards as its own reviewed pull request or
+   documented hand patch, once the UI's missing pod logs and actions are seen to matter.
 
 ## Related, but not part of the upgrade
 
 - `argocd-initial-admin-secret` still exists; it is only needed for the first login.
 - `temp-admin` in Keycloak should be replaced by a permanent admin with MFA (Phase 2 follow-up).
-- The extra `argocd-application-controller-cluster-admin` binding becomes redundant once the corrected
-  ClusterRoleBinding is in place, because the controller's ClusterRole already grants every verb on every resource.
+- The extra `argocd-application-controller-cluster-admin` binding becomes redundant if the corrected
+  ClusterRoleBinding is ever put in place, because the controller's ClusterRole already grants every verb on every resource.
   It is left alone here.
 - The sealing key of Sealed Secrets is not backed up off the cluster.
 
@@ -244,8 +284,10 @@ back at all, the cluster keeps running: Argo CD is not in the data path of anyth
   expectation from how the list is used, not something I tested.
 - **The three-minor jump.** I read the 3.2 to 3.3, 3.3 to 3.4, 3.4 to 3.5 and 3.5 to 3.6 notes and listed what
   touches this cluster. Nothing was run, and upstream does not document skipping minors.
-- **The expected diff of the new manifests** is a prediction; I did not fetch or render them. That kustomize
-  rewrites the three ClusterRoleBinding subjects is its normal behavior, to be seen in the render.
+- **The diff of the new manifests** is now measured (Phase A), as a server-side dry-run on 2026-12-05, but a
+  dry-run is not the apply: field ownership after the real apply is read from a second `kubectl diff`.
+- **Whether `argocd-server` accepts the extra argument** that the unpatched apply would give it. I did not run
+  it; the plan avoids the case instead of testing it.
 - **What the new version does to the Helm outputs** is unknown until Phase A is run. The notes name 4.2.0 in one
   place and 4.2.1 in another.
 - **Downgrade behavior**, as above: none of the upgrade pages I read mentions downgrading.
