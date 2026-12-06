@@ -10,6 +10,7 @@ resources:
   - ns-ci.yaml
   - ns-cnpg-system.yaml
   - ns-dns-system.yaml
+  - ns-elastic-system.yaml
   - ns-gitops-system.yaml
   - ns-identity.yaml
   - ns-ingress-nginx.yaml
