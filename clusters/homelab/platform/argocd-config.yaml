@@ -26,6 +26,9 @@ spec:
       - ServerSideApply=true
       # Without this, the first sync adopts the fields the install applied with `kubectl apply` and
       # then prunes the ones git does not list: it once deleted argocd-cm's default
-      # `resource.exclusions`. See platform/argocd-config/kustomization.yaml. Argo CD 3.2 spelling;
-      # from 3.3 it is `ClientSideApplyMigration=false`, so change it when upgrading.
+      # `resource.exclusions`. See platform/argocd-config/kustomization.yaml. Both spellings are
+      # listed on purpose, for the 3.2.2 to 3.5 upgrade (docs/argocd-upgrade.md): the first is the
+      # Argo CD 3.2 name, the second the 3.3 and later one, and no upstream page says whether 3.5 still
+      # honors the old name. Once 3.5 is running, drop `DisableClientSideApplyMigration=true`.
       - DisableClientSideApplyMigration=true
+      - ClientSideApplyMigration=false
