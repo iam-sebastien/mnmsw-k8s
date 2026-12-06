@@ -8,7 +8,18 @@
 #   2. sync `jenkins`, watching control-plane IO and /readyz while the image pulls,
 #   3. read the admin password from the cluster (see scripts/seal-jenkins-secrets.sh),
 #   4. point the Homepage tile at https://jenkins.lab.internal/ (apps/homepage/overlays/prod/homepage.env).
-# Keycloak SSO is the next step and needs a client in the live realm first (docs/phase-2-identity.md).
+#
+# Keycloak SSO (values.yaml, "Single sign-on") needs, IN THIS ORDER, because the controller restarts in
+# the middle of it: without the CA ConfigMap the new pod cannot start, without the client login fails:
+#   a. sync `platform-namespaces` (labels `ci` so trust-manager creates ConfigMap `lab-ca` there),
+#   b. the `homelab` realm must contain the `jenkins` client. KeycloakRealmImport only creates a realm, so
+#      on a running realm that means deleting and re-creating the `homelab` KeycloakRealmImport, which
+#      loses any user created in it: do it before the first user, or add the client by hand in the admin
+#      console (Clients -> Create, same settings as platform/identity-realm/realm-homelab.yaml),
+#   c. sync this Application (the controller restarts; plugins oic-auth and matrix-auth are downloaded),
+#   d. create your user in Keycloak, add it to `jenkins-admins`, log in. Until then, and whenever
+#      Keycloak is down, https://jenkins.lab.internal/securityRealm/escapeHatch with user `breakglass`
+#      (password: ci/jenkins-sso, key escape-hatch-password) is the way in.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

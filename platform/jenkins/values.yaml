@@ -29,21 +29,109 @@ controller:
   resources:
     requests: { cpu: 250m, memory: 1Gi }
     limits: { cpu: "2", memory: 2Gi }
-  javaOpts: "-Xms512m -Xmx1g"
+  # The last two flags point the JVM at the truststore built by `lab-ca-truststore` below. `changeit` is
+  # the JDK's published default truststore password, not a secret.
+  javaOpts: "-Xms512m -Xmx1g -Djavax.net.ssl.trustStore=/truststore/cacerts -Djavax.net.ssl.trustStorePassword=changeit"
 
-  # Plugins are installed at first start from the chart's pinned list (kubernetes, workflow-aggregator,
-  # git, configuration-as-code). Not "latest": that makes the same commit install different software
-  # on different days. `initializeOnce` stops the init container re-downloading them on every restart
-  # (the plugins then live on the volume).
+  # Plugins come from the chart's pinned list (kubernetes, workflow-aggregator, git,
+  # configuration-as-code) plus the two below, all at exact versions. Not "latest": that makes the
+  # same commit install different software on different days.
   installLatestPlugins: false
   installLatestSpecifiedPlugins: false
-  initializeOnce: true
+  additionalPlugins:
+    - oic-auth:4.737.vb_3d1a_0e7cf0b_   # OpenID Connect login (Keycloak)
+    - matrix-auth:3.3                   # permissions per group
+  # Must stay false. With true, the chart's init script exits at its first line on every start after
+  # the first, so it installs no plugin added later and copies no changed JCasC file: the first install
+  # works, and every later change in git is silently ignored (found while adding SSO). With false it
+  # runs on each start, and with exact versions it only downloads what is missing.
+  initializeOnce: false
 
   # The sidecar only watches ConfigMaps to reload JCasC without a restart. It is another container
   # and another image pull; a config change here is reviewed in git and rolled out as a restart.
   sidecars:
     configAutoReload:
       enabled: false
+
+  # --- Single sign-on ------------------------------------------------------------------------------
+  # People log in through Keycloak (realm `homelab`, client `jenkins`, platform/identity-realm); Jenkins
+  # keeps no password database for them. Membership of a Keycloak group decides what they can do:
+  #   jenkins-admins    -> Overall/Administer
+  #   jenkins-readonly  -> read-only (see jobs and builds)
+  # Anyone else can log in to Keycloak but sees nothing in Jenkins.
+  #
+  # Two values come from the Secret ci/jenkins-sso (scripts/seal-jenkins-secrets.sh), mounted as files and
+  # referenced in JCasC as ${<secret>-<key>}.
+  additionalExistingSecrets:
+    - { name: jenkins-sso, keyName: client-secret }
+    - { name: jenkins-sso, keyName: escape-hatch-password }
+
+  JCasC:
+    securityRealm: |-
+      oic:
+        clientId: jenkins
+        clientSecret: "${jenkins-sso-client-secret}"
+        serverConfiguration:
+          wellKnown:
+            wellKnownOpenIDConfigurationUrl: https://keycloak.lab.internal/realms/homelab/.well-known/openid-configuration
+        userNameField: preferred_username
+        fullNameFieldName: name
+        emailFieldName: email
+        groupsFieldName: groups
+        logoutFromOpenidProvider: true
+        postLogoutRedirectUrl: https://jenkins.lab.internal/
+        properties:
+          - "pkce"
+          # Break-glass: a local login that works when Keycloak is down (it was, for over 40 minutes, after
+          # the host restart on 2026-12-06). Log in at https://jenkins.lab.internal/securityRealm/escapeHatch
+          # as `breakglass`; the password is in ci/jenkins-sso (see scripts/seal-jenkins-secrets.sh).
+          - escapeHatch:
+              username: breakglass
+              group: jenkins-admins
+              secret: "${jenkins-sso-escape-hatch-password}"
+    authorizationStrategy: |-
+      globalMatrix:
+        entries:
+          - group:
+              name: jenkins-admins
+              permissions:
+                - Overall/Administer
+          - group:
+              name: jenkins-readonly
+              permissions:
+                - Overall/Read
+                - Job/Read
+                - View/Read
+
+  # Jenkins calls keycloak.lab.internal over TLS signed by the private CA, which the JDK does not know.
+  # trust-manager puts that CA in ConfigMap `lab-ca` (the `ci` namespace carries the inject label). This
+  # init container adds it to a COPY of the JDK's own truststore, so public CAs (the update center, git
+  # hosts) still verify, and javaOpts points the controller at the copy. It runs the controller's own image,
+  # so it costs no extra pull.
+  customInitContainers:
+    - name: lab-ca-truststore
+      image: '{{ .Values.controller.image.registry }}/{{ .Values.controller.image.repository }}:{{ include "controller.image.tag" . }}'
+      imagePullPolicy: IfNotPresent
+      command:
+        - sh
+        - -ec
+        - |
+          cp "$JAVA_HOME/lib/security/cacerts" /truststore/cacerts
+          chmod u+w /truststore/cacerts
+          keytool -importcert -noprompt -alias lab-ca -file /ca/ca.crt -keystore /truststore/cacerts -storepass changeit
+      resources:
+        requests: { cpu: 50m, memory: 128Mi }
+        limits: { cpu: 500m, memory: 256Mi }
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        runAsNonRoot: true
+        capabilities: { drop: [ALL] }
+        seccompProfile: { type: RuntimeDefault }
+      volumeMounts:
+        - { name: lab-ca, mountPath: /ca, readOnly: true }
+        - { name: truststore, mountPath: /truststore }
+        - { name: tmp-volume, mountPath: /tmp }
 
   # Front door: Traefik with a certificate from the private CA, like Keycloak and Grafana.
   jenkinsUrl: https://jenkins.lab.internal
@@ -71,3 +159,15 @@ agent:
 persistence:
   enabled: true
   size: 8Gi
+  # For the truststore described under controller.customInitContainers: the CA ConfigMap and the emptyDir
+  # the init container writes into, mounted read-only into the controller (and the chart's own init).
+  volumes:
+    - name: lab-ca
+      configMap:
+        name: lab-ca
+    - name: truststore
+      emptyDir: {}
+  mounts:
+    - name: truststore
+      mountPath: /truststore
+      readOnly: true

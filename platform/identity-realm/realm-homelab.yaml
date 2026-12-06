@@ -1,5 +1,5 @@
 # The `homelab` realm, as code: realm hardening, the groups that drive authorisation, and the OIDC
-# clients for Argo CD and Grafana.
+# clients for Argo CD, Grafana and Jenkins.
 #
 # READ THIS BEFORE EDITING: KeycloakRealmImport only CREATES a realm. If `homelab` already exists
 # the import is skipped, so changing this file later does NOT change a running realm. For day-2
@@ -10,9 +10,11 @@
 # Principle: configuration is code, identities are data. There are no users here. You create your
 # own user in the admin console and add it to a group; the groups below carry the permissions.
 #
-# Client secrets come from the Secret `keycloak-client-secrets` (a SealedSecret, written by
-# scripts/seal-oidc-secrets.sh) through `placeholders`: the operator substitutes ${NAME} at import
-# time, so no secret is in git, even encrypted inside this file.
+# Client secrets come from Secrets (SealedSecrets) through `placeholders`: the operator substitutes
+# ${NAME} at import time, so no secret is in git, even encrypted inside this file. Argo CD's and
+# Grafana's are in `keycloak-client-secrets` (scripts/seal-oidc-secrets.sh); Jenkins' is in its own
+# Secret `keycloak-jenkins-client-secret` (scripts/seal-jenkins-secrets.sh, which seals the same value
+# for Jenkins as ci/jenkins-sso), so adding a client never means re-sealing another client's secret.
 apiVersion: k8s.keycloak.org/v2beta1
 kind: KeycloakRealmImport
 metadata:
@@ -24,6 +26,8 @@ spec:
       secret: { name: keycloak-client-secrets, key: ARGOCD_CLIENT_SECRET }
     GRAFANA_CLIENT_SECRET:
       secret: { name: keycloak-client-secrets, key: GRAFANA_CLIENT_SECRET }
+    JENKINS_CLIENT_SECRET:
+      secret: { name: keycloak-jenkins-client-secret, key: JENKINS_CLIENT_SECRET }
   realm:
     realm: homelab
     displayName: Homelab
@@ -59,6 +63,8 @@ spec:
       - name: grafana-admins
       - name: grafana-editors
       - name: grafana-viewers
+      - name: jenkins-admins
+      - name: jenkins-readonly
 
     clients:
       # Argo CD web UI: confidential client, authorization-code flow only.
@@ -132,5 +138,30 @@ spec:
           - https://grafana.lab.internal
         attributes:
           post.logout.redirect.uris: https://grafana.lab.internal/login
+        defaultClientScopes: [web-origins, acr, profile, roles, basic, email]
+        protocolMappers: *groupsMapper
+
+      # Jenkins (oic-auth plugin): confidential client, authorization-code flow with PKCE enforced.
+      # Jenkins maps the `groups` claim to its own permissions (platform/jenkins/values.yaml).
+      - clientId: jenkins
+        name: Jenkins
+        enabled: true
+        protocol: openid-connect
+        publicClient: false
+        clientAuthenticatorType: client-secret
+        secret: "${JENKINS_CLIENT_SECRET}"
+        standardFlowEnabled: true
+        implicitFlowEnabled: false
+        directAccessGrantsEnabled: false
+        serviceAccountsEnabled: false
+        rootUrl: https://jenkins.lab.internal
+        baseUrl: /
+        redirectUris:
+          - https://jenkins.lab.internal/securityRealm/finishLogin
+        webOrigins:
+          - https://jenkins.lab.internal
+        attributes:
+          pkce.code.challenge.method: S256
+          post.logout.redirect.uris: https://jenkins.lab.internal/
         defaultClientScopes: [web-origins, acr, profile, roles, basic, email]
         protocolMappers: *groupsMapper
