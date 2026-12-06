@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Extra objects for the jenkins Application (its third source). The admin login is sealed by
+# scripts/seal-jenkins-secrets.sh; the namespace is set inside the SealedSecret, which is why this
+# has no `namespace:`. Jenkins will not start until the Secret exists.
+resources:
+  - jenkins-admin.sealed.yaml

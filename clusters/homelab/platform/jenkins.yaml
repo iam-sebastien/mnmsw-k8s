@@ -1,0 +1,42 @@
+# Jenkins CI server (wave 5). Three sources: the chart, this repo's values, and `platform/jenkins/extras`
+# (the sealed admin login). Reached at https://jenkins.lab.internal.
+#
+# MANUAL sync, on purpose: merging this must not start a JVM and pull a ~300 MiB image on a cluster
+# whose control plane shares one HDD with the workers (docs/roadmap.md, "Parked: Phase 3"). Sync it
+# when the control plane is calm, one step at a time:
+#   1. sync `platform-namespaces` (creates `ci`; this Application does not create it),
+#   2. sync `jenkins`, watching control-plane IO and /readyz while the image pulls,
+#   3. read the admin password from the cluster (see scripts/seal-jenkins-secrets.sh),
+#   4. point the Homepage tile at https://jenkins.lab.internal/ (apps/homepage/overlays/prod/homepage.env).
+# Keycloak SSO is the next step and needs a client in the live realm first (docs/phase-2-identity.md).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: jenkins
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://charts.jenkins.io
+      chart: jenkins
+      targetRevision: 5.14.10
+      helm:
+        valueFiles:
+          - $values/platform/jenkins/values.yaml
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      path: platform/jenkins/extras
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ci
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=false     # owned by platform-namespaces; sync that app first
+      - ServerSideApply=true

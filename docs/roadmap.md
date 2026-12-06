@@ -194,9 +194,10 @@ script. To switch it on you need:
 - Then add the namespace-scoped self-hosted runners (**Actions Runner Controller**) if you want
   builds inside the cluster.
 - **Jenkins** (the old stub ran as root, had no volume, and pointed its Ingress at a Service
-  that didn't exist): only deploy it if you want to learn Jenkins. Use the official Helm chart
-  with JCasC, a Longhorn PVC and a non-root user. GitHub Actions covers the same ground with far
-  less to operate.
+  that didn't exist): chosen for learning, since GitHub Actions covers the same ground with far
+  less to operate. It is in git (`platform/jenkins`, official Helm chart, a Longhorn PVC, non-root,
+  `jenkins.lab.internal`) as a manual-sync Application and has not been synced. Still to do: sync it
+  under the stop line, a Keycloak client and SSO, and the Nexus/pipeline wiring.
 
 Enable `clusters/homelab/services` one environment at a time, dev first.
 
