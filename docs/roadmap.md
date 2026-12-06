@@ -200,7 +200,10 @@ script. To switch it on you need:
   that didn't exist): chosen for learning, since GitHub Actions covers the same ground with far
   less to operate. It is in git (`platform/jenkins`, official Helm chart, a Longhorn PVC, non-root,
   `jenkins.lab.internal`) as a manual-sync Application and has not been synced. Still to do: sync it
-  under the stop line, a Keycloak client and SSO, and the Nexus/pipeline wiring.
+  under the stop line, a Keycloak client and SSO, and the Nexus/pipeline wiring. Nexus Community Edition
+  is in git too (`platform/nexus`, vendor image and a StatefulSet, because Sonatype's single-instance chart
+  is deprecated), manual-sync and not synced; it is the heaviest image in the backlog, so it waits for the
+  disk caps.
 
 Enable `clusters/homelab/services` one environment at a time, dev first.
 

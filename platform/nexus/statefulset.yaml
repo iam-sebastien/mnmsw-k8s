@@ -1,0 +1,91 @@
+# One Nexus Repository Community Edition instance. A StatefulSet with a single replica and its own
+# volume: Nexus keeps an embedded database (H2) and the blob store on /nexus-data, and two instances
+# must never share that directory, so there is no scaling this up. (Resilient/HA Nexus needs a paid
+# licence and an external PostgreSQL; this is the free single-node edition.)
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: nexus
+  labels:
+    app.kubernetes.io/name: nexus
+spec:
+  replicas: 1
+  serviceName: nexus
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nexus
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nexus
+    spec:
+      serviceAccountName: nexus
+      automountServiceAccountToken: false
+      # Nexus stops its database cleanly on SIGTERM; killing it early risks a rebuild on next start.
+      terminationGracePeriodSeconds: 120
+      securityContext:
+        # The image's `nexus` user is UID/GID 200. fsGroup makes Kubernetes hand the volume to that group.
+        runAsNonRoot: true
+        runAsUser: 200
+        runAsGroup: 200
+        fsGroup: 200
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nexus
+          # Pinned (policy: disallow-latest-tag). Alpine-based, Java 25. About 480 MiB to pull: the
+          # heaviest image in the backlog, so its first sync waits for the disk caps (docs/roadmap.md).
+          image: sonatype/nexus3:3.99.0
+          imagePullPolicy: IfNotPresent
+          env:
+            # Replaces the image's default JVM sizing (heap and direct memory of 2.7 GiB each, which
+            # does not fit a small worker). The prefs directory must stay: the image default sets it.
+            # Heap + direct memory + ~0.6 GiB of metaspace and thread stacks has to stay under the
+            # memory limit below. A starting point, not a measurement: raise both together if Nexus is slow.
+            - name: INSTALL4J_ADD_VM_PARAMS
+              value: "-Xms2g -Xmx2g -XX:MaxDirectMemorySize=1g -Djava.util.prefs.userRoot=/nexus-data/javaprefs"
+          ports:
+            - { name: http, containerPort: 8081, protocol: TCP }
+          # First start takes minutes on a slow disk (Karaf unpacks its bundle cache, H2 initialises):
+          # the startup probe allows 15 minutes before the kubelet gives up, and holds the other probes
+          # off until then.
+          startupProbe:
+            httpGet: { path: /service/rest/v1/status, port: http }
+            periodSeconds: 10
+            failureThreshold: 90
+          readinessProbe:
+            httpGet: { path: /service/rest/v1/status, port: http }
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # TCP, not HTTP: Nexus answers 503 on the status endpoint while it does housekeeping, and
+          # restarting it for that would be worse than the pause.
+          livenessProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          # Bounded on purpose (policy: require-requests-limits).
+          resources:
+            requests: { cpu: 500m, memory: 3Gi }
+            limits: { cpu: "2", memory: 4Gi }
+          # No readOnlyRootFilesystem: Nexus (Karaf/OSGi) writes under its install directory as well
+          # as /nexus-data, and that has not been verified, so it is left off rather than guessed.
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - { name: nexus-data, mountPath: /nexus-data }
+  # Nexus's only state (config, database, every hosted artifact), so the default Longhorn class
+  # (3 replicas), like Jenkins: see platform/storage-classes for when a lighter class is right.
+  volumeClaimTemplates:
+    - metadata:
+        name: nexus-data
+        labels:
+          app.kubernetes.io/name: nexus
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 20Gi

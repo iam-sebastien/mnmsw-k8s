@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Nexus Repository Community Edition for the `nexus` Application (namespace `ci`, next to Jenkins).
+# Plain manifests, not a Helm chart: see clusters/homelab/platform/nexus.yaml for why.
+resources:
+  - serviceaccount.yaml
+  - statefulset.yaml
+  - service.yaml
+  - ingress.yaml
