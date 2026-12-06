@@ -83,7 +83,7 @@
         description: alerting, in Grafana (parked)
 
 # Jaeger, Elasticsearch and Kibana are not deployed yet either: their tiles open the project pages until
-# their own HOMEPAGE_VAR_*_URL is pointed at a running instance (homepage.env).
+# their own URL variable in homepage.env is pointed at a running instance.
 - Tracing:
     - Tempo:
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/grafana/default.svg
