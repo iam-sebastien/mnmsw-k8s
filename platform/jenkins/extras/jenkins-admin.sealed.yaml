@@ -1,0 +1,17 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: jenkins-admin
+  namespace: ci
+spec:
+  encryptedData:
+    jenkins-admin-password: AgBupi0zz/vD8dWdup8rQ/xwd/7xw80V/6owDcsdkkTiyRZo9rHFS2rO4FR8Id4cd4kFFNzirJVFTBywvbq8+mTs0uKK/VN0x8NYpBqa2o/XfYZfF0Qd7GFIP9em0/4+f8Q3NFmBrFuBhO4HPSgx38nfghBxQCq+e+IuNicyFt9MiWDd8bmTaiV/SF7uujDFsguMJYRvR6GHaIRY5CCLfIZsOCQHupFWHGPZ/RNeOtww7JGUn3oHfD8LgHZwaPA73z00vu0qrh6pG35J6hcsWrxI/NhCfQiOxZzmuLfwtLGUaqS18dUa4FG36FOMt5pD0KpThFuSnMQ3jZ0Xs13ilMYWsj+BdZ0mCTHoCHHpC8B+SRRIFwf9bhyoLea/FX5Dj/SQmX9OKdv1Ahe0E5+GS6toZrAAYGui7r/b1Xh/57zsLxGuvHi1OMfQdG2WQ6SrD8ciVyLn87OBAmp58rZSAgjDDh8b9V8648sZa/rQ7TPuDBUNx3YEQmuyDD0Dtypu65t4vZEkytqpo3sidhtSdpFMfXRdbn/PSkO1P3OboPEldOs5FCH+MYoYeP4RlwE+ZQQRmQ/JsGfR5+9Oeb1A9R1tcF0A154Eob7Y0qfmfEHIqKCza9HSkPpHGRVs+yAtKghN9bhjZ3UYDgna3YDZc38upu79OB8MMSAkxbKiTwL+11/vfjVfVH/vxX4qpVcj8nEDBJHWq9bMpdH8+Vb6GK/21NvLNvBIHe540oTrfZb/yKpYMt5rZW58UHrZPNXfCTs=
+    jenkins-admin-user: AgArBMCnnqYJ5CJ1Tipv6VqMlUM1h3cctKZ+AhzECPktxqnU0vZq8GM9BoGhCcthdEsdsRTbtTtXGGRm/VwMEyRYbWu81u5Ne73BG2wXFt/zIP/bKzUNf74ci1LzsAE1AtJtm3hrMPty12JxCYpd+jzpR9mh49kb9zC1vJr0QEPcWvDkGZGmvLM/SgTRr+LJN3rqdMLXhb5rMgLk6JAz19f96UNZfrf3VbIdgzgkTEyPZ/nVfZwwhbEb3MbzCzO1q1xxgY4auBxWn20H4xk4KeZiI5kBMxB1R1kabmKxGqIqJTsSiXhKnz3zxaWHfsRBes1r4HMN5ENoWbsZgS56+xTDHkzzzcly7SIxDVm1qKo7dxA1pM3d2cHed94o853ACb0DFPYKx0Kbj7CqHt3aVw+zQD+yS3iHHq1mTFrW0Ha8eZrm0ZNgUIzYCIGHajLG0DJmxQEyzJYng2xDGqGWiHO7vYUowXyJvCN9gjDRI85fMT1hEFKRTyfU+bwybfmNzmYFxJvXh29VYfxwWkaS9Gg1y52/bFyAxtWuDyhHNy2u7yMbbTgTZtUWP4mVcgt0AAvpMH0r3Czttni619WS9HqNPt5ZlrPIe3aTGbcG5fhVNEwYQrM/feqrvNF9/LNk2Y8fD8iBPEkPrY4CnpE7FcZthaDVGxnDG2+Tdv7TXgmRZzvIpVsefrIcfYry3wlfL4ZdCcpfyg==
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: kubernetes-platform
+      name: jenkins-admin
+      namespace: ci
+    type: Opaque
