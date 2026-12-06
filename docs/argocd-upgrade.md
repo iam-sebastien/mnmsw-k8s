@@ -217,9 +217,11 @@ back at all, the cluster keeps running: Argo CD is not in the data path of anyth
    the answer. The stepwise route, if the single hop is ever reconsidered, is 3.2.2 to 3.3.19 (where the
    option rename lands), then 3.4.16, then 3.5.10 (where only Helm 4 lands), on separate evenings, each with
    the same Phase C (3.3 is already outside the three supported minors, so it is a stepping stone only).
-2. **3.5 or 3.6.** 3.6.0 is a month old (3.6.4 is the latest patch) and adds a longer runway (patches to about 2027-08) and tested
-   support for Kubernetes 1.37, at the price of setting `ServerSideDiff=false` on the Server-Side Apply
-   Applications (or accepting the load). 3.5 means a second upgrade within about five months.
+2. **3.5 or 3.6. Decided 2026-12-05: 3.5.** 3.6.0 is a month old (3.6.4 is the latest patch) and would add a
+   longer runway (patches to about 2027-08) and tested support for Kubernetes 1.37, at the price of setting
+   `ServerSideDiff=false` on the Server-Side Apply Applications (or accepting the load on control planes with
+   HDD-backed etcd). 3.5 means a second upgrade within about five months, before 3.8 ships on 2027-05-04 and
+   3.5 loses patches. That cost is accepted, and it is why decision 3 (keeping the render in git) matters.
 3. **Keep the render in git?** A small kustomization pinned to a release tag, applied by hand, would make the next
    upgrade a pull request plus a diff. It would not be synced by Argo CD, on purpose.
 4. **When, and who watches.** An evening, with the IO gate; my estimate is a few hours of preparation and
