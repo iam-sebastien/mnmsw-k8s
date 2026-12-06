@@ -338,15 +338,15 @@ kubectl -n identity exec <replica-pod> -c postgres -- pg_dump -Fc keycloak > key
 The database is small, so this is a brief read. `enableSuperuserAccess: false` means no `postgres` password
 exists, but a local-socket connection from inside the pod needs none. A long dump on a hot standby can be
 cancelled by replay conflicts; at this size that is unlikely, and a retry is cheap. The same pattern, with
-`mariadb-dump`, applies to the databases in `databases`, whose service names and credentials are not in this
+`pg_dump`, applies to the Postgres in `databases`, whose service name and credentials are not in this
 repo.
 
 ### 9. Hand-applied workloads
 
-`studyapps` (Trilium, OnlyOffice, Redis, RabbitMQ) and `databases` (Postgres, MariaDB), the
+`studyapps` (Trilium, OnlyOffice, Redis, RabbitMQ) and `databases` (Postgres), the
 default-namespace homepage, ingress-nginx and the MetalLB install are on the roadmap's "adopt what is
 running but not in git" list. As of 2026-12-05 none of their workloads are in git (only the Trilium front
-door, in `platform/lab-ingress`; BookStack was deleted on 2026-12-06). They are very likely the most
+door, in `platform/lab-ingress`; BookStack and its MariaDB were deleted on 2026-12-06). They are very likely the most
 irreplaceable data in the cluster, far more than the Keycloak database, and today they are protected by
 replicas alone. Adoption into git is the configuration backup (never copy Secret values). Their data
 follows items 7 and 8. Pin the exact
