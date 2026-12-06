@@ -1,0 +1,39 @@
+# Elastic Cloud on Kubernetes operator (wave 2): the controller that turns an `Elasticsearch` or `Kibana`
+# object into running pods, certificates and credentials. Its CRDs ship inside the chart. Elastic's own
+# Helm charts for Elasticsearch and Kibana are deprecated; ECK is the supported way to run them.
+# The Elasticsearch and Kibana themselves are the `elastic` Application (platform/elastic).
+#
+# MANUAL sync, on purpose: merging this must not start anything on a cluster whose control plane
+# shares one HDD with the workers (docs/roadmap.md, "Parked: Phase 3"). The operator is small (a ~42 MiB
+# image) but it installs large CRDs and a validating webhook, so sync it when the control plane is calm:
+#   1. sync `platform-namespaces` (creates `elastic-system`; this Application does not create it),
+#   2. sync `eck-operator`, watching /readyz and etcd,
+#   3. only then think about `elastic` (see its header: it is the heavy part).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: eck-operator
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://helm.elastic.co
+      chart: eck-operator
+      targetRevision: 3.5.0
+      helm:
+        valueFiles:
+          - $values/platform/eck-operator/values.yaml
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: elastic-system
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=false     # owned by platform-namespaces; sync that app first
+      - ServerSideApply=true      # the CRDs are too large for client-side apply

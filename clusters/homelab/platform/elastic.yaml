@@ -1,0 +1,38 @@
+# Elasticsearch and Kibana (wave 5): the objects behind the Homepage "Elasticsearch" and "Kibana" tiles.
+# Kibana is reached at https://kibana.lab.internal; Elasticsearch has no front door of its own (its tile
+# opens Kibana's Dev Tools console). Plain ECK custom resources from platform/elastic; the operator that
+# acts on them is the `eck-operator` Application.
+#
+# MANUAL sync, and the heaviest thing in the backlog: about 740 MiB (Elasticsearch) plus 530 MiB (Kibana)
+# of images to pull and unpack, then a JVM that initialises a data directory, on a cluster whose control
+# plane shares one HDD with the workers (docs/roadmap.md, "Parked: Phase 3"). Do NOT sync it before the
+# Proxmox disk caps (or SSD/NVMe control-plane disks) are in place, and not at the same time as Nexus.
+# Then, one step at a time:
+#   1. `eck-operator` must be synced and healthy first (it provides the CRDs and the controller),
+#   2. sync `elastic`, watching /readyz and etcd while the images pull (Elasticsearch first, then Kibana),
+#   3. read the `elastic` password (the command is in platform/elastic/elasticsearch.yaml) and sign in,
+#   4. point the Homepage tiles at https://kibana.lab.internal (apps/homepage/overlays/prod/homepage.env).
+# Nothing ships logs or traces into it yet. The deployed pieces: one Elasticsearch node on a single-replica
+# Longhorn volume (re-shippable data), Kibana, a lab.internal Ingress for Kibana.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: elastic
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+    targetRevision: main
+    path: platform/elastic
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: logging
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=false     # `logging` is owned by platform-namespaces (already live)
+      - ServerSideApply=true

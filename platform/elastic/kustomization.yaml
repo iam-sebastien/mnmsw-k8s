@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Elasticsearch and Kibana for the `elastic` Application (namespace `logging`), as ECK custom resources.
+# The operator that acts on them is the `eck-operator` Application and must be synced first.
+resources:
+  - elasticsearch.yaml
+  - kibana.yaml
+  - ingress.yaml

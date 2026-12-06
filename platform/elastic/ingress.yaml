@@ -1,0 +1,28 @@
+# Front door for Kibana: Traefik with a certificate from the private CA, like Keycloak, Jenkins and Trilium.
+# Kibana has its own login (the `elastic` user), so it is acceptable on the LAN-wide address, unlike
+# Longhorn or Jaeger. cert-manager's ingress-shim reads the annotation, issues kibana-lab-tls from
+# ClusterIssuer lab-ca and renews it. Elasticsearch itself has no Ingress (see elasticsearch.yaml).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kibana
+  labels:
+    app.kubernetes.io/name: kibana
+  annotations:
+    cert-manager.io/cluster-issuer: lab-ca
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [kibana.lab.internal]
+      secretName: kibana-lab-tls
+  rules:
+    - host: kibana.lab.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: kibana-kb-http     # created by ECK for the Kibana named `kibana`
+                port: { number: 5601 }

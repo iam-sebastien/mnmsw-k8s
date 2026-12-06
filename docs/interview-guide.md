@@ -25,7 +25,7 @@ The rest is split so no file is over 500 lines:
 
 | Area | State | Where to see it |
 |---|---|---|
-| GitOps core: root Application, 2 AppProjects, 31 Applications (15 of them Helm charts) | **LIVE**. 19 Applications are automated, 12 are manual-sync on purpose | `bootstrap/root-app.yaml`, `clusters/homelab/` |
+| GitOps core: root Application, 2 AppProjects, 33 Applications (16 of them Helm charts) | **LIVE**. 19 Applications are automated, 14 are manual-sync on purpose | `bootstrap/root-app.yaml`, `clusters/homelab/` |
 | Secrets: Sealed Secrets | **LIVE**. Off-cluster backup of the sealing key is a documented step, not a recorded one (**UNVERIFIED**) | `platform/sealed-secrets/`, `docs/phase-1-foundations.md` step 6 |
 | TLS: cert-manager and the private CA `lab-ca` | **LIVE**. trust-manager restarted repeatedly earlier and was steady on 2026-12-05; the cause was not investigated (roadmap open item) | `platform/cert-manager-config/`, `docs/roadmap.md` |
 | Front door: MetalLB, Traefik (2 replicas), lab-dns (2 replicas) | **LIVE**. The old ingress-nginx is still installed and unused per the docs; retiring it is a pending clean-up | `platform/metallb/`, `platform/traefik/`, `platform/lab-dns/` |
@@ -38,6 +38,7 @@ The rest is split so no file is over 500 lines:
 | CI server: Jenkins (non-root, Longhorn volume, `jenkins.lab.internal`) | **IN GIT, NOT SYNCED**. Not running; Keycloak SSO is the next step | `platform/jenkins/`, `clusters/homelab/platform/jenkins.yaml` |
 | Trace search: Jaeger (in-memory store, UI over the tailnet only) | **IN GIT, NOT SYNCED**. Not running; traces are lost on restart by design | `platform/jaeger/`, `clusters/homelab/platform/jaeger.yaml` |
 | Artifact repository: Nexus Community Edition (one node, Longhorn volume, `nexus.lab.internal`) | **IN GIT, NOT SYNCED**. Not running; the licence acceptance and the admin password are first-login steps for a person | `platform/nexus/`, `clusters/homelab/platform/nexus.yaml` |
+| Search and dashboards: ECK operator, Elasticsearch and Kibana (one node, mmap off, `kibana.lab.internal`) | **IN GIT, NOT SYNCED**. Not running, and nothing ships logs or traces into it yet. Waits for the disk caps | `platform/eck-operator/`, `platform/elastic/`, `clusters/homelab/platform/elastic.yaml` |
 | CI/CD delivery of microservices (`services/`) | Disabled. Not wired into `clusters/homelab/` | `clusters/homelab/kustomization.yaml` |
 
 ### Claims I can make, and claims I should not make
@@ -107,7 +108,7 @@ flowchart TB
     end
     CP --- WK
     subgraph plat["Platform, declared in git"]
-        GIT["Argo CD: root plus 31 Applications"]
+        GIT["Argo CD: root plus 33 Applications"]
         NET["MetalLB, Traefik, lab-dns, Tailscale Connector"]
         TLS["cert-manager, private CA, trust-manager"]
         SEC["Sealed Secrets"]
@@ -149,11 +150,12 @@ Points to be able to say about this picture:
 - **Helm for third-party software, Kustomize for my own manifests.** For Helm, the chart comes from
   the vendor at a pinned version and the values live in this repo (multi-source Application with
   `$values/...`).
-- **Automated vs manual.** In git today, 12 of 31 Applications are manual-sync: the adopted ones that
+- **Automated vs manual.** In git today, 14 of 33 Applications are manual-sync: the adopted ones that
   needed a diff review first (`namespaces`, `rbac`, `metallb`, `tailscale`, `tailscale-subnet-router`,
   `homepage`), the two that need a human step first (`identity-realm`, `argocd-config`), the native
-  admission policies (`admission-policies`, which only warn), and three image pulls on the shared HDD that are
-  synced by hand when the control plane is calm: `jenkins` (~300 MiB), `nexus` (~480 MiB) and `jaeger` (smaller).
+  admission policies (`admission-policies`, which only warn), and five that are image pulls or heavy installs on the shared HDD, synced by hand when the control plane is
+  calm: `jenkins` (~300 MiB), `nexus` (~480 MiB), `jaeger` (smaller), `eck-operator` (large CRDs) and `elastic`
+  (Elasticsearch and Kibana, about 1.3 GiB of images, the heaviest of all).
 - **Waves order creation, not health.** The root app creates Application objects in wave order, but
   it does not wait for a child to be Healthy. What makes that safe is that every Application retries
   (5 attempts, 30 s doubling to 5 min, about 12 minutes in all).

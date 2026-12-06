@@ -1,0 +1,14 @@
+# Elastic Cloud on Kubernetes (ECK) operator: the controller only. The Elasticsearch and Kibana it manages
+# live in `logging`. Pod Security `baseline` is enforced and `restricted` is warn/audit: the operator pod is
+# non-root with a read-only root filesystem and no capabilities (platform/eck-operator/values.yaml adds the seccomp profile).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: elastic-system
+  labels:
+    type: platform
+    app.kubernetes.io/name: elastic-system
+    app.kubernetes.io/part-of: kubernetes-platform
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

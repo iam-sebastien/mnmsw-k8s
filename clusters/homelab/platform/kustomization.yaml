@@ -3,10 +3,10 @@ kind: Kustomization
 
 # Sync order is set by argocd.argoproj.io/sync-wave on each Application:
 #   0 namespaces -> 1 rbac / prometheus-operator-crds -> 2 metallb / tailscale / longhorn / sealed-secrets / cert-manager /
-#   metrics-server / cnpg-operator / keycloak-operator
+#   metrics-server / cnpg-operator / keycloak-operator / eck-operator (manual)
 #   -> 3 cert-manager-config / traefik / lab-dns / lab-ingress / storage-classes / tailscale-subnet-router
 #   -> 4 identity (Keycloak + PostgreSQL) / kube-prometheus-stack / seaweedfs (S3 store + its credentials)
-#   -> 5 identity-realm (manual) / jenkins (manual) / jaeger (manual) / nexus (manual) / loki / tempo -> 6 argocd-config (manual) / alloy
+#   -> 5 identity-realm (manual) / jenkins (manual) / jaeger (manual) / nexus (manual) / elastic (manual) / loki / tempo -> 6 argocd-config (manual) / alloy
 #   -> 7 admission-policies (manual)
 # Waves order the creation of the Application objects; each Application then syncs on its own and
 # retries until what it depends on exists (see docs/bootstrap.md, "Ordering").
@@ -40,4 +40,6 @@ resources:
   - jenkins.yaml
   - jaeger.yaml
   - nexus.yaml
+  - eck-operator.yaml
+  - elastic.yaml
   - admission-policies.yaml
