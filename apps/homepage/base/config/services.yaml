@@ -29,12 +29,10 @@
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/github/default.svg
         href: "{{HOMEPAGE_VAR_GITHUB_URL}}"
         description: source code
-    # Not deployed yet (CI runs on GitHub Actions; a JVM CI server would not fit this control plane's disk).
-    # Until it exists the tile opens the project page; then set HOMEPAGE_VAR_JENKINS_URL in homepage.env.
     - Jenkins:
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/jenkins/default.svg
         href: "{{HOMEPAGE_VAR_JENKINS_URL}}"
-        description: continuous integration (not deployed yet)
+        description: continuous integration
 
 - Continuous Deployment:
     - ArgoCD:
