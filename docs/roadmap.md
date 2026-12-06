@@ -145,7 +145,10 @@ All three namespaces already exist and are empty.
 3. **Loki + Grafana Alloy** into `logging`. Prefer this to the Elasticsearch/Kibana tiles in
    your homepage layout: ELK is heavy for four workers, and Promtail (Loki's old agent) is
    end-of-life, so use Alloy.
-4. **Tempo** (or Jaeger) into `tracing` once an app emits traces.
+4. **Tempo** (or Jaeger) into `tracing` once an app emits traces. Jaeger is in git as a manual-sync
+   Application (`platform/jaeger`, in-memory store, UI over the tailnet because it has no login); it is
+   not synced yet. It does not wait for Phase 3: it is one small pod, but it still needs the calm-control-plane
+   sync under the stop line.
 
 Then enable the Argo CD `ServiceMonitor`s (examples are in
 `archive/legacy-argocd-wiring/app-ingress/argocd-service/overlays/`; they need fixing, e.g. the

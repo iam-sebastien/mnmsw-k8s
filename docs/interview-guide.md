@@ -25,7 +25,7 @@ The rest is split so no file is over 500 lines:
 
 | Area | State | Where to see it |
 |---|---|---|
-| GitOps core: root Application, 2 AppProjects, 29 Applications (14 of them Helm charts) | **LIVE**. 19 Applications are automated, 10 are manual-sync on purpose | `bootstrap/root-app.yaml`, `clusters/homelab/` |
+| GitOps core: root Application, 2 AppProjects, 30 Applications (15 of them Helm charts) | **LIVE**. 19 Applications are automated, 11 are manual-sync on purpose | `bootstrap/root-app.yaml`, `clusters/homelab/` |
 | Secrets: Sealed Secrets | **LIVE**. Off-cluster backup of the sealing key is a documented step, not a recorded one (**UNVERIFIED**) | `platform/sealed-secrets/`, `docs/phase-1-foundations.md` step 6 |
 | TLS: cert-manager and the private CA `lab-ca` | **LIVE**. trust-manager restarted repeatedly earlier and was steady on 2026-12-05; the cause was not investigated (roadmap open item) | `platform/cert-manager-config/`, `docs/roadmap.md` |
 | Front door: MetalLB, Traefik (2 replicas), lab-dns (2 replicas) | **LIVE**. The old ingress-nginx is still installed and unused per the docs; retiring it is a pending clean-up | `platform/metallb/`, `platform/traefik/`, `platform/lab-dns/` |
@@ -36,6 +36,7 @@ The rest is split so no file is over 500 lines:
 | Backups and disaster recovery | **PLANNED** (Phase 4). Nothing built. The Longhorn backup target is a commented stub, the Keycloak database has no WAL archiving, there is no etcd snapshot job | `docs/roadmap.md`, `platform/longhorn/values.yaml` |
 | Policy and hardening: admission policy engine, quotas, enforcing CNI, Argo CD notifications | **PLANNED** (Phase 5). Today there are Pod Security labels and CI checks only | `docs/roadmap.md`, `platform/namespaces/` |
 | CI server: Jenkins (non-root, Longhorn volume, `jenkins.lab.internal`) | **IN GIT, NOT SYNCED**. Not running; Keycloak SSO is the next step | `platform/jenkins/`, `clusters/homelab/platform/jenkins.yaml` |
+| Trace search: Jaeger (in-memory store, UI over the tailnet only) | **IN GIT, NOT SYNCED**. Not running; traces are lost on restart by design | `platform/jaeger/`, `clusters/homelab/platform/jaeger.yaml` |
 | CI/CD delivery of microservices (`services/`) | Disabled. Not wired into `clusters/homelab/` | `clusters/homelab/kustomization.yaml` |
 
 ### Claims I can make, and claims I should not make
@@ -105,7 +106,7 @@ flowchart TB
     end
     CP --- WK
     subgraph plat["Platform, declared in git"]
-        GIT["Argo CD: root plus 29 Applications"]
+        GIT["Argo CD: root plus 30 Applications"]
         NET["MetalLB, Traefik, lab-dns, Tailscale Connector"]
         TLS["cert-manager, private CA, trust-manager"]
         SEC["Sealed Secrets"]
@@ -147,11 +148,11 @@ Points to be able to say about this picture:
 - **Helm for third-party software, Kustomize for my own manifests.** For Helm, the chart comes from
   the vendor at a pinned version and the values live in this repo (multi-source Application with
   `$values/...`).
-- **Automated vs manual.** In git today, 10 of 29 Applications are manual-sync: the adopted ones that
+- **Automated vs manual.** In git today, 11 of 30 Applications are manual-sync: the adopted ones that
   needed a diff review first (`namespaces`, `rbac`, `metallb`, `tailscale`, `tailscale-subnet-router`,
   `homepage`), the two that need a human step first (`identity-realm`, `argocd-config`), the native
-  admission policies (`admission-policies`, which only warn) and `jenkins` (a ~300 MiB image pull on the
-  shared HDD, so it is synced by hand when the control plane is calm).
+  admission policies (`admission-policies`, which only warn), and two image pulls on the shared HDD that are
+  synced by hand when the control plane is calm: `jenkins` (~300 MiB) and `jaeger` (smaller).
 - **Waves order creation, not health.** The root app creates Application objects in wave order, but
   it does not wait for a child to be Healthy. What makes that safe is that every Application retries
   (5 attempts, 30 s doubling to 5 min, about 12 minutes in all).
