@@ -1,0 +1,29 @@
+# Front door: Traefik with a certificate from the private CA, like Keycloak, Jenkins and Trilium.
+# Nexus has its own login (it is safe on the LAN-wide address, unlike Longhorn or Jaeger): the first
+# thing to do after the first start is the setup wizard, where you set the admin password and DISABLE
+# anonymous access (see clusters/homelab/platform/nexus.yaml).
+# cert-manager's ingress-shim reads the annotation, issues nexus-lab-tls from ClusterIssuer lab-ca and renews it.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: nexus
+  labels:
+    app.kubernetes.io/name: nexus
+  annotations:
+    cert-manager.io/cluster-issuer: lab-ca
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [nexus.lab.internal]
+      secretName: nexus-lab-tls
+  rules:
+    - host: nexus.lab.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: nexus
+                port: { name: http }
