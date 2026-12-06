@@ -48,7 +48,7 @@ the etcd image does not change (3.6.5-0).
    2 are the live Alertmanager volumes), and all four instance-manager PDBs allow 0 disruptions.
    Longhorn's own upgrade guidance suggests `allow-if-replica-is-stopped`.
 5. **Single replicas everywhere else.** Argo CD (every component), Keycloak's operator, sealed-secrets,
-   Trilium, the Tailscale operator and subnet router, MariaDB, Postgres, RabbitMQ and Redis run
+   Trilium, the Tailscale operator and subnet router, Postgres, RabbitMQ and Redis run
    one replica each. A drain means a short outage for each of them; that is expected, not a failure.
 6. **Nothing here uses what 1.35 and 1.36 remove.** No pod has a `gitRepo` volume (removed in 1.36), no
    Service sets `externalIPs` (deprecated in 1.36), kube-proxy is not in ipvs mode (deprecated in 1.35),
@@ -228,7 +228,7 @@ another control plane.
 | wrk2 | homepage, one of two lab-dns, a Keycloak DB replica | fewest singletons |
 | wrk3 | one of two Traefik, the Argo CD ApplicationSet/Dex/Redis, Alertmanager 1 (single replica) | Traefik has a PDB, so never with wrk4 |
 | wrk4 | the Keycloak DB **primary**, one of two Traefik, the second lab-dns, Argo CD repo-server | promote a replica first |
-| wrk1 | the **Tailscale subnet router**, the Argo CD application controller, Keycloak, MariaDB, Postgres, a Keycloak DB replica, Alertmanager 0 (single replica) | most singletons, so last |
+| wrk1 | the **Tailscale subnet router**, the Argo CD application controller, Keycloak, Postgres, a Keycloak DB replica, Alertmanager 0 (single replica) | most singletons, so last |
 
 While wrk1 drains, the tailnet route to `10.10.10.200` and therefore every `*.lab.internal` name stops
 working from the Mac for a few minutes. kubectl is unaffected (it goes through a control plane's own
