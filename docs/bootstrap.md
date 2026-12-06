@@ -43,7 +43,7 @@ the adopted ones (`platform-namespaces`, `platform-rbac`, `metallb-config`, `tai
 [phase-2-identity.md](phase-2-identity.md)) and the Phase 3 ones (`prometheus-operator-crds`,
 `trust-manager`, `seaweedfs`, `kube-prometheus-stack`, `loki`, `tempo`, `alloy`; see
 [phase-3-observability.md](phase-3-observability.md)), plus two added later: `lab-ingress` (the `lab.internal`
-front doors of BookStack and Trilium, automated) and `admission-policies` (native Warn/Audit policies, manual;
+front doors of Trilium and Proxmox, automated) and `admission-policies` (native Warn/Audit policies, manual;
 see [policy.md](policy.md)). It creates **Application objects only**. The adopted
 ones, apart from `longhorn`, are manual-sync so nothing existing changes yet. The Phase 1, 2 and 3
 infrastructure Applications are automated because they install new things and adopt nothing, so they

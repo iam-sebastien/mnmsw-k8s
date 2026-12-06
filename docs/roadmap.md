@@ -81,7 +81,7 @@ the plan.
 **Running:** Argo CD v3.2.2 (`gitops-system`), Longhorn v1.10.1, ingress-nginx v1.14.0 (retired
 upstream in March 2026; **Traefik replaces it**, see Phase 1 item 4), MetalLB
 v0.14.5, Tailscale operator + kube-apiserver ProxyGroup, Keycloak *operator*, homepage,
-`studyapps` (BookStack, Trilium, OnlyOffice, Redis, RabbitMQ), `databases` (Postgres, MariaDB).
+`studyapps` (Trilium, OnlyOffice, Redis, RabbitMQ), `databases` (Postgres, MariaDB).
 
 **Not there yet (namespaces exist but are empty):** `monitoring`, `logging`, `tracing`,
 `backup-system`, `cert-manager`.
