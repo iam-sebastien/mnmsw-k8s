@@ -77,5 +77,27 @@ else
   note "FAIL projects ruby is required for the AppProject check"; fail=1
 fi
 
+# 5. The Jenkins controller image tag in values.yaml must be the one derived from what the image is built
+#    from (images/jenkins-controller: Dockerfile + plugins.txt). Otherwise a plugin change would be merged
+#    while the cluster keeps asking for an image that does not contain it (or does not exist yet).
+if want=$(scripts/jenkins-image-tag.sh 2>&1); then
+  if grep -qF "tag: \"$want\"" platform/jenkins/values.yaml; then
+    note "ok   jenkins image tag in values.yaml matches images/jenkins-controller ($want)"
+  else
+    note "FAIL jenkins image tag: platform/jenkins/values.yaml must have controller.image.tag \"$want\""
+    note "       (run scripts/jenkins-image-tag.sh after changing the Dockerfile or plugins.txt)"; fail=1
+  fi
+else
+  note "FAIL jenkins image tag: $want"; fail=1
+fi
+
+# 6. images/jenkins-controller/plugins.txt is exempt from gitleaks BY PATH (.gitleaks.toml), so it may hold
+#    nothing but `name:version` plugin pins. Any other line, such as a credential, fails the PR here.
+if bad=$(grep -nvE '^[a-z][a-z0-9-]*:[0-9][A-Za-z0-9._-]*$' images/jenkins-controller/plugins.txt); then
+  note "FAIL jenkins plugins.txt has lines that are not plugin pins (it is exempt from gitleaks):"; sed 's/^/       /' <<<"$bad"; fail=1
+else
+  note "ok   jenkins plugins.txt every line is a name:version plugin pin ($(wc -l < images/jenkins-controller/plugins.txt | tr -d ' ') plugins)"
+fi
+
 [ "$fail" -eq 0 ] && note "ALL CHECKS PASSED" || note "CHECKS FAILED"
 exit "$fail"

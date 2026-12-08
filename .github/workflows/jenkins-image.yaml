@@ -1,0 +1,89 @@
+name: jenkins-image
+
+# Builds the Jenkins controller image (upstream jenkins/jenkins + the plugins in plugins.txt, installed at
+# build time) and publishes it to ghcr.io so a Jenkins pod start downloads nothing.
+#   pull request: build only, to prove the Dockerfile and the plugin list install. Nothing is pushed.
+#   push to main / manual run: build and push ghcr.io/iam-sebastien/jenkins-controller:<tag>.
+# <tag> is derived from the build inputs (scripts/jenkins-image-tag.sh), so it is the same tag that
+# platform/jenkins/values.yaml names, and a tag that already exists is never overwritten.
+on:
+  pull_request:
+    paths:
+      - images/jenkins-controller/**
+      - scripts/jenkins-image-tag.sh
+      - .github/workflows/jenkins-image.yaml
+  push:
+    branches: [main]
+    paths:
+      - images/jenkins-controller/**
+      - scripts/jenkins-image-tag.sh
+      - .github/workflows/jenkins-image.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/iam-sebastien/jenkins-controller
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write   # GITHUB_TOKEN may push to this repository's own package; nothing else
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute the tag
+        id: tag
+        run: echo "tag=$(./scripts/jenkins-image-tag.sh)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to ghcr.io
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The tag is a content hash, so an existing tag IS this image. Rebuilding would only replace it with
+      # a byte-different copy (new timestamps), and a node that cached the old one would hold another digest.
+      - name: Does the tag already exist?
+        id: exists
+        if: github.event_name != 'pull_request'
+        run: |
+          if docker buildx imagetools inspect "$IMAGE:${{ steps.tag.outputs.tag }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "$IMAGE:${{ steps.tag.outputs.tag }} is already published; not rebuilding."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build (and push, outside pull requests)
+        if: steps.exists.outputs.exists != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: images/jenkins-controller
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
+          # Links the package to this repository (it appears under the repo's Packages and may use
+          # GITHUB_TOKEN to push). A plain single-platform image: no attestation manifests, so the
+          # cluster pulls exactly one manifest and one extra layer on top of the cached base.
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=Jenkins controller with plugins baked in
+          provenance: false
+          sbom: false
+
+      - name: Summary
+        run: |
+          {
+            echo "### Jenkins controller image"
+            echo "- tag: \`${{ steps.tag.outputs.tag }}\`"
+            echo "- event: ${{ github.event_name }} (images are pushed only outside pull requests)"
+            echo "- values.yaml must say \`tag: \"${{ steps.tag.outputs.tag }}\"\` (scripts/validate.sh checks it)"
+            echo "- after the first push, make the package public once: GitHub profile, Packages, jenkins-controller, Package settings, Change visibility"
+          } >> "$GITHUB_STEP_SUMMARY"
