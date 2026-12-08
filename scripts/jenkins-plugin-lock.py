@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Print a fully pinned Jenkins plugin list, as YAML list items, for platform/jenkins/values.yaml.
+"""Print a fully pinned Jenkins plugin list, one `name:version` per line, for images/jenkins-controller/plugins.txt.
 
 Why: the Jenkins chart pins only a few top-level plugins and lets jenkins-plugin-cli resolve the rest at
 start. The pins can disagree with each other (chart 5.14.10: `kubernetes` 4560 needs pipeline-model-extensions
 2.2277, which needs newer workflow-job / pipeline-model-api / pipeline-stage-step than `workflow-aggregator`
 608 pulls in), and then Pipeline fails to load. This takes the top-level plugins and walks their required
 dependencies in the Jenkins update center for ONE core version, at the latest version listed there, so every
-plugin in the result satisfies every other. Replace the list under `controller.installPlugins` with the output.
-It replaces the chart's own list, so every plugin is a top-level pin and jenkins-plugin-cli has nothing left to
-resolve. Re-run it (and review the diff) to bump plugins. Several plugin names contain words such as `auth` or
-`token`, so .gitleaks.toml allowlists the `- name:version` line shape.
+plugin in the result satisfies every other. Redirect the output into images/jenkins-controller/plugins.txt (the
+Dockerfile there installs exactly this list at BUILD time, so a Jenkins start downloads nothing), then run
+scripts/jenkins-image-tag.sh and put the tag it prints into platform/jenkins/values.yaml. Re-run to bump plugins
+and review the diff. Several plugin names contain words such as `auth` or `token`, so .gitleaks.toml allowlists
+the `name:version` line shape.
 
-Usage:  scripts/jenkins-plugin-lock.py [CORE_VERSION] [plugin ...]
+Usage:  scripts/jenkins-plugin-lock.py [CORE_VERSION] [plugin ...] > images/jenkins-controller/plugins.txt
         scripts/jenkins-plugin-lock.py 2.580.3 kubernetes workflow-aggregator git configuration-as-code oic-auth matrix-auth
 Needs only the Python standard library and network access to updates.jenkins.io.
 """
@@ -46,7 +47,7 @@ def main() -> int:
         queue.extend(d["name"] for d in plugins[name]["dependencies"] if not d.get("optional"))
 
     for name in sorted(wanted):
-        print(f"    - {name}:{wanted[name]}")
+        print(f"{name}:{wanted[name]}")
     print(f"# {len(wanted)} plugins for core {core}", file=sys.stderr)
     return 0
 
