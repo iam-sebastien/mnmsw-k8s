@@ -112,7 +112,7 @@ flowchart TB
         TLS["cert-manager, private CA, trust-manager"]
         SEC["Sealed Secrets"]
         ID["Keycloak and CloudNativePG"]
-        OBS["SeaweedFS, Tempo, Alloy: PARKED"]
+        OBS["SeaweedFS, Tempo: PARKED"]
     end
     host --> plat
     style OBS stroke-dasharray: 5 5
@@ -168,7 +168,7 @@ Points to be able to say about this picture:
 | 3 | cert-manager-config, traefik, lab-dns, storage-classes, tailscale-subnet-router, homepage |
 | 4 | identity (Keycloak and Postgres), seaweedfs |
 | 5 | identity-realm (manual), tempo |
-| 6 | argocd-config (manual), alloy |
+| 6 | argocd-config (manual) |
 
 Trust boundaries (AppProjects):
 

@@ -237,7 +237,7 @@ Only when control-plane disks are on SSD or NVMe (mean WAL fsync under about 10 
 steadily under about 15%) or the footprint is cut and a gated trial survives. Then one stage at a time:
 apply each stage's sealed secret, scale only that stage, wait for the control plane to be calm for a few
 samples, with a stop line (scale back if `avg10` stays above 30% for about 40 seconds or `/readyz` fails
-twice). SeaweedFS first, then Loki and Tempo, then the Prometheus operator, then Alloy. Remove
+twice). SeaweedFS first, then Tempo (Loki, the Prometheus operator and Alloy were removed on 2026-12-09). Remove
 `skip-reconcile` last and expect a no-op sync.
 
 **Q40. How do you observe the platform right now?**
