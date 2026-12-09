@@ -214,9 +214,10 @@ on which version.
 4. **The gate between nodes is IO, not the clock.** After each node: Ready, PodDisruptionBudgets
    satisfied, Longhorn volumes healthy again (replica **rebuild** is the heavy IO on a shared HDD), control
    plane back to its baseline. Hours between nodes, not minutes. Use the roadmap's stop line.
-5. **Drain traps here.** Traefik and metrics-server carry a PodDisruptionBudget and a spread constraint
-   (fine with four workers). CloudNativePG's operator-managed PDB can block draining the node that holds
-   the Keycloak primary: switch over first (`kubectl cnpg promote`, check the CNPG docs).
+5. **Drain traps here.** Traefik, metrics-server, cert-manager and lab-dns run ONE replica with a
+   loosened PodDisruptionBudget (`maxUnavailable: 1`), so a drain does not block on them but does restart them (seconds of front-door or
+   DNS outage, and Keycloak sign-in is down while its single pod moves). The Keycloak database is a single instance with `enablePDB: false`, so
+   draining its node does not block but restarts it (no replica to promote), and Keycloak sign-in is down until it is back.
 6. **After every node, re-check what an upgrade can overwrite**, all recorded elsewhere in this repo: the etcd
    tuning (heartbeat 500 ms, election timeout 5000 ms: in `kubeadm-config` and the etcd manifest), the
    CoreDNS `lab.internal` stanza (Phase 1 step 4), and the kube-proxy and flannel configuration.

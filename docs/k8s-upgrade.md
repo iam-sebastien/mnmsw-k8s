@@ -225,10 +225,10 @@ another control plane.
 
 | Worker | Hosts, among others | Why it is where it is in the order |
 |---|---|---|
-| wrk2 | homepage, one of two lab-dns, a Keycloak DB replica | fewest singletons |
-| wrk3 | one of two Traefik, the Argo CD ApplicationSet/Dex/Redis, Alertmanager 1 (single replica) | Traefik has a PDB, so never with wrk4 |
-| wrk4 | the Keycloak DB **primary**, one of two Traefik, the second lab-dns, Argo CD repo-server | promote a replica first |
-| wrk1 | the **Tailscale subnet router**, the Argo CD application controller, Keycloak, Postgres, a Keycloak DB replica, Alertmanager 0 (single replica) | most singletons, so last |
+| wrk2 | homepage | fewest singletons |
+| wrk3 | the Argo CD ApplicationSet/Dex/Redis, Alertmanager 1 (single replica) | (placement as of 2026-12-05; Traefik and lab-dns are now single pods with a loosened PDB (maxUnavailable 1), so check where they run before draining) |
+| wrk4 | the Keycloak DB (now a SINGLE instance with no PDB, no replica to promote), Argo CD repo-server | the drain restarts the database; Keycloak sign-in is down until it is back |
+| wrk1 | the **Tailscale subnet router**, the Argo CD application controller, Keycloak (1 instance), Alertmanager 0 (single replica) | most singletons, so last |
 
 While wrk1 drains, the tailnet route to `10.10.10.200` and therefore every `*.lab.internal` name stops
 working from the Mac for a few minutes. kubectl is unaffected (it goes through a control plane's own
@@ -240,8 +240,8 @@ kubectl -n longhorn-system get volumes.longhorn.io -o custom-columns=NAME:.metad
 kubectl -n longhorn-system get replicas.longhorn.io -o custom-columns=VOLUME:.spec.volumeName,NODE:.spec.nodeID
 
 kubectl cordon <worker>
-# wrk4 only: promote a Keycloak DB replica (needs the cnpg plugin), or delete the primary pod and let CNPG fail over
-kubectl cnpg promote keycloak-db <replica-pod> -n identity
+# wrk4 only (if the database still runs there): there is no replica to promote any more; the drain restarts the
+# single keycloak-db instance and Keycloak sign-in is down until it is back
 kubectl drain <worker> --ignore-daemonsets --delete-emptydir-data --timeout=20m
 
 # on the worker

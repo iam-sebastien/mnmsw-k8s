@@ -1,4 +1,5 @@
-# Keycloak, run by the Keycloak operator: 2 clustered replicas on the CNPG database.
+# Keycloak, run by the Keycloak operator: 1 instance on the CNPG database (it was 2; one is enough
+# for this lab and frees about 0.7 GiB. Sign-in is unavailable while the pod restarts).
 #
 # Traffic path: browser/pod -> keycloak.lab.internal (10.10.10.200, Traefik, TLS from the private CA)
 #   -> keycloak-service:8080 (plain HTTP inside the cluster). TLS ends at Traefik, which tells Keycloak
@@ -12,7 +13,7 @@ kind: Keycloak
 metadata:
   name: keycloak
 spec:
-  instances: 2
+  instances: 1
 
   # No `image:` on purpose: the operator uses the Keycloak version that matches itself (26.8.2).
   # Trade-off: the stock image runs a build step at every start (slower start, ~1-2 min). The
@@ -41,7 +42,7 @@ spec:
     passwordSecret: { name: keycloak-db-app, key: password }
     poolInitialSize: 5
     poolMinSize: 5
-    poolMaxSize: 30              # 2 replicas x 30 stays well under the database's max_connections
+    poolMaxSize: 30              # per instance; raise the instance count and this stays well under max_connections up to 3
 
   additionalOptions:
     - { name: log-console-output, value: json }   # structured logs, ready for Loki
@@ -56,8 +57,8 @@ spec:
   serviceMonitor:
     enabled: true
 
-  # Keep the two replicas on different workers (soft: with one node left they co-locate rather than
-  # leave Keycloak down). Labels are the ones the operator puts on every Keycloak pod.
+  # Only matters above one instance: keep replicas on different workers (soft: with one node left they
+  # co-locate rather than leave Keycloak down). Labels are the ones the operator puts on every Keycloak pod.
   scheduling:
     topologySpreadConstraints:
       - maxSkew: 1

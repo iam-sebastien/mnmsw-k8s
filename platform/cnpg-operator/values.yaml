@@ -2,11 +2,11 @@
 # clusters/homelab/platform/cnpg-operator.yaml. The operator only reconciles `Cluster` resources
 # (see platform/identity/keycloak-db.yaml); it holds no data, so it is cheap and safe to restart.
 
-# Two replicas with leader election: a node drain never leaves the database cluster without a
-# controller to do failover. (Postgres itself keeps serving if the operator is away; only
-# self-healing pauses. The webhooks below use failurePolicy Fail, so creating or editing a Cluster
-# is also refused while no operator replica is up. That is the reason for a second replica.)
-replicaCount: 2
+# One replica. Postgres itself keeps serving while the operator is away; only self-healing pauses.
+# The webhooks below use failurePolicy Fail, so creating or editing a Cluster is refused while the
+# operator pod is down (a drain of its node, a restart). That was the reason for a second replica;
+# it is accepted here to save memory.
+replicaCount: 1
 
 topologySpreadConstraints:
   - maxSkew: 1
