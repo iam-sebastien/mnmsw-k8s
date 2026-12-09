@@ -311,7 +311,7 @@ cluster API.
 `--audit-log-path`, and the age, backup and size limits) through the kubeadm `ClusterConfiguration`
 (`apiServer.extraArgs`, a list of name and value pairs in v1beta4, plus `extraVolumes` for the file and the
 log directory), so the change survives `kubeadm upgrade`. Option: `--audit-log-path=-` writes to stdout and
-lands in the apiserver pod's container log, which Alloy could tail once Phase 3 runs (its design avoids
+lands in the apiserver pod's container log, which a log collector could tail (Alloy was removed on 2026-12-09; its design avoided
 `hostPath`); the kubelet then rotates it.
 
 **Policy design.** `Metadata` for Secrets, ConfigMaps and tokens (never log secret bodies);
