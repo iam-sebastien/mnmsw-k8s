@@ -40,14 +40,14 @@ Three labels are used throughout:
 | # | Failure | Likelihood here | What protects today | What does not |
 |---|---|---|---|---|
 | 1 | A human or a bad sync deletes something (namespace, PVC, a chart upgrade) | **Highest.** Phase 2 already pruned `argocd-cm`'s defaults by accident | Git for configuration; `Retain` on `longhorn-db` | Volumes on the default `longhorn` class are `Delete`: deleting the PVC deletes the data |
-| 2 | One VM or its disk image breaks | Medium | Longhorn replicas (3 default, 2 `longhorn-db`), 3 Postgres instances, etcd quorum of 3 | A *mistake* is replicated to every copy at once |
+| 2 | One VM or its disk image breaks | Medium | Longhorn replicas (3 default, 2 `longhorn-db`), etcd quorum of 3. The Postgres cluster was 3 instances and is 1 since 2026-12-09, so the 2 Longhorn replicas of its volume are the only copy | A *mistake* is replicated to every copy at once |
 | 3 | Control-plane quorum lost, or etcd corrupted | **Real here**: Phase 3 flapped the apiservers on this disk | A 3-member etcd tolerates losing one | No etcd snapshot exists anywhere |
 | 4 | The Proxmox host or its HDD dies, is stolen, burns, loses power badly | Low, but total | Git on GitHub. Nothing else | Everything that lives in the cluster |
 | 5 | A key is lost (Sealed Secrets key, CA key) | One missed export away | Phase 1 step 6 told you to export the sealing key; whether it was done is not verifiable from the repo | Every SealedSecret in a **public** repo, permanently |
 | 6 | A compromised cluster or admin session deletes the backups | Low | Nothing | Any backup the cluster can write is one the cluster can delete |
 
 The line to remember: **replication is availability, not backup.** CloudNativePG's synchronous replication
-(`dataDurability: required`) guarantees a `DROP TABLE` reaches the standbys before it is acknowledged. Three
+(`dataDurability: required`, removed on 2026-12-09 together with the standbys) guaranteed a `DROP TABLE` reached the standbys before it was acknowledged. Three
 Longhorn replicas of a corrupted file are three corrupted files. And all of them sit on one host.
 
 ## Targets: RPO and RTO that are honest for one host

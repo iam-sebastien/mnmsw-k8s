@@ -1,5 +1,6 @@
-# PostgreSQL for Keycloak, run by CloudNativePG: 1 primary + 2 streaming replicas on different
-# workers, automatic failover, and credentials the operator generates itself.
+# PostgreSQL for Keycloak, run by CloudNativePG: ONE instance (it was a primary plus two streaming
+# replicas), and credentials the operator generates itself. No standby means no failover: if the pod or
+# its node goes, Keycloak sign-in is down until the database is back. Chosen to free memory and disk IO.
 #
 # The operator creates the Secret `keycloak-db-app` (keys: username, password, ...) and the Services
 # `keycloak-db-rw` (always the primary), `-ro` (replicas) and `-r` (any). Keycloak reads the Secret
@@ -9,7 +10,7 @@ kind: Cluster
 metadata:
   name: keycloak-db
 spec:
-  instances: 3
+  instances: 1
 
   # Immutable tag AND digest: a rebuilt upstream image can never change what restarts. Renovate (a
   # later step) bumps both. PostgreSQL 17 is the line Keycloak is most widely run against.
@@ -27,31 +28,31 @@ spec:
     storageClass: longhorn-db    # platform/storage-classes: 2 Longhorn replicas, Retain
     size: 10Gi
 
-  # Two standbys exist, so require at least ONE of them to confirm every commit before it is
-  # acknowledged: a failover then loses no committed login/session/realm change. The price: if both
-  # standbys are down at once, writes block (reads continue) until one returns. For an identity
-  # provider, refusing writes beats silently losing them; use `preferred` to flip that trade.
+  # Synchronous replication is OFF. It used to require one of two standbys to confirm every commit
+  # (`method: any, number: 1, dataDurability: required`); with a single instance there is no standby, and
+  # leaving it on would block every write forever.
   postgresql:
-    synchronous:
-      method: any
-      number: 1
-      dataDurability: required
     parameters:
-      max_connections: "100"     # Keycloak's pool is capped at 30 per replica (keycloak.yaml)
+      max_connections: "100"     # Keycloak's pool is capped at 30 per Keycloak instance (keycloak.yaml)
 
-  # One instance per worker node, never two on the same machine: a node loss costs one instance.
+  # Only matters above one instance: one per worker node, never two on the same machine.
   affinity:
     enablePodAntiAffinity: true
     podAntiAffinityType: required
     topologyKey: kubernetes.io/hostname
 
   # Memory request == limit so the kernel never OOM-kills Postgres for borrowing; no CPU limit,
-  # so it is never throttled. The operator also makes the PodDisruptionBudget for us (enablePDB).
+  # so it is never throttled. (enablePDB is off, see above.)
   resources:
     requests: { cpu: 250m, memory: 1Gi }
     limits: { memory: 1Gi }
 
-  # Failover and rolling updates: replicas first, then a controlled switchover of the primary.
+  # No PodDisruptionBudget: with one instance, minAvailable 1 allows no disruption at all and would block
+  # every drain of the node it runs on. A drain restarts the database instead.
+  enablePDB: false
+
+  # Rolling updates: replicas first, then a controlled switchover of the primary (with one instance,
+  # simply a restart).
   primaryUpdateStrategy: unsupervised
   primaryUpdateMethod: switchover
 

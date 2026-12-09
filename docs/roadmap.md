@@ -10,7 +10,7 @@ The full plan is five phases, each on its own branch and PR (you merge, Argo CD 
 1. **Foundations** (Sealed Secrets, cert-manager + private CA, Traefik, MetalLB pool, lab DNS,
    metrics-server): **live**. See [phase-1-foundations.md](phase-1-foundations.md). Open item: the
    trust-manager pod is crash-looping and has not been investigated yet.
-2. **Identity**: CloudNativePG (3-instance Postgres), Keycloak with the realm as code, SSO for Argo CD
+2. **Identity**: CloudNativePG (single-instance Postgres since 2026-12-09), Keycloak with the realm as code, SSO for Argo CD
    and Grafana: **live for Argo CD** (SSO and the local `admin` fallback both verified). Grafana's
    side waits for Phase 3. See [phase-2-identity.md](phase-2-identity.md).
 3. **Observability**: kube-prometheus-stack (Grafana signs in through Keycloak), Loki + Alloy, Tempo,

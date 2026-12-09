@@ -180,8 +180,8 @@ move to Kyverno only if I need mutation or reporting. I have not tried either on
 |---|---|
 | App-of-apps with one explicit Application per component | "What is enabled" is readable in one folder. The archived ApplicationSet layout was retired because it targeted a missing namespace and the wrong repo URL. |
 | `prune: false`, no `resources-finalizer` on platform Applications | Pruning a namespace or Longhorn volume is not recoverable. Cost: removing a file from git does not remove the object; I delete by hand. |
-| CloudNativePG with `synchronous` replication (`any 1`, `dataDurability: required`) | A failover loses no committed change. Cost: with both standbys down, writes block. For an identity provider I prefer refusing writes to losing them. |
-| `longhorn-db` class: 2 replicas, `Retain` | The default class keeps 3 copies. Under a 3-instance Postgres that is 9 copies for no extra safety. `Retain` means deleting a PVC never deletes data by itself. |
+| CloudNativePG, one instance (it was three with `synchronous` replication, `any 1`, `dataDurability: required`) | Cut to one on 2026-12-09 to free memory and disk IO. Cost: no standby, no failover and no synchronous replication; a lost pod or node means Keycloak sign-in is down until the database restarts. Before that the rule was refusing writes over losing them. |
+| `longhorn-db` class: 2 replicas, `Retain` | The default class keeps 3 copies. Under the original 3-instance Postgres that was 9 copies for no extra safety. `Retain` means deleting a PVC never deletes data by itself. |
 | Keycloak by operator, realm as code | The cluster, database and realm are objects reviewed in PRs. Cost: `KeycloakRealmImport` only creates, so later edits need another tool. |
 | Groups claim from a client-level mapper | The apps do not request a `groups` scope, and Keycloak rejects unknown scopes with `invalid_scope`. Cost: the mapper repeats per client (a YAML anchor shares it). |
 | `argocd-config` uses Server-Side Apply and owns six keys | Git owns only what it lists. The trap is in story S2. |

@@ -16,7 +16,7 @@ provider; Argo CD (now) and Grafana (observability phase) delegate authenticatio
 | `cnpg-operator` (2) | `cnpg-system` | CloudNativePG operator, 1 replica. Runs PostgreSQL clusters |
 | `keycloak-operator` (2) | `identity` | Keycloak operator 26.8.2 + CRDs, pinned to the upstream tag |
 | `storage-classes` (3) | cluster | `longhorn-db`: 2 Longhorn replicas, `Retain`, for self-replicating databases |
-| `identity` (4) | `identity` | `keycloak-db` (3-instance PostgreSQL 17), `Keycloak` (1 instance), Traefik Ingress `keycloak.lab.internal` |
+| `identity` (4) | `identity` | `keycloak-db` (single-instance PostgreSQL 17; it was 3), `Keycloak` (1 instance), Traefik Ingress `keycloak.lab.internal` |
 | `identity-realm` (5, **manual**) | `identity` | The `homelab` realm as code: groups + OIDC clients for Argo CD (UI and CLI), Grafana and Jenkins |
 | `argocd-config` (6, **manual**) | `gitops-system` | Argo CD's SSO settings and RBAC, plus an Ingress at `argocd.lab.internal` |
 
@@ -50,12 +50,13 @@ Two consequences shape the whole design:
   failure mode (the primary dies). CNPG runs primary + streaming replicas, fails over
   automatically, generates credentials, and manages the PodDisruptionBudget. Keycloak's own docs say
   not to run it on the embedded dev database.
-- **Synchronous replication (`method: any, number: 1, dataDurability: required`).** Every commit
-  waits for one standby, so a failover loses no committed change. The cost: with *both* standbys
+- **Synchronous replication (`method: any, number: 1, dataDurability: required`), switched off on
+  2026-12-09 when the cluster went to one instance (there is no standby left to wait for).** While it
+  was on, every commit waited for one standby, so a failover loses no committed change. The cost: with *both* standbys
   down, writes block. For an identity provider, refusing writes beats losing them.
   (`preferred` flips the trade towards availability.)
 - **`longhorn-db` StorageClass, 2 replicas.** The default Longhorn class keeps 3 copies of every
-  volume; under a 3-instance Postgres that is 9 copies and 9x write amplification for no extra
+  volume; under the original 3-instance Postgres that was 9 copies and 9x write amplification for no extra
   safety. `Retain` means deleting a PVC or the Cluster never deletes data on its own.
 - **Operator for Keycloak, realm as code.** The cluster, hostname, database and realm are Kubernetes
   objects reviewed in PRs. No click-ops state that dies with the pod.
@@ -89,7 +90,7 @@ Two consequences shape the whole design:
    steps. **Check `lab.internal` works from a pod and the CA is trusted before continuing.**
 2. Merge this PR. Argo CD creates the six Applications; waves 2-4 are automated:
    ```bash
-   kubectl -n identity get cluster keycloak-db      # "Cluster in healthy state", 3/3 instances
+   kubectl -n identity get cluster keycloak-db      # "Cluster in healthy state", 1/1 instances (3/3 before 2026-12-09)
    kubectl -n identity get keycloak keycloak        # Ready=True, HasErrors=False
    kubectl -n identity get pods -o wide             # 2 keycloak pods on different nodes; 3 postgres pods, 3 nodes
    kubectl -n identity get certificate keycloak-tls # Ready=True

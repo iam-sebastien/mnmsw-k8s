@@ -130,11 +130,12 @@ Ingress, which depends on none of DNS, the CA, Traefik, Keycloak or Postgres (D8
 before relying on SSO.
 
 **Q21. Why CloudNativePG, and what does synchronous replication cost?**
-A database has a failure mode, the primary dies. CNPG runs a primary and two streaming replicas on
-different workers, fails over, generates credentials and manages the disruption budget. Synchronous
-replication (`any 1`, `dataDurability: required`) means every commit waits for one standby, so a failover
-loses no committed change. The cost: with both standbys down, writes block. For an identity provider I
-chose refusing over losing.
+A database has a failure mode, the primary dies. I first ran a primary and two streaming replicas on
+different workers with synchronous replication (`any 1`, `dataDurability: required`): every commit waited
+for one standby, so a failover lost no committed change, and with both standbys down writes blocked. For an
+identity provider I chose refusing over losing. On 2026-12-09 I cut it to one instance to free memory and
+disk IO on the shared HDD. That means no standby, no failover and no synchronous replication: a lost pod or
+node takes Keycloak sign-in down until the database restarts, and nothing is backed up yet.
 
 **Q22. How do you change the Keycloak realm after the first import?**
 Honestly, not cleanly yet. `KeycloakRealmImport` only creates, and it skips a realm that exists, so edits
@@ -364,7 +365,7 @@ breaks, and I can tell you exactly where it is not production."
 | Addresses | `10.10.10.100` control-plane endpoint, `.200` Traefik, `.201` lab-dns, pool `.200` to `.220` |
 | Advertised routes | `10.10.10.100/32` and `10.10.10.200/29` |
 | MetalLB | v0.14.5 (annotation prefix `metallb.universe.tf/`) |
-| Keycloak | operator 26.8.2, 1 instance. Postgres 17, 3 instances, synchronous replication |
+| Keycloak | operator 26.8.2, 1 instance. Postgres 17, 1 instance (3 with synchronous replication until 2026-12-09) |
 | Access tokens | 5 minutes. Brute-force lockout after 5 failures. Password policy: length 12 |
 | CA | ECDSA P-256 root, 10 years, renew 2 years before, `rotationPolicy: Never` |
 | Sealing key | renews every 30 days (`keyrenewperiod: 720h`), old keys kept |
