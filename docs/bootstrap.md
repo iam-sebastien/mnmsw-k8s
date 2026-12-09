@@ -41,7 +41,7 @@ the adopted ones (`platform-namespaces`, `platform-rbac`, `metallb-config`, `tai
 [phase-1-foundations.md](phase-1-foundations.md)) and the Phase 2 ones (`cnpg-operator`,
 `keycloak-operator`, `storage-classes`, `identity`, `identity-realm`, `argocd-config`; see
 [phase-2-identity.md](phase-2-identity.md)) and the Phase 3 ones (`prometheus-operator-crds`,
-`trust-manager`, `seaweedfs`, `tempo`; `kube-prometheus-stack`, `loki` and `alloy` were removed on 2026-12-09; see
+`trust-manager`; `seaweedfs`, `kube-prometheus-stack`, `loki`, `tempo` and `alloy` were removed on 2026-12-09; see
 [phase-3-observability.md](phase-3-observability.md)), plus seven added later: `lab-ingress` (the `lab.internal`
 front door of Proxmox, automated), `admission-policies` (native Warn/Audit policies, manual;
 see [policy.md](policy.md)), `jenkins` (CI server, manual), `nexus` (artifact repository, manual), `eck-operator` (the Elastic operator, manual) and `elastic` (Elasticsearch and Kibana, manual). It creates **Application objects only**. The adopted
@@ -72,7 +72,7 @@ waves 2-6 start almost together and each Application then syncs on its own. What
   CRDs are their own Application in wave 1, because Traefik's chart will not even *render* its
   `ServiceMonitor` unless the cluster already advertises that API.
 - Anything needing a human step first is **manual** (`identity-realm`, `argocd-config`) or needs its
-  Secrets sealed *before* the merge (Phase 3: `seal-s3-secrets.sh`, see its doc).
+  Secrets sealed *before* the merge (see `scripts/seal-oidc-secrets.sh`).
 
 If an Application is still red after ~12 minutes its retries are used up: it will show `Failed` or
 `OutOfSync`, and nothing will retry it again until you press **Sync**. That is the normal fix on a first

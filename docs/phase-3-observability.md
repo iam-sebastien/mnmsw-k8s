@@ -5,10 +5,10 @@ and how bad, **logs** say *what* happened, **traces** say *where* in a chain of 
 went. This phase installs all three, a place to look at them (Grafana, signed in through Keycloak),
 and the object store that holds the logs and traces.
 
-> **Status: REMOVED on 2026-12-09 (Prometheus, Alertmanager, Grafana, Loki, Jaeger, Alloy); the rest of this
+> **Status: REMOVED on 2026-12-09 (Prometheus, Alertmanager, Grafana, Loki, Jaeger, Alloy, Tempo, SeaweedFS: all of it); the rest of this
 > page is kept as the record of what was built and why it was parked.** It was deployed on 2026-12-05, then scaled to zero and held, because the
 > control-plane VMs share one HDD with the workers and starting this stack pushed control-plane IO
-> past the safe limit. The manifests are intact. Why, the exact state, and the conditions and staged
+> past the safe limit. The manifests are no longer in the tree (git history has them). Why, the exact state, and the conditions and staged
 > procedure for bringing it back are in
 > [Parked: Phase 3 observability](roadmap.md#parked-phase-3-observability); do not un-park it
 > without them. It builds on [Phase 1](phase-1-foundations.md) (private CA, DNS, Traefik, Sealed

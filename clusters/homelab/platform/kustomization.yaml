@@ -5,8 +5,8 @@ kind: Kustomization
 #   0 namespaces -> 1 rbac / prometheus-operator-crds -> 2 metallb / tailscale / longhorn / sealed-secrets / cert-manager /
 #   metrics-server / cnpg-operator / keycloak-operator / eck-operator (manual)
 #   -> 3 cert-manager-config / traefik / lab-dns / lab-ingress / storage-classes / tailscale-subnet-router
-#   -> 4 identity (Keycloak + PostgreSQL) / seaweedfs (S3 store + its credentials)
-#   -> 5 identity-realm (manual) / jenkins (manual) / nexus (manual) / elastic (manual) / tempo -> 6 argocd-config (manual)
+#   -> 4 identity (Keycloak + PostgreSQL)
+#   -> 5 identity-realm (manual) / jenkins (manual) / nexus (manual) / elastic (manual) -> 6 argocd-config (manual)
 #   -> 7 admission-policies (manual)
 # Waves order the creation of the Application objects; each Application then syncs on its own and
 # retries until what it depends on exists (see docs/bootstrap.md, "Ordering").
@@ -32,8 +32,6 @@ resources:
   - identity-realm.yaml
   - argocd-config.yaml
   - trust-manager.yaml
-  - seaweedfs.yaml
-  - tempo.yaml
   - jenkins.yaml
   - nexus.yaml
   - eck-operator.yaml
