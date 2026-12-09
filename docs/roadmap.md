@@ -13,9 +13,9 @@ The full plan is five phases, each on its own branch and PR (you merge, Argo CD 
 2. **Identity**: CloudNativePG (3-instance Postgres), Keycloak with the realm as code, SSO for Argo CD
    and Grafana: **live for Argo CD** (SSO and the local `admin` fallback both verified). Grafana's
    side waits for Phase 3. See [phase-2-identity.md](phase-2-identity.md).
-3. **Observability**: kube-prometheus-stack (Grafana signs in through Keycloak), Loki + Alloy, Tempo,
-   an in-cluster S3 store (SeaweedFS), and metrics switched on in the earlier phases: written and
-   validated offline, **parked** (see [Parked: Phase 3 observability](#parked-phase-3-observability)).
+3. **Observability**: **kube-prometheus-stack (Prometheus, Alertmanager, Grafana) and Loki were
+   removed on 2026-12-09**, along with Jaeger. SeaweedFS, Tempo and Alloy are still in git, parked (see
+   [Parked: Phase 3 observability](#parked-phase-3-observability)).
    See [phase-3-observability.md](phase-3-observability.md).
 4. **Resilience**: Longhorn / Postgres / etcd backups, Velero, one restore drill. Design in
    [phase-4-resilience.md](phase-4-resilience.md); nothing built, and anything needing the S3 store is blocked.
@@ -31,6 +31,12 @@ The sections below are the original suggestions and the reasoning; the Phase num
 the older grouping, not these.
 
 ## Parked: Phase 3 observability
+
+> **Update 2026-12-09:** `kube-prometheus-stack` (Prometheus, Alertmanager, Grafana), `loki` and `jaeger`
+> were removed from git and from the cluster, on purpose. What follows is the history of why the stack was
+> parked; it no longer describes the live state. Still in git, parked: `seaweedfs`, `tempo`, `alloy`
+> (the log shipper now has nowhere to send to). Left in place on purpose: `prometheus-operator-crds`
+> (other charts still render ServiceMonitors), the `grafana` Keycloak client and its sealed secrets.
 
 **State:** merged and deployed on 2026-12-05, then scaled to zero and held. The five Applications
 (`seaweedfs`, `loki`, `tempo`, `kube-prometheus-stack`, `alloy`) carry

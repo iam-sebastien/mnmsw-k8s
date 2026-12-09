@@ -44,11 +44,11 @@ the adopted ones (`platform-namespaces`, `platform-rbac`, `metallb-config`, `tai
 `trust-manager`, `seaweedfs`, `kube-prometheus-stack`, `loki`, `tempo`, `alloy`; see
 [phase-3-observability.md](phase-3-observability.md)), plus seven added later: `lab-ingress` (the `lab.internal`
 front doors of Trilium and Proxmox, automated), `admission-policies` (native Warn/Audit policies, manual;
-see [policy.md](policy.md)), `jenkins` (CI server, manual), `jaeger` (trace search, manual), `nexus` (artifact repository, manual), `eck-operator` (the Elastic operator, manual) and `elastic` (Elasticsearch and Kibana, manual). It creates **Application objects only**. The adopted
+see [policy.md](policy.md)), `jenkins` (CI server, manual), `nexus` (artifact repository, manual), `eck-operator` (the Elastic operator, manual) and `elastic` (Elasticsearch and Kibana, manual). It creates **Application objects only**. The adopted
 ones, apart from `longhorn`, are manual-sync so nothing existing changes yet. The Phase 1, 2 and 3
 infrastructure Applications are automated because they install new things and adopt nothing, so they
 start deploying as soon as they are on `main`; `identity-realm`, `argocd-config` and `admission-policies` stay
-manual because each needs a step on the live cluster first; `jenkins`, `jaeger`, `nexus`, `eck-operator` and `elastic` stay manual because each is an
+manual because each needs a step on the live cluster first; `jenkins`, `nexus`, `eck-operator` and `elastic` stay manual because each is an
 image pull or a heavy install on the shared HDD.
 `tailscale-subnet-router` needs nothing created first (no Secret): its `Connector` was already
 applied by hand from this same manifest during the key retirement, so syncing it only adopts it
