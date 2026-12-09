@@ -87,7 +87,7 @@ the plan.
 **Running:** Argo CD v3.2.2 (`gitops-system`), Longhorn v1.10.1, ingress-nginx v1.14.0 (retired
 upstream in March 2026; **Traefik replaces it**, see Phase 1 item 4), MetalLB
 v0.14.5, Tailscale operator + kube-apiserver ProxyGroup, Keycloak *operator*, homepage,
-`studyapps` (Trilium, OnlyOffice, Redis, RabbitMQ), `databases` (Postgres).
+`databases` (Postgres). (`studyapps`, with Trilium, OnlyOffice, Redis and RabbitMQ, was removed on 2026-12-09.)
 
 **Not there yet (namespaces exist but are empty):** `monitoring`, `logging`, `tracing`,
 `backup-system`, `cert-manager`.
@@ -236,15 +236,14 @@ Argo CD *with* Argo CD last: it's the delicate one.
 
 ## Phase 3: tidy and harden
 
-- **Adopt what's running but not in git:** `studyapps`, `databases`, `ingress-nginx`, the MetalLB
+- **Adopt what's running but not in git:** `databases`, `ingress-nginx`, the MetalLB
   install. Export with `kubectl get -o yaml`, strip `status`/`managedFields`/
   `last-applied-configuration`, and **never copy Secret values into the repo**. A good next
   exercise, and it makes the cluster rebuildable from git.
-- **Replace unmaintained images:** `bitnamilegacy/rabbitmq`, `bitnami/redis:latest`; pin
-  `tailscale/k8s-proxy`. Consider **CloudNativePG** for Postgres, which also gets you backups
+- **Replace unmaintained images:** pin `tailscale/k8s-proxy`
+  (`bitnamilegacy/rabbitmq` and `bitnami/redis:latest` left with `studyapps`). Consider **CloudNativePG** for Postgres, which also gets you backups
   and failover for free.
-- **Finish the node upgrade** (v1.34.2 to v1.34.13 across nodes) and investigate the
-  `documentserver` pod stuck in `ContainerStatusUnknown`.
+- **Finish the node upgrade** (v1.34.2 to v1.34.13 across nodes).
 - **Renovate** to open PRs for image digests and chart versions (the homepage digest pin and
   `longhorn` `targetRevision` are the first candidates).
 - **Resilience for what matters:** two replicas + PodDisruptionBudget for ingress-nginx;

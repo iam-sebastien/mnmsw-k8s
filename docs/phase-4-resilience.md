@@ -62,7 +62,7 @@ number. They are modest on purpose: software cannot buy "zero" on a single host.
 | Desired state | This repo | 0 (a merge is on GitHub; any clone is a copy) | Minutes to re-apply once a cluster exists | **Met**: GitHub plus the clone on the admin Mac. Add a second mirror |
 | Keys | Sealing key, CA key, kubeadm PKI, Argo CD secret, tailnet policy | Copy no older than the last change (the sealing key changes every 30 days) | 30 minutes to fetch and apply | **Unknown**: manual step, unverifiable from the repo |
 | Cluster state | etcd: Longhorn's volume inventory, operator-generated Secrets, PV/PVC bindings | 24 hours | 2 to 4 hours if only the control plane is lost | **No snapshot exists** |
-| Irreplaceable data | The notes and app databases in `studyapps` and `databases`; Keycloak's users | 24 hours against mistakes; **7 days** against host loss (a weekly pull to another machine) | A few hours per volume | Replicas on the same disk only |
+| Irreplaceable data | The app databases in `databases`; Keycloak's users (the notes in `studyapps` were backed up to the Mac and removed on 2026-12-09) | 24 hours against mistakes; **7 days** against host loss (a weekly pull to another machine) | A few hours per volume | Replicas on the same disk only |
 | The whole platform | New hardware, nodes rebuilt, repo re-applied | n/a | "One weekend" once hardware exists. **No target until the rebuild drill**: the node-level steps are not written down (see item 4 below) | Untested |
 | Disposable | Metrics, logs, traces, and the buckets that hold them | None | "When convenient" | Parked anyway |
 
@@ -142,7 +142,7 @@ about corruption or the host.
 | 6 | **Argo CD** | `argocd-secret`, the record of how it was installed | Export, write the install down | none | none |
 | 7 | **Longhorn volume data** | The data | `Retain` patch, opt-in local snapshots | Backup to NFS on **another machine**, one volume at a time | Backup target in the in-cluster S3, plus copy-out |
 | 8 | **Keycloak database** | Users, passwords, MFA, sessions | Logical dump pulled to the Mac | CNPG volume-snapshot backups (needs CSI snapshot CRDs, not installed; see below) | WAL archiving and base backups (point-in-time recovery) |
-| 9 | **Hand-applied workloads** (`studyapps`, `databases`, homepage in `default`, ingress-nginx, the MetalLB install) | Probably the data you care most about | Adopt into git; logical dumps of their databases | as item 7 | Velero as a stopgap, optional |
+| 9 | **Hand-applied workloads** (`databases`, homepage in `default`, ingress-nginx, the MetalLB install) | Probably the data you care most about | Adopt into git; logical dumps of their databases | as item 7 | Velero as a stopgap, optional |
 | 10 | **Disposable** (Prometheus, Loki, Tempo) | History, not function | Nothing, by design | none | none |
 
 ### 1. The git repo
@@ -296,7 +296,7 @@ before sizing anything.
 NOW:
 
 - **Make the irreplaceable volumes `Retain`.** Today deleting a PVC on the default class deletes the
-data. For each volume of `studyapps` and `databases`, `kubectl patch pv <pv> -p
+data. For each volume of `databases`, `kubectl patch pv <pv> -p
 '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'`. It is a metadata edit with no IO, reversible, and
 the objects are not managed by Argo CD, so there is no drift to fight. Re-adopting a retained volume is a
 procedure (clear the PV's `claimRef`, bind a new PVC by `volumeName`); step B2 of the drill rehearses it.
@@ -343,15 +343,16 @@ repo.
 
 ### 9. Hand-applied workloads
 
-`studyapps` (Trilium, OnlyOffice, Redis, RabbitMQ) and `databases` (Postgres), the
+`databases` (Postgres), the
 default-namespace homepage, ingress-nginx and the MetalLB install are on the roadmap's "adopt what is
-running but not in git" list. As of 2026-12-05 none of their workloads are in git (only the Trilium front
-door, in `platform/lab-ingress`; BookStack and its MariaDB were deleted on 2026-12-06). They are very likely the most
+running but not in git" list. As of 2026-12-05 none of their workloads were in git (only the Trilium front
+door, in `platform/lab-ingress`). BookStack and its MariaDB were deleted on 2026-12-06, and `studyapps`
+(Trilium, OnlyOffice, Redis, RabbitMQ) on 2026-12-09. They are very likely the most
 irreplaceable data in the cluster, far more than the Keycloak database, and today they are protected by
 replicas alone. Adoption into git is the configuration backup (never copy Secret values). Their data
 follows items 7 and 8. Pin the exact
-image digests when adopting: `bitnamilegacy/rabbitmq` and `bitnami/redis:latest` are exactly the images you
-cannot re-pull identically later.
+image digests when adopting: an unpinned image such as the `bitnami/redis:latest` that `studyapps` ran cannot be re-pulled
+identically later.
 
 ### 10. Disposable
 
@@ -493,4 +494,4 @@ is enabled, its key joins the backup set, or the snapshot cannot be read.
 outside the repo. A cluster rebuilt from git alone is not yet possible.
 - **Checked on 2026-12-05:** etcd on cp1 is about 84 MiB, the CSI snapshot CRDs are missing, and the
 apiserver has no audit or encryption flags. **Unverified:** whether the sealing key was exported, whether
-the workers' disks are one drive or an array, and what `studyapps` and `databases` hold.
+the workers' disks are one drive or an array, and what `databases` holds.

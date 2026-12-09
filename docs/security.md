@@ -98,12 +98,11 @@ These aren't repo problems, but they affect how safe the cluster is:
 
 - **NetworkPolicies are probably not enforced.** The CNI is vanilla Flannel (`kube-flannel`
   namespace), which doesn't implement NetworkPolicy. The policies that exist in `gitops-system`
-  and `studyapps` are inert until you add an enforcing CNI or policy engine. Don't rely on
+  are inert until you add an enforcing CNI or policy engine. Don't rely on
   them as a control.
 - **No resource quotas or limit ranges** anywhere, so one runaway pod can starve a node.
-- **Unpinned / unmaintained images** in use: `bitnami/redis:latest`, `tailscale/k8s-proxy:latest`,
-  and `bitnamilegacy/rabbitmq` (the `bitnamilegacy` namespace is the frozen catalogue and no
-  longer receives security updates).
+- **Unpinned images** in use: `tailscale/k8s-proxy:latest`. (`bitnami/redis:latest` and the unmaintained
+  `bitnamilegacy/rabbitmq` left with `studyapps` on 2026-12-09.)
 - **Default StorageClass reclaim policy is `Delete`**: deleting a PVC deletes the data.
 - **Node versions are skewed** (v1.34.2 to v1.34.13 across the 7 nodes), so an upgrade rollout
   looks half-finished.

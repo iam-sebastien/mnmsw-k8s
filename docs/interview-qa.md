@@ -315,9 +315,8 @@ state lives outside git.
 - Node versions between v1.34.2 and v1.34.13 (an unfinished upgrade). Kubernetes 1.34 itself reached end of
   life on 2026-10-27, so even 1.34.13 gets no more fixes. The fix is 1.35 and then 1.36, one minor at a time.
 - ingress-nginx still installed and unused.
-- Older, hand-applied workloads outside git (`studyapps`, `databases`) with unpinned or unmaintained
-  images (`bitnami/redis:latest`, `bitnamilegacy/rabbitmq`), and a default StorageClass whose reclaim
-  policy is `Delete`.
+- An older, hand-applied workload outside git (`databases`), and a default StorageClass whose reclaim
+  policy is `Delete`. (`studyapps`, with unpinned and unmaintained images, was removed on 2026-12-09.)
 - Keycloak: no SMTP (password reset is off), the stock image builds at start (slow start), the database
   connection is unencrypted inside the cluster, and `KeycloakRealmImport` only creates.
 - `--kubelet-insecure-tls` in metrics-server, and `insecureSkipVerify` for the kubelet scrape.

@@ -1,4 +1,4 @@
-# Front door: Traefik with a certificate from the private CA, like Keycloak, Jenkins and Trilium.
+# Front door: Traefik with a certificate from the private CA, like Keycloak and Jenkins.
 # Nexus has its own login (it is safe on the LAN-wide address, unlike Longhorn or Jaeger): the first
 # thing to do after the first start is the setup wizard, where you set the admin password and DISABLE
 # anonymous access (see clusters/homelab/platform/nexus.yaml).
