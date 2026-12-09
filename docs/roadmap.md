@@ -14,11 +14,11 @@ The full plan is five phases, each on its own branch and PR (you merge, Argo CD 
    and Grafana: **live for Argo CD** (SSO and the local `admin` fallback both verified). Grafana's
    side waits for Phase 3. See [phase-2-identity.md](phase-2-identity.md).
 3. **Observability**: **kube-prometheus-stack (Prometheus, Alertmanager, Grafana) and Loki were
-   removed on 2026-12-09**, along with Jaeger. SeaweedFS and Tempo are still in git, parked; Alloy was removed too (see
+   removed on 2026-12-09**, along with Jaeger. SeaweedFS, Tempo and Alloy were removed too, so none of the parked stack is left in git (see
    [Parked: Phase 3 observability](#parked-phase-3-observability)).
    See [phase-3-observability.md](phase-3-observability.md).
 4. **Resilience**: Longhorn / Postgres / etcd backups, Velero, one restore drill. Design in
-   [phase-4-resilience.md](phase-4-resilience.md); nothing built, and anything needing the S3 store is blocked.
+   [phase-4-resilience.md](phase-4-resilience.md); nothing built, and there is no S3 store (SeaweedFS was removed on 2026-12-09), so the backup target is an open decision.
 5. **Hardening and delivery**: Kyverno (or native policy), quotas, Argo CD notifications, CI/CD, an enforcing
    CNI. Design in [phase-5-hardening.md](phase-5-hardening.md). The native admission policies are already
    in, in Warn/Audit mode: [policy.md](policy.md). Note that Kubernetes 1.34 reached end of life on
@@ -34,8 +34,7 @@ the older grouping, not these.
 
 > **Update 2026-12-09:** `kube-prometheus-stack` (Prometheus, Alertmanager, Grafana), `loki` and `jaeger`
 > were removed from git and from the cluster, on purpose. What follows is the history of why the stack was
-> parked; it no longer describes the live state. Still in git, parked: `seaweedfs`, `tempo`.
-> `alloy` (the log shipper, which had nowhere to send to) was removed later the same day. Left in place on purpose: `prometheus-operator-crds`
+> parked; it no longer describes the live state. `alloy` (the log shipper, which had nowhere to send to), then `tempo` and `seaweedfs`, were removed later the same day, so no parked Application is left in git. Left in place on purpose: `prometheus-operator-crds`
 > (other charts still render ServiceMonitors), the `grafana` Keycloak client and its sealed secrets.
 
 **State:** merged and deployed on 2026-12-05, then scaled to zero and held. The five Applications
@@ -86,8 +85,8 @@ the plan.
 
 **Running:** Argo CD v3.2.2 (`gitops-system`), Longhorn v1.10.1, ingress-nginx v1.14.0 (retired
 upstream in March 2026; **Traefik replaces it**, see Phase 1 item 4), MetalLB
-v0.14.5, Tailscale operator + kube-apiserver ProxyGroup, Keycloak *operator*, homepage,
-`databases` (Postgres). (`studyapps`, with Trilium, OnlyOffice, Redis and RabbitMQ, was removed on 2026-12-09.)
+v0.14.5, Tailscale operator + kube-apiserver ProxyGroup, Keycloak *operator*, homepage.
+(`studyapps`, with Trilium, OnlyOffice, Redis and RabbitMQ, and `databases` (Postgres) were removed on 2026-12-09.)
 
 **Not there yet (namespaces exist but are empty):** `monitoring`, `logging`, `tracing`,
 `backup-system`, `cert-manager`.
@@ -154,10 +153,8 @@ All three namespaces already exist and are empty.
    `platform/elastic`; one node, manual-sync, not synced), because the Homepage tiles are the deploy
    backlog. They are the heaviest thing in it, so they wait for the disk caps, and nothing ships logs
    into them yet.
-4. **Tempo** (or Jaeger) into `tracing` once an app emits traces. Jaeger is in git as a manual-sync
-   Application (`platform/jaeger`, in-memory store, UI over the tailnet because it has no login); it is
-   not synced yet. It does not wait for Phase 3: it is one small pod, but it still needs the calm-control-plane
-   sync under the stop line.
+4. **Tracing** (Tempo or Jaeger) once an app emits traces. Both were removed on 2026-12-09, so this
+   would be a fresh install under the stop line.
 
 Then enable the Argo CD `ServiceMonitor`s (examples are in
 `archive/legacy-argocd-wiring/app-ingress/argocd-service/overlays/`; they need fixing, e.g. the
@@ -186,7 +183,7 @@ Choose, then delete the other path's leftovers so there's one way to expose a se
 
 ### 5. Identity: you already installed the hard part
 `my-keycloak-operator` (v26.6.4) is running but there is no `Keycloak` resource. Create one
-(backed by the existing `databases/postgres` or a CloudNativePG cluster, never `start-dev`),
+(backed by a CloudNativePG cluster, never `start-dev`; the old `databases/postgres` was removed on 2026-12-09),
 then put **SSO in front of Argo CD and Grafana**. This replaces the old
 `archive/legacy-resources/keycloak-service` stub (dev mode, `admin/admin` in git, wrong
 namespace). *Teaches:* OIDC, realms/clients, operator-managed apps.
@@ -236,7 +233,7 @@ Argo CD *with* Argo CD last: it's the delicate one.
 
 ## Phase 3: tidy and harden
 
-- **Adopt what's running but not in git:** `databases`, `ingress-nginx`, the MetalLB
+- **Adopt what's running but not in git:** `ingress-nginx`, the MetalLB
   install. Export with `kubectl get -o yaml`, strip `status`/`managedFields`/
   `last-applied-configuration`, and **never copy Secret values into the repo**. A good next
   exercise, and it makes the cluster rebuildable from git.

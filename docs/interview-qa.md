@@ -200,15 +200,15 @@ API. The repo records no comparison with other controllers, so I should not clai
 
 **Q33. What is your backup and DR story?**
 Honestly, none yet. It is Phase 4: Longhorn backups to an S3 target, Postgres WAL archiving, etcd
-snapshots copied off the node, Velero, and one real restore. The in-cluster S3 store would protect against
+snapshots copied off the node, Velero, and one real restore. An in-cluster S3 store (SeaweedFS, which I had planned and then removed) would protect against
 a deleted volume or a bad upgrade but not against losing the cluster, and everything is on one host. A
 backup I have not restored is a hope, so the restore drill is part of the plan.
 
 **Q34. Why Longhorn, and why two extra StorageClasses?**
 Longhorn was already on the cluster and I adopted it into git with its one non-default value. The default
 class keeps 3 copies. For software that replicates itself that multiplies writes for no safety, so
-`longhorn-db` keeps 2 copies with `Retain` for Postgres and `longhorn-single` keeps 1 copy for
-Prometheus, Loki and SeaweedFS volume servers. The cost of one copy is that losing that node makes the
+`longhorn-db` keeps 2 copies with `Retain` for Postgres and `longhorn-single` keeps 1 copy (it served Prometheus, Loki
+and SeaweedFS, all removed on 2026-12-09; nothing uses it now). The cost of one copy is that losing that node makes the
 volume unavailable until it returns.
 
 **Q35. What breaks if the Proxmox host dies?**
@@ -237,11 +237,11 @@ Only when control-plane disks are on SSD or NVMe (mean WAL fsync under about 10 
 steadily under about 15%) or the footprint is cut and a gated trial survives. Then one stage at a time:
 apply each stage's sealed secret, scale only that stage, wait for the control plane to be calm for a few
 samples, with a stop line (scale back if `avg10` stays above 30% for about 40 seconds or `/readyz` fails
-twice). SeaweedFS first, then Tempo (Loki, the Prometheus operator and Alloy were removed on 2026-12-09). Remove
-`skip-reconcile` last and expect a no-op sync.
+twice). None of it is in git any more (removed on 2026-12-09), so it would be a fresh, staged install, not
+an un-park.
 
 **Q40. How do you observe the platform right now?**
-Poorly. Phase 3 is parked, so there is no Prometheus, Loki, Tempo or Alertmanager. I have metrics-server
+Poorly. Phase 3 was removed, so there is no Prometheus, Loki, Tempo or Alertmanager. I have metrics-server
 (`kubectl top`), the Argo CD UI's health, and manual checks. The ServiceMonitors in git are idle, and the
 CRDs are installed so they do not break syncs.
 
@@ -300,9 +300,9 @@ state lives outside git.
 - **Not hardware-resilient.** One Proxmox host, one HDD pool. Three control planes and four workers are
   separate VMs, not separate failure domains.
 - **Not disaster-recoverable.** No backups, no etcd snapshots, no restore drill, no off-site copy.
-  The in-cluster S3 store would not change that, and it is parked anyway.
-- **Not observable right now.** Prometheus, Alertmanager, Loki, Tempo and Grafana are parked. The
-  alert rules in git are not evaluated and Alertmanager's default route would not page anyone.
+  An in-cluster S3 store would not change that, and it was removed anyway.
+- **Not observable right now.** Prometheus, Alertmanager, Loki, Tempo and Grafana were removed.
+  Nothing evaluates alerts or pages anyone.
 - **Not network-segmented.** Flannel does not enforce NetworkPolicy.
 - **Not quota-protected.** No ResourceQuota or LimitRange, so one runaway pod can starve a node.
 - **Not fully in git.** The list is in Q43. There has been no rebuild drill.
@@ -315,8 +315,9 @@ state lives outside git.
 - Node versions between v1.34.2 and v1.34.13 (an unfinished upgrade). Kubernetes 1.34 itself reached end of
   life on 2026-10-27, so even 1.34.13 gets no more fixes. The fix is 1.35 and then 1.36, one minor at a time.
 - ingress-nginx still installed and unused.
-- An older, hand-applied workload outside git (`databases`), and a default StorageClass whose reclaim
-  policy is `Delete`. (`studyapps`, with unpinned and unmaintained images, was removed on 2026-12-09.)
+- A default StorageClass whose reclaim
+  policy is `Delete`. (The hand-applied `studyapps` and `databases`, the former with unpinned and
+  unmaintained images, were removed on 2026-12-09.)
 - Keycloak: no SMTP (password reset is off), the stock image builds at start (slow start), the database
   connection is unencrypted inside the cluster, and `KeycloakRealmImport` only creates.
 - `--kubelet-insecure-tls` in metrics-server, and `insecureSkipVerify` for the kubelet scrape.
@@ -371,7 +372,7 @@ breaks, and I can tell you exactly where it is not production."
 | etcd | heartbeat 500 ms, election timeout 5000 ms (defaults 100 and 1000) |
 | The disk story | WAL fsync about 44 ms (target under about 10 ms). IO pressure about 40%. Restore: 15% to 51% in about 70 s |
 | Stop line | abort if control-plane `avg10` above 30% for about 40 s, or `/readyz` fails twice |
-| Object store | SeaweedFS, about 60 GiB usable, against about 153 GiB of volumes |
+| Object store | none (SeaweedFS was removed on 2026-12-09) |
 | Retries | 5 attempts, 30 s doubling to 5 min, about 12 minutes in all |
 
 ### B. Files to open if I share a screen
@@ -381,7 +382,6 @@ breaks, and I can tell you exactly where it is not production."
 - `platform/cert-manager-config/issuers.yaml`: the private CA, with its reasoning in comments.
 - `platform/argocd-config/policy.csv`: two lines that are the whole authorisation model.
 - `platform/argocd-config/kustomization.yaml`: the comment that records story S2.
-- `clusters/homelab/platform/seaweedfs.yaml`: the PARKED comment and annotation (S4).
 - `platform/tailscale-subnet-router/README.md`: the Connector, and why there is no key.
 
 ### C. Night-before checks (read-only, for me to run)

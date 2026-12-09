@@ -10,8 +10,9 @@ protected by software at all: it is one host.
 > is the `kubeseal --recovery-unseal` flow in [Drill 1](#drill-1-restore-from-nothing-but-the-off-host-copies),
 > exercised on this Mac with a throwaway key (kubeseal v0.41.2); the real key was never touched. It builds
 > on [Phase 1](phase-1-foundations.md) and [Phase 2](phase-2-identity.md), and depends on
-> [Phase 3](phase-3-observability.md) for one thing, the in-cluster S3 store, which is **parked**
-> ([why](roadmap.md#parked-phase-3-observability)).
+> [Phase 3](phase-3-observability.md) for one thing, the in-cluster S3 store, which was **parked** and
+> then **removed on 2026-12-09** ([why](roadmap.md#parked-phase-3-observability)). Read every "S3" and
+> "SeaweedFS" below as "a backup target that does not exist yet"; it has to be off-cluster to count.
 
 ## The constraint that shapes everything
 
@@ -62,7 +63,7 @@ number. They are modest on purpose: software cannot buy "zero" on a single host.
 | Desired state | This repo | 0 (a merge is on GitHub; any clone is a copy) | Minutes to re-apply once a cluster exists | **Met**: GitHub plus the clone on the admin Mac. Add a second mirror |
 | Keys | Sealing key, CA key, kubeadm PKI, Argo CD secret, tailnet policy | Copy no older than the last change (the sealing key changes every 30 days) | 30 minutes to fetch and apply | **Unknown**: manual step, unverifiable from the repo |
 | Cluster state | etcd: Longhorn's volume inventory, operator-generated Secrets, PV/PVC bindings | 24 hours | 2 to 4 hours if only the control plane is lost | **No snapshot exists** |
-| Irreplaceable data | The app databases in `databases`; Keycloak's users (the notes in `studyapps` were backed up to the Mac and removed on 2026-12-09) | 24 hours against mistakes; **7 days** against host loss (a weekly pull to another machine) | A few hours per volume | Replicas on the same disk only |
+| Irreplaceable data | Keycloak's users (the notes in `studyapps` were backed up to the Mac and removed on 2026-12-09; the `databases` Postgres held no rows and was removed the same day) | 24 hours against mistakes; **7 days** against host loss (a weekly pull to another machine) | A few hours per volume | Replicas on the same disk only |
 | The whole platform | New hardware, nodes rebuilt, repo re-applied | n/a | "One weekend" once hardware exists. **No target until the rebuild drill**: the node-level steps are not written down (see item 4 below) | Untested |
 | Disposable | Metrics, logs, traces, and the buckets that hold them | None | "When convenient" | Parked anyway |
 
@@ -142,7 +143,7 @@ about corruption or the host.
 | 6 | **Argo CD** | `argocd-secret`, the record of how it was installed | Export, write the install down | none | none |
 | 7 | **Longhorn volume data** | The data | `Retain` patch, opt-in local snapshots | Backup to NFS on **another machine**, one volume at a time | Backup target in the in-cluster S3, plus copy-out |
 | 8 | **Keycloak database** | Users, passwords, MFA, sessions | Logical dump pulled to the Mac | CNPG volume-snapshot backups (needs CSI snapshot CRDs, not installed; see below) | WAL archiving and base backups (point-in-time recovery) |
-| 9 | **Hand-applied workloads** (`databases`, homepage in `default`, ingress-nginx, the MetalLB install) | Probably the data you care most about | Adopt into git; logical dumps of their databases | as item 7 | Velero as a stopgap, optional |
+| 9 | **Hand-applied workloads** (homepage in `default`, ingress-nginx, the MetalLB install) | Probably the data you care most about | Adopt into git; logical dumps of their databases | as item 7 | Velero as a stopgap, optional |
 | 10 | **Disposable** (Prometheus, Loki, Tempo) | History, not function | Nothing, by design | none | none |
 
 ### 1. The git repo
@@ -296,7 +297,7 @@ before sizing anything.
 NOW:
 
 - **Make the irreplaceable volumes `Retain`.** Today deleting a PVC on the default class deletes the
-data. For each volume of `databases`, `kubectl patch pv <pv> -p
+data. For each volume of a hand-applied workload (none left that holds data: `studyapps` and `databases` were removed on 2026-12-09), `kubectl patch pv <pv> -p
 '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'`. It is a metadata edit with no IO, reversible, and
 the objects are not managed by Argo CD, so there is no drift to fight. Re-adopting a retained volume is a
 procedure (clear the PV's `claimRef`, bind a new PVC by `volumeName`); step B2 of the drill rehearses it.
@@ -337,20 +338,15 @@ kubectl -n identity exec <replica-pod> -c postgres -- pg_dump -Fc keycloak > key
 
 The database is small, so this is a brief read. `enableSuperuserAccess: false` means no `postgres` password
 exists, but a local-socket connection from inside the pod needs none. A long dump on a hot standby can be
-cancelled by replay conflicts; at this size that is unlikely, and a retry is cheap. The same pattern, with
-`pg_dump`, applies to the Postgres in `databases`, whose service name and credentials are not in this
-repo.
+cancelled by replay conflicts; at this size that is unlikely, and a retry is cheap. (The old Postgres in `databases` held no rows and was removed on 2026-12-09, so there is nothing else to dump.)
 
 ### 9. Hand-applied workloads
 
-`databases` (Postgres), the
-default-namespace homepage, ingress-nginx and the MetalLB install are on the roadmap's "adopt what is
-running but not in git" list. As of 2026-12-05 none of their workloads were in git (only the Trilium front
-door, in `platform/lab-ingress`). BookStack and its MariaDB were deleted on 2026-12-06, and `studyapps`
-(Trilium, OnlyOffice, Redis, RabbitMQ) on 2026-12-09. They are very likely the most
-irreplaceable data in the cluster, far more than the Keycloak database, and today they are protected by
-replicas alone. Adoption into git is the configuration backup (never copy Secret values). Their data
-follows items 7 and 8. Pin the exact
+The default-namespace homepage, ingress-nginx and the MetalLB install are on the roadmap's "adopt what is
+running but not in git" list; none of them holds data worth a backup. The data-holding hand-applied
+workloads are gone: BookStack and its MariaDB on 2026-12-06, `studyapps` (Trilium, OnlyOffice, Redis,
+RabbitMQ; Trilium's notes were backed up to the Mac first) and the `databases` Postgres (no rows) on
+2026-12-09. Adoption into git is the configuration backup (never copy Secret values). Pin the exact
 image digests when adopting: an unpinned image such as the `bitnami/redis:latest` that `studyapps` ran cannot be re-pulled
 identically later.
 
@@ -394,7 +390,7 @@ the tailnet policy, `argocd admin export`. Write down the node rebuild and the A
 2. **Seatbelts (NOW, metadata only).** List the irreplaceable PVs, patch them to `Retain`. Add the git
 mirror.
 3. **etcd (NOW, gated).** Measure, snapshot once, pull, validate on the Mac. Weekly by hand after that.
-4. **Database dumps (NOW).** `keycloak-db` first, then the databases in `databases`.
+4. **Database dumps (NOW).** `keycloak-db`, the only database left (`databases` was removed on 2026-12-09).
 5. **[Drill 1](#drill-1-restore-from-nothing-but-the-off-host-copies).** Only after steps 1 to 4. Fix
 what it finds before adding anything else.
 6. **Local snapshots (GATED, a PR).** RecurringJob manifests, opt-in labels, a few volumes, measured for a
@@ -494,4 +490,4 @@ is enabled, its key joins the backup set, or the snapshot cannot be read.
 outside the repo. A cluster rebuilt from git alone is not yet possible.
 - **Checked on 2026-12-05:** etcd on cp1 is about 84 MiB, the CSI snapshot CRDs are missing, and the
 apiserver has no audit or encryption flags. **Unverified:** whether the sealing key was exported, whether
-the workers' disks are one drive or an array, and what `databases` holds.
+the workers' disks are one drive or an array.

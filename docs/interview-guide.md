@@ -32,7 +32,7 @@ The rest is split so no file is over 500 lines:
 | Identity: CloudNativePG (1 instance, no standby), Keycloak (1 instance), realm as code, Argo CD SSO | **LIVE**. SSO login and the local `admin` fallback were both verified | `platform/identity*/`, `platform/argocd-config/` |
 | Remote access: Tailscale operator, kube-apiserver ProxyGroup, subnet-router `Connector` | **LIVE** | `platform/tailscale*/` |
 | Resource metrics: metrics-server | **LIVE** (this is `kubectl top`, not monitoring) | `platform/metrics-server/` |
-| Observability: Prometheus, Alertmanager, Grafana, Loki, Jaeger | **REMOVED** on 2026-12-09, on purpose: the stack could not run beside the control plane on one shared HDD. SeaweedFS, Tempo and Alloy are still in git, parked at 0 replicas. No metrics, logs, traces or alerting | `docs/roadmap.md#parked-phase-3-observability` |
+| Observability: Prometheus, Alertmanager, Grafana, Loki, Jaeger | **REMOVED** on 2026-12-09, on purpose: the stack could not run beside the control plane on one shared HDD. SeaweedFS, Tempo and Alloy followed the same day, so nothing of it is left in git. No metrics, logs, traces or alerting | `docs/roadmap.md#parked-phase-3-observability` |
 | Backups and disaster recovery | **PLANNED** (Phase 4). Nothing built. The Longhorn backup target is a commented stub, the Keycloak database has no WAL archiving, there is no etcd snapshot job | `docs/roadmap.md`, `platform/longhorn/values.yaml` |
 | Policy and hardening: admission policy engine, quotas, enforcing CNI, Argo CD notifications | **PLANNED** (Phase 5). Today there are Pod Security labels and CI checks only | `docs/roadmap.md`, `platform/namespaces/` |
 | CI server: Jenkins (non-root, Longhorn volume, `jenkins.lab.internal`) | **RUNNING** (synced 2026-12-06, local admin login). Keycloak SSO, group-based permissions and a break-glass login are in git, not applied yet | `platform/jenkins/`, `clusters/homelab/platform/jenkins.yaml` |
@@ -107,15 +107,13 @@ flowchart TB
     end
     CP --- WK
     subgraph plat["Platform, declared in git"]
-        GIT["Argo CD: root plus 33 Applications"]
+        GIT["Argo CD: root plus 27 Applications"]
         NET["MetalLB, Traefik, lab-dns, Tailscale Connector"]
         TLS["cert-manager, private CA, trust-manager"]
         SEC["Sealed Secrets"]
         ID["Keycloak and CloudNativePG"]
-        OBS["SeaweedFS, Tempo: PARKED"]
     end
     host --> plat
-    style OBS stroke-dasharray: 5 5
 ```
 
 Kubernetes is v1.34 (kubeadm; that minor reached end of life on 2026-10-27, see the limits in
@@ -166,8 +164,8 @@ Points to be able to say about this picture:
 | 1 | rbac, prometheus-operator-crds (CRDs only, so ServiceMonitors from earlier components can land) |
 | 2 | metallb, tailscale, longhorn, sealed-secrets, cert-manager, metrics-server, cnpg-operator, keycloak-operator, trust-manager |
 | 3 | cert-manager-config, traefik, lab-dns, storage-classes, tailscale-subnet-router, homepage |
-| 4 | identity (Keycloak and Postgres), seaweedfs |
-| 5 | identity-realm (manual), tempo |
+| 4 | identity (Keycloak and Postgres) |
+| 5 | identity-realm (manual) |
 | 6 | argocd-config (manual) |
 
 Trust boundaries (AppProjects):
