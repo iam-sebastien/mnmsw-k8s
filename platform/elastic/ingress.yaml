@@ -1,4 +1,4 @@
-# Front door for Kibana: Traefik with a certificate from the private CA, like Keycloak, Jenkins and Trilium.
+# Front door for Kibana: Traefik with a certificate from the private CA, like Keycloak and Jenkins.
 # Kibana has its own login (the `elastic` user), so it is acceptable on the LAN-wide address, unlike
 # Longhorn or Jaeger. cert-manager's ingress-shim reads the annotation, issues kibana-lab-tls from
 # ClusterIssuer lab-ca and renews it. Elasticsearch itself has no Ingress (see elasticsearch.yaml).

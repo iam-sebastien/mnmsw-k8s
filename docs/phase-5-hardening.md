@@ -111,8 +111,8 @@ no force-push are the real controls.
 `helm template`, the way `render-charts.sh` already does), scans on the runner with Trivy or Grype (pinned
 by commit SHA), and writes a job summary or a single issue. **Report-only** for third-party images (the
 upstream owns the fix); fail a PR only for an image this owner builds, with a fixable CRITICAL (none yet).
-The first findings are already known: `bitnami/redis:latest` and `bitnamilegacy/rabbitmq`
-(security.md). The scanner turns a hunch into a list.
+The first findings were `bitnami/redis:latest` and `bitnamilegacy/rabbitmq` (both left with
+`studyapps` on 2026-12-09; see security.md). The scanner turns a hunch into a list.
 
 **Triage rule to state in an interview:** a CVE count is noise until it is *exploitable, fixable and
 reachable*. An unreviewed report trains everyone to ignore reports, the same reason the platform alert
@@ -345,7 +345,7 @@ look for them): the repo cannot tell. **Wait:** applying any of it, for SSD.
 ## 9. NetworkPolicy and an enforcing CNI
 
 **What and why.** The CNI is flannel, which does not enforce NetworkPolicy. The policies that exist in
-`gitops-system` and `studyapps`, and the operator's own policy for Keycloak, do nothing, and Phase 3's
+`gitops-system`, and the operator's own policy for Keycloak, do nothing, and Phase 3's
 "Prometheus can scrape everything" is "enforced by good manners". An unenforced security control is not a
 control, and the sharpest version of that story is that it was found by reading, not by testing.
 

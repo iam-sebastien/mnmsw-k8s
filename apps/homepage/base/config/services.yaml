@@ -73,12 +73,6 @@
         href: "{{HOMEPAGE_VAR_KIBANA_URL}}"
         description: dashboards
 
-- Deployed Services:
-    - Trilium:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/trilium/default.svg
-        href: "{{HOMEPAGE_VAR_TRILIUM_URL}}"
-        description: Trilium Note
-
 - Media:
     # Not deployed. Uncomment and set HOMEPAGE_VAR_PLEX_URL in homepage.env once it exists.
     # - peakcut:

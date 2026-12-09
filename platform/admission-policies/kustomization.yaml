@@ -30,7 +30,7 @@ resources:
 #     privileged) and my-keycloak-operator
 #   - platform/namespaces/:   everything labelled `type: platform` there
 #   - Deliberately NOT listed: default, app-dev, app-staging, app-prod and any other namespace made
-#     by hand (studyapps, databases): that is where the findings are wanted.
+#     by hand (databases): that is where the findings are wanted.
 #
 # The list is by NAME (the kubernetes.io/metadata.name label every namespace gets automatically),
 # not by a `type: platform` label: an exemption should be a deliberate line in a git diff, not a

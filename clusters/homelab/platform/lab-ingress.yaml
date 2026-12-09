@@ -1,4 +1,4 @@
-# lab.internal front doors for things that are not deployed from git (Trilium, Proxmox).
+# lab.internal front doors for things that are not deployed from git (Proxmox; Trilium's was removed with `studyapps` on 2026-12-09).
 # Wave 3: needs Traefik, cert-manager's lab-ca issuer and lab-dns, all of which are earlier or equal.
 # Automated, no prune: it only ever adds Ingresses (and the Certificates cert-manager derives
 # from them) and a selector-less Service for Proxmox, and removing one from git must not silently delete a live route.
@@ -19,7 +19,7 @@ spec:
     path: platform/lab-ingress
   destination:
     server: https://kubernetes.default.svc
-    namespace: studyapps
+    namespace: platform          # where the Proxmox objects live; every object names its own anyway
   syncPolicy:
     automated:
       prune: false
