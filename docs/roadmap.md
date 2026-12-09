@@ -207,9 +207,12 @@ script. To switch it on you need:
   less to operate. It is in git (`platform/jenkins`, official Helm chart, a Longhorn PVC, non-root,
   `jenkins.lab.internal`) as a manual-sync Application and has been running since 2026-12-06 (local
   admin login). Keycloak SSO is in git (a `jenkins` client with PKCE, groups `jenkins-admins` and
-  `jenkins-readonly` mapped by matrix-auth, a `breakglass` local login for when Keycloak is down) and not
-  applied yet; the order of steps is in `clusters/homelab/platform/jenkins.yaml`. Still to do: apply it, and
-  the Nexus/pipeline wiring. Nexus Community Edition
+  `jenkins-readonly` mapped by matrix-auth, a `breakglass` local login for when Keycloak is down). It was
+  applied on 2026-12-09, but the first login failed: the OIC plugin requests every scope in Keycloak's
+  discovery document and Keycloak answers `invalid_scope` for the ones the client lacks, so the config now
+  pins `scopesOverride: "openid profile email"`. A user also has to exist in Keycloak and be in
+  `jenkins-admins`; until then the `breakglass` login is the way in. The order of steps is in
+  `clusters/homelab/platform/jenkins.yaml`. Still to do: the Nexus/pipeline wiring. Nexus Community Edition
   is in git too (`platform/nexus`, vendor image and a StatefulSet, because Sonatype's single-instance chart
   is deprecated), manual-sync and not synced; it is the heaviest image in the backlog, so it waits for the
   disk caps.
