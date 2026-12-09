@@ -1,13 +1,11 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# Extra objects for the kube-prometheus-stack Application (its third source). No `namespace:`: the
-# scrape targets live in the namespaces of the things they scrape, so each object names its own.
-#
-# grafana-oidc.sealed.yaml and grafana-admin.sealed.yaml (Grafana's secrets) are added here by
-# scripts/seal-oidc-secrets.sh. Grafana will not start until both Secrets exist.
+# NOT DEPLOYED: the kube-prometheus-stack Application that used this directory was removed, together
+# with the alert rules and scrape targets that lived here. Only Grafana's two sealed secrets are kept,
+# because scripts/seal-oidc-secrets.sh treats grafana-oidc.sealed.yaml as one of the three OIDC secrets
+# that must exist together with the realm's `grafana` client. Remove all three, the client and the
+# script's Grafana lines in one change (and a realm re-import), not here.
 resources:
-  - scrape-targets.yaml
-  - platform-alerts.yaml
   - grafana-oidc.sealed.yaml
   - grafana-admin.sealed.yaml

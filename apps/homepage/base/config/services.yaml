@@ -61,39 +61,9 @@
         href: "{{HOMEPAGE_VAR_KEYCLOAK_URL}}"
         description: single sign-on
 
-# Monitoring, logs and traces are the Phase 3 stack, PARKED at 0 replicas until the control-plane disks
-# are SSD/NVMe (docs/roadmap.md), so these tiles open a page that answers only once it is un-parked.
-# They all go through Grafana (Keycloak SSO). The Prometheus and Alertmanager UIs have no login of their
-# own, so they are not put on the LAN-wide address; Grafana's Explore and Alerting pages cover both.
-- Monitoring:
-    - Prometheus:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/prometheus/default.svg
-        href: "{{HOMEPAGE_VAR_PROMETHEUS_URL}}"
-        description: metrics, in Grafana (parked)
-    - Grafana:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/grafana/default.svg
-        href: "{{HOMEPAGE_VAR_GRAFANA_URL}}"
-        description: dashboards (parked)
-    - Alertmanager:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/alertmanager/default.svg
-        href: "{{HOMEPAGE_VAR_ALERTMANAGER_URL}}"
-        description: alerting, in Grafana (parked)
-
-- Tracing:
-    - Tempo:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/grafana/default.svg
-        href: "{{HOMEPAGE_VAR_TEMPO_URL}}"
-        description: traces, in Grafana (parked)
-    - Jaeger:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/jaeger/default.svg
-        href: "{{HOMEPAGE_VAR_JAEGER_URL}}"
-        description: trace search
-
+# Prometheus, Alertmanager, Grafana, Loki and Jaeger were removed (docs/roadmap.md); so was the Tempo tile,
+# whose only way in was Grafana. What is left under Logging is the Elastic pair.
 - Logging:
-    - Loki:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/grafana/default.svg
-        href: "{{HOMEPAGE_VAR_LOKI_URL}}"
-        description: logs, in Grafana (parked)
     - Elasticsearch:
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/elasticsearch/default.svg
         href: "{{HOMEPAGE_VAR_ELASTICSEARCH_URL}}"

@@ -32,11 +32,10 @@ The rest is split so no file is over 500 lines:
 | Identity: CloudNativePG (3 instances), Keycloak (2 replicas), realm as code, Argo CD SSO | **LIVE**. SSO login and the local `admin` fallback were both verified | `platform/identity*/`, `platform/argocd-config/` |
 | Remote access: Tailscale operator, kube-apiserver ProxyGroup, subnet-router `Connector` | **LIVE** | `platform/tailscale*/` |
 | Resource metrics: metrics-server | **LIVE** (this is `kubectl top`, not monitoring) | `platform/metrics-server/` |
-| Observability: SeaweedFS, Loki, Tempo, Prometheus/Alertmanager/Grafana, Alloy | **PARKED** at 0 replicas. No metrics, log or trace storage, no alert evaluation, no Grafana SSO | `docs/roadmap.md#parked-phase-3-observability` |
+| Observability: Prometheus, Alertmanager, Grafana, Loki, Jaeger | **REMOVED** on 2026-12-09, on purpose: the stack could not run beside the control plane on one shared HDD. SeaweedFS, Tempo and Alloy are still in git, parked at 0 replicas. No metrics, logs, traces or alerting | `docs/roadmap.md#parked-phase-3-observability` |
 | Backups and disaster recovery | **PLANNED** (Phase 4). Nothing built. The Longhorn backup target is a commented stub, the Keycloak database has no WAL archiving, there is no etcd snapshot job | `docs/roadmap.md`, `platform/longhorn/values.yaml` |
 | Policy and hardening: admission policy engine, quotas, enforcing CNI, Argo CD notifications | **PLANNED** (Phase 5). Today there are Pod Security labels and CI checks only | `docs/roadmap.md`, `platform/namespaces/` |
 | CI server: Jenkins (non-root, Longhorn volume, `jenkins.lab.internal`) | **RUNNING** (synced 2026-12-06, local admin login). Keycloak SSO, group-based permissions and a break-glass login are in git, not applied yet | `platform/jenkins/`, `clusters/homelab/platform/jenkins.yaml` |
-| Trace search: Jaeger (in-memory store, UI over the tailnet only) | **IN GIT, NOT SYNCED**. Not running; traces are lost on restart by design | `platform/jaeger/`, `clusters/homelab/platform/jaeger.yaml` |
 | Artifact repository: Nexus Community Edition (one node, Longhorn volume, `nexus.lab.internal`) | **IN GIT, NOT SYNCED**. Not running; the licence acceptance and the admin password are first-login steps for a person | `platform/nexus/`, `clusters/homelab/platform/nexus.yaml` |
 | Search and dashboards: ECK operator, Elasticsearch and Kibana (one node, mmap off, `kibana.lab.internal`) | **IN GIT, NOT SYNCED**. Not running, and nothing ships logs or traces into it yet. Waits for the disk caps | `platform/eck-operator/`, `platform/elastic/`, `clusters/homelab/platform/elastic.yaml` |
 | CI/CD delivery of microservices (`services/`) | Disabled. Not wired into `clusters/homelab/` | `clusters/homelab/kustomization.yaml` |
@@ -45,10 +44,10 @@ The rest is split so no file is over 500 lines:
 
 | I can say | I should not say |
 |---|---|
-| "Argo CD login goes through Keycloak SSO with roles taken from groups. The local admin stays as a tested break-glass." | "SSO everywhere." Grafana's SSO is parked with Grafana. |
+| "Argo CD login goes through Keycloak SSO with roles taken from groups. The local admin stays as a tested break-glass." | "SSO everywhere." Grafana is gone; its Keycloak client is still in the realm. |
 | "Secrets are committed as ciphertext and only this cluster can decrypt them." | "Secrets are rotated." The sealing key renews every 30 days. The secret values do not rotate. |
 | "The control plane has three etcd members." | "Highly available." All seven nodes are VMs on one host and one HDD pool. |
-| "I have a written gate for bringing observability back." | "I have monitoring." It is parked. |
+| "I measured that the observability stack did not fit this hardware, wrote down why, and removed it." | "I have monitoring." There is none. |
 | "Some namespaces have NetworkPolicies, but Flannel does not enforce them." | "The network is segmented." |
 | "Backups and a restore drill are the next phase." | "I have DR." |
 | "Everything that runs the platform is in git, except a short list I can name." | "The cluster can be rebuilt from git alone." I have not run a rebuild drill. |
@@ -113,7 +112,7 @@ flowchart TB
         TLS["cert-manager, private CA, trust-manager"]
         SEC["Sealed Secrets"]
         ID["Keycloak and CloudNativePG"]
-        OBS["Observability stack: PARKED"]
+        OBS["SeaweedFS, Tempo, Alloy: PARKED"]
     end
     host --> plat
     style OBS stroke-dasharray: 5 5
@@ -153,8 +152,8 @@ Points to be able to say about this picture:
 - **Automated vs manual.** In git today, 14 of 33 Applications are manual-sync: the adopted ones that
   needed a diff review first (`namespaces`, `rbac`, `metallb`, `tailscale`, `tailscale-subnet-router`,
   `homepage`), the two that need a human step first (`identity-realm`, `argocd-config`), the native
-  admission policies (`admission-policies`, which only warn), and five that are image pulls or heavy installs on the shared HDD, synced by hand when the control plane is
-  calm: `jenkins` (~300 MiB), `nexus` (~480 MiB), `jaeger` (smaller), `eck-operator` (large CRDs) and `elastic`
+  admission policies (`admission-policies`, which only warn), and four that are image pulls or heavy installs on the shared HDD, synced by hand when the control plane is
+  calm: `jenkins` (~300 MiB), `nexus` (~480 MiB), `eck-operator` (large CRDs) and `elastic`
   (Elasticsearch and Kibana, about 1.3 GiB of images, the heaviest of all).
 - **Waves order creation, not health.** The root app creates Application objects in wave order, but
   it does not wait for a child to be Healthy. What makes that safe is that every Application retries
@@ -167,8 +166,8 @@ Points to be able to say about this picture:
 | 1 | rbac, prometheus-operator-crds (CRDs only, so ServiceMonitors from earlier components can land) |
 | 2 | metallb, tailscale, longhorn, sealed-secrets, cert-manager, metrics-server, cnpg-operator, keycloak-operator, trust-manager |
 | 3 | cert-manager-config, traefik, lab-dns, storage-classes, tailscale-subnet-router, homepage |
-| 4 | identity (Keycloak and Postgres), kube-prometheus-stack, seaweedfs |
-| 5 | identity-realm (manual), loki, tempo |
+| 4 | identity (Keycloak and Postgres), seaweedfs |
+| 5 | identity-realm (manual), tempo |
 | 6 | argocd-config (manual), alloy |
 
 Trust boundaries (AppProjects):
