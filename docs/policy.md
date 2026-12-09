@@ -74,7 +74,7 @@ and every namespace in
 as a patch in [`platform/admission-policies/kustomization.yaml`](../platform/admission-policies/kustomization.yaml).
 
 Not exempt, on purpose: `default`, `app-dev/staging/prod`, and namespaces created by hand
-(`databases`). That is where findings are wanted.
+(none today: `studyapps` and `databases` were removed on 2026-12-09). That is where findings are wanted.
 
 The list is by **name**, not by label, so an exemption is a visible line in a diff and cannot be
 gained by labelling a namespace. It is also a shortcut: `platform` runs only the homepage and
@@ -107,7 +107,7 @@ deployment.apps/web created
 objects and stores nothing, so it turns warnings into an inventory. One namespace at a time:
 
 ```bash
-kubectl -n databases get deploy,sts,ds,cronjob -o yaml | kubectl replace --dry-run=server -f -
+kubectl -n default get deploy,sts,ds,cronjob -o yaml | kubectl replace --dry-run=server -f -
 ```
 
 It is a real request to the API server (admission webhooks still see it), so run it while the control
