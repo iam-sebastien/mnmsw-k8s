@@ -2,9 +2,25 @@
 # (Argo CD multi-source: chart from charts.longhorn.io, values from this repo).
 #
 # These MUST match what the release was installed with, otherwise syncing "adopts" the release
-# and silently changes it. Only one non-default value was ever set:
+# and silently changes it. The release was installed with one non-default value:
 preUpgradeChecker:
   jobEnabled: false
+
+# Deliberate changes since the adoption (2026-12-09), each one a decision, not drift:
+#
+# One copy of each CSI sidecar and of the UI instead of 3 and 2. The chart default runs the attacher,
+# provisioner, resizer and snapshotter at 3 replicas for high availability: one holds the leader lease
+# and the other two idle as standbys. On a 4-worker homelab with 2 attached volumes that is 8 idle pods
+# (about 130 MiB) for no benefit; if the one copy's node dies, Kubernetes reschedules it and volumes that
+# are already attached keep working meanwhile (only new attach, resize and snapshot requests wait).
+# Pods in longhorn-system: 31 -> 22. Raise these again if this ever becomes a cluster people depend on.
+csi:
+  attacherReplicaCount: 1
+  provisionerReplicaCount: 1
+  resizerReplicaCount: 1
+  snapshotterReplicaCount: 1
+longhornUI:
+  replicas: 1
 
 # Next step (docs/roadmap.md): a backup target pointing at an S3-compatible store (phase 4).
 # defaultSettings:
