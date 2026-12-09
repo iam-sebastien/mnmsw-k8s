@@ -28,8 +28,8 @@ The rest is split so no file is over 500 lines:
 | GitOps core: root Application, 2 AppProjects, 33 Applications (16 of them Helm charts) | **LIVE**. 19 Applications are automated, 14 are manual-sync on purpose | `bootstrap/root-app.yaml`, `clusters/homelab/` |
 | Secrets: Sealed Secrets | **LIVE**. Off-cluster backup of the sealing key is a documented step, not a recorded one (**UNVERIFIED**) | `platform/sealed-secrets/`, `docs/phase-1-foundations.md` step 6 |
 | TLS: cert-manager and the private CA `lab-ca` | **LIVE**. trust-manager restarted repeatedly earlier and was steady on 2026-12-05; the cause was not investigated (roadmap open item) | `platform/cert-manager-config/`, `docs/roadmap.md` |
-| Front door: MetalLB, Traefik (2 replicas), lab-dns (2 replicas) | **LIVE**. The old ingress-nginx is still installed and unused per the docs; retiring it is a pending clean-up | `platform/metallb/`, `platform/traefik/`, `platform/lab-dns/` |
-| Identity: CloudNativePG (3 instances), Keycloak (2 replicas), realm as code, Argo CD SSO | **LIVE**. SSO login and the local `admin` fallback were both verified | `platform/identity*/`, `platform/argocd-config/` |
+| Front door: MetalLB, Traefik (1 replica), lab-dns (1 replica) | **LIVE**. The old ingress-nginx is still installed and unused per the docs; retiring it is a pending clean-up | `platform/metallb/`, `platform/traefik/`, `platform/lab-dns/` |
+| Identity: CloudNativePG (3 instances), Keycloak (1 instance), realm as code, Argo CD SSO | **LIVE**. SSO login and the local `admin` fallback were both verified | `platform/identity*/`, `platform/argocd-config/` |
 | Remote access: Tailscale operator, kube-apiserver ProxyGroup, subnet-router `Connector` | **LIVE** | `platform/tailscale*/` |
 | Resource metrics: metrics-server | **LIVE** (this is `kubectl top`, not monitoring) | `platform/metrics-server/` |
 | Observability: SeaweedFS, Loki, Tempo, Prometheus/Alertmanager/Grafana, Alloy | **PARKED** at 0 replicas. No metrics, log or trace storage, no alert evaluation, no Grafana SSO | `docs/roadmap.md#parked-phase-3-observability` |
@@ -242,7 +242,7 @@ Pods use a different resolver path to reach the same place:
 ```mermaid
 flowchart LR
     P["Pod, for example argocd-server"] -->|"asks cluster CoreDNS for keycloak.lab.internal"| C["kube-system CoreDNS"]
-    C -->|"lab.internal stanza forwards to 10.10.10.201, a manual edit that is not in git"| D["lab-dns, 2 replicas"]
+    C -->|"lab.internal stanza forwards to 10.10.10.201, a manual edit that is not in git"| D["lab-dns, 1 replica"]
     D -->|"A record 10.10.10.200"| P
     P -->|"HTTPS, verifies the certificate against lab-ca"| T["Traefik at 10.10.10.200"]
     T --> K["Keycloak Service"]

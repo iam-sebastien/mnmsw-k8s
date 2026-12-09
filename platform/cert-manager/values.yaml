@@ -11,11 +11,15 @@ global:
   leaderElection:
     namespace: cert-manager   # keep the leases out of kube-system
 
-# --- high availability: 2 replicas of everything, never on the same node, survive a drain ----
-replicaCount: 2
+# --- sizing: one replica of each component -------------------------------------------------
+# The PodDisruptionBudgets are loosened from minAvailable 1 to maxUnavailable 1: with one pod,
+# minAvailable 1 allows no disruption and blocks every drain of its node. They are not removed
+# because Argo CD runs this app with prune off, so a removed budget would stay behind in its old,
+# blocking form. A drain restarts the pod; certificates are only issued late, never lost.
+replicaCount: 1
 podDisruptionBudget:
   enabled: true
-  minAvailable: 1
+  maxUnavailable: 1
 topologySpreadConstraints:
   - maxSkew: 1
     topologyKey: kubernetes.io/hostname
@@ -32,10 +36,10 @@ resources:
     memory: 256Mi
 
 webhook:
-  replicaCount: 2
+  replicaCount: 1
   podDisruptionBudget:
     enabled: true
-    minAvailable: 1
+    maxUnavailable: 1
   topologySpreadConstraints:
     - maxSkew: 1
       topologyKey: kubernetes.io/hostname
@@ -52,10 +56,10 @@ webhook:
       memory: 128Mi
 
 cainjector:
-  replicaCount: 2
+  replicaCount: 1
   podDisruptionBudget:
     enabled: true
-    minAvailable: 1
+    maxUnavailable: 1
   topologySpreadConstraints:
     - maxSkew: 1
       topologyKey: kubernetes.io/hostname

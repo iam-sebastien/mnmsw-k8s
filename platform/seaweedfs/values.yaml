@@ -64,12 +64,12 @@ filer:
     requests: { cpu: 250m, memory: 512Mi }
     limits: { memory: 1Gi }
 
-# The S3 API. Stateless, so two replicas behind one Service. Authentication is ON: the identities
+# The S3 API. Stateless; one replica behind the Service. Authentication is ON: the identities
 # (one access key per consumer, scoped to its own bucket) come from the Secret
 # `seaweedfs-s3-config`, a SealedSecret written by scripts/seal-s3-secrets.sh. No keys in git.
 s3:
   enabled: true
-  replicas: 2
+  replicas: 1
   enableAuth: true
   existingConfigSecret: seaweedfs-s3-config
   # Chart default is a hostPath under /storage on the node: root-owned, never cleaned up, and not

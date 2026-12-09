@@ -225,9 +225,9 @@ another control plane.
 
 | Worker | Hosts, among others | Why it is where it is in the order |
 |---|---|---|
-| wrk2 | homepage, one of two lab-dns, a Keycloak DB replica | fewest singletons |
-| wrk3 | one of two Traefik, the Argo CD ApplicationSet/Dex/Redis, Alertmanager 1 (single replica) | Traefik has a PDB, so never with wrk4 |
-| wrk4 | the Keycloak DB **primary**, one of two Traefik, the second lab-dns, Argo CD repo-server | promote a replica first |
+| wrk2 | homepage, a Keycloak DB replica | fewest singletons |
+| wrk3 | the Argo CD ApplicationSet/Dex/Redis, Alertmanager 1 (single replica) | (placement as of 2026-12-05; Traefik and lab-dns are now single pods with a loosened PDB (maxUnavailable 1), so check where they run before draining) |
+| wrk4 | the Keycloak DB **primary**, Argo CD repo-server | promote a replica first |
 | wrk1 | the **Tailscale subnet router**, the Argo CD application controller, Keycloak, Postgres, a Keycloak DB replica, Alertmanager 0 (single replica) | most singletons, so last |
 
 While wrk1 drains, the tailnet route to `10.10.10.200` and therefore every `*.lab.internal` name stops

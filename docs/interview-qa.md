@@ -177,8 +177,8 @@ stray Service took Traefik's address (S3).
 
 **Q29. Why `externalTrafficPolicy: Local`?**
 It keeps the real client IP and skips an extra hop. MetalLB then announces the address only from nodes
-that run a replica. It needs at least one replica per announcing node, which two replicas with a spread
-constraint provide.
+that run a replica. It needs a replica on an announcing node; Traefik is now a single replica, so the
+address follows the pod when it moves (a few seconds of outage during a drain).
 
 **Q30. How do you reach the cluster from outside the LAN?**
 D6. A Tailscale `Connector` advertises `10.10.10.100/32`, the control-plane endpoint my kubeconfig points
@@ -364,7 +364,7 @@ breaks, and I can tell you exactly where it is not production."
 | Addresses | `10.10.10.100` control-plane endpoint, `.200` Traefik, `.201` lab-dns, pool `.200` to `.220` |
 | Advertised routes | `10.10.10.100/32` and `10.10.10.200/29` |
 | MetalLB | v0.14.5 (annotation prefix `metallb.universe.tf/`) |
-| Keycloak | operator 26.8.2, 2 replicas. Postgres 17, 3 instances, synchronous replication |
+| Keycloak | operator 26.8.2, 1 instance. Postgres 17, 3 instances, synchronous replication |
 | Access tokens | 5 minutes. Brute-force lockout after 5 failures. Password policy: length 12 |
 | CA | ECDSA P-256 root, 10 years, renew 2 years before, `rotationPolicy: Never` |
 | Sealing key | renews every 30 days (`keyrenewperiod: 720h`), old keys kept |

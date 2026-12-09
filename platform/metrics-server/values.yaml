@@ -3,10 +3,13 @@
 # consumed by clusters/homelab/platform/metrics-server.yaml. (It is NOT a monitoring system: the
 # Prometheus stack in the observability phase is. This only answers "how much right now?".)
 
-replicas: 2
+# One replica. The PodDisruptionBudget is loosened to maxUnavailable 1 (minAvailable 1 on a single pod
+# would block drains of its node) and not removed, because Argo CD runs this app with prune off.
+replicas: 1
 podDisruptionBudget:
   enabled: true
-  minAvailable: 1
+  minAvailable: null
+  maxUnavailable: 1
 topologySpreadConstraints:
   - maxSkew: 1
     topologyKey: kubernetes.io/hostname

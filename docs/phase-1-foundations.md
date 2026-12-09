@@ -13,10 +13,10 @@ to it, and basic cluster metrics. This phase adds them, all as Argo CD Applicati
 | Application (wave) | Namespace | What it is | Why it is here |
 |---|---|---|---|
 | `sealed-secrets` (2) | `security-system` | Controller that decrypts `SealedSecret` objects | Secrets can live in a **public** repo as ciphertext only the cluster can open |
-| `cert-manager` (2) | `cert-manager` | Certificate controller, 2 replicas | Issues and renews every TLS certificate; no manual `openssl` |
-| `metrics-server` (2) | `kube-system` | Resource-metrics API, 2 replicas | `kubectl top`, HPAs, Grafana/Homepage node tiles |
+| `cert-manager` (2) | `cert-manager` | Certificate controller, 1 replica | Issues and renews every TLS certificate; no manual `openssl` |
+| `metrics-server` (2) | `kube-system` | Resource-metrics API, 1 replica | `kubectl top`, HPAs, Grafana/Homepage node tiles |
 | `cert-manager-config` (3) | `cert-manager` | Private CA: self-signed bootstrap -> root CA -> `lab-ca` ClusterIssuer | One issuer every Ingress can name |
-| `traefik` (3) | `traefik` | Ingress controller, 2 replicas, LoadBalancer `10.10.10.200` | The single front door; replaces the retired ingress-nginx |
+| `traefik` (3) | `traefik` | Ingress controller, 1 replica, LoadBalancer `10.10.10.200` | The single front door; replaces the retired ingress-nginx |
 | `lab-dns` (3) | `dns-system` | CoreDNS answering `*.lab.internal` -> `10.10.10.200`, LoadBalancer `10.10.10.201` | Names for the services, for browsers **and** pods |
 
 Also changed: `metallb-config` (pool `autoAssign: false`, so MetalLB assigns nothing
@@ -68,9 +68,13 @@ decision to one issuer.*
   security fixes). Traefik is maintained and speaks both Ingress and Gateway API.
 - **`externalTrafficPolicy: Local` on the LoadBalancers**: keeps the real client IP and avoids an
   extra hop; MetalLB then announces the address only from nodes that run a replica. Trade-off:
-  needs >=1 replica per announcing node, which 2 replicas + spread provides.
-- **2 replicas + PodDisruptionBudget + per-node spread** on everything in the traffic path,
-  so draining a node (upgrades) never takes the front door or DNS down.
+  needs >=1 replica on an announcing node; with one replica the address follows the pod when it moves.
+- **One replica and a loosened PodDisruptionBudget (`maxUnavailable: 1`)** on Traefik, lab-dns,
+  cert-manager and metrics-server (they were 2 replicas + `minAvailable: 1` + per-node spread). A
+  `minAvailable: 1` budget on a single pod would block every drain, so it was loosened (not deleted:
+  Argo CD prunes nothing here, a deleted budget would linger). Draining a node restarts these pods,
+  and the front door or DNS is down for a few seconds. Chosen on purpose to free memory; the cost is
+  no tolerance for a lost node.
 - **metrics-server uses `--kubelet-insecure-tls`**: kubeadm's kubelets serve self-signed
   certificates. Production fix is `serverTLSBootstrap: true` in the kubelet config plus approving
   the serving-certificate CSRs. That needs node access, so it's a documented, deliberate

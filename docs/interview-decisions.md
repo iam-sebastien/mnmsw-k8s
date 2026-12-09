@@ -93,8 +93,8 @@ should volunteer before they find it.
 
 ### D5. Traefik replacing ingress-nginx
 
-- **Chose:** Traefik, two replicas with a PodDisruptionBudget and one pod per node, as the single front
-  door. The Tailscale Ingresses stay for the things only I reach.
+- **Chose:** Traefik as the single front door (one replica now with a loosened PodDisruptionBudget: it
+  was two replicas with `minAvailable: 1` until memory was freed on purpose). The Tailscale Ingresses stay for the things only I reach.
 - **Rejected:** staying on ingress-nginx. The Kubernetes project retired it and maintenance ended
   in March 2026 (the announcement is linked in `platform/traefik/values.yaml`), so it gets no more
   security fixes. Tailscale Ingress alone (private and simple, but its `*.ts.net` names fail the
@@ -185,7 +185,7 @@ move to Kyverno only if I need mutation or reporting. I have not tried either on
 | Keycloak by operator, realm as code | The cluster, database and realm are objects reviewed in PRs. Cost: `KeycloakRealmImport` only creates, so later edits need another tool. |
 | Groups claim from a client-level mapper | The apps do not request a `groups` scope, and Keycloak rejects unknown scopes with `invalid_scope`. Cost: the mapper repeats per client (a YAML anchor shares it). |
 | `argocd-config` uses Server-Side Apply and owns six keys | Git owns only what it lists. The trap is in story S2. |
-| `externalTrafficPolicy: Local` on the LoadBalancers | Keeps the client IP and skips a hop. Cost: needs a replica on each announcing node, which 2 replicas plus spread provide. |
+| `externalTrafficPolicy: Local` on the LoadBalancers | Keeps the client IP and skips a hop. Cost: needs a replica on an announcing node; with Traefik at one replica the address follows the pod. |
 | MetalLB pool `autoAssign: false` | Addresses that DNS depends on never move. Cost: a Service that asks for an address by name still gets it (story S3). |
 | metrics-server runs with `--kubelet-insecure-tls` | kubeadm kubelets use self-signed certificates. A knowing shortcut. The fix is `serverTLSBootstrap` plus a CSR approver, which needs node access. |
 | Park Phase 3 instead of forcing it | Keeps the work in git, makes the stop durable, and is reversible. Cost: I run a platform with no monitoring (story S4). |

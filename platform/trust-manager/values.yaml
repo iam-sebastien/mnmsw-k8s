@@ -1,7 +1,7 @@
 # trust-manager (chart v0.26.0): distributes a CA certificate bundle to namespaces as a ConfigMap.
 # Used for ONE thing: copying the private CA's public certificate to workloads that must trust it
 # (Grafana -> Keycloak). The Bundle itself is platform/cert-manager-config/trust-bundle.yaml.
-replicaCount: 2            # leader-elected; a second replica keeps distribution going through a drain
+replicaCount: 1            # one replica: during a drain the bundle simply stops updating until it is back
 
 crds:
   enabled: true

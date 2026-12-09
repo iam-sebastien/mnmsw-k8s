@@ -12,7 +12,7 @@ metadata:
   labels:
     app.kubernetes.io/name: lab-dns
 spec:
-  replicas: 2
+  replicas: 1   # one pod; the PodDisruptionBudget below allows 1 unavailable so drains are not blocked
   selector:
     matchLabels:
       app.kubernetes.io/name: lab-dns
@@ -91,12 +91,15 @@ spec:
     - { name: dns-udp, port: 53, targetPort: dns-udp, protocol: UDP }
     - { name: dns-tcp, port: 53, targetPort: dns-tcp, protocol: TCP }
 ---
+# maxUnavailable 1, not minAvailable 1: with a single pod, minAvailable 1 would allow no disruption at
+# all and block every drain of its node. (Kept rather than deleted: Argo CD runs this app with prune
+# off, so a deleted budget would stay in the cluster in its old, blocking form.)
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
   name: lab-dns
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: lab-dns
