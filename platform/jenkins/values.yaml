@@ -91,6 +91,13 @@ controller:
         serverConfiguration:
           wellKnown:
             wellKnownOpenIDConfigurationUrl: https://keycloak.lab.internal/realms/homelab/.well-known/openid-configuration
+            # REQUIRED. Without it the plugin asks for EVERY scope in Keycloak's discovery document
+            # (organization, address, phone, offline_access, microprofile-jwt, service_account,
+            # kc-admin-api, ...), and Keycloak answers invalid_scope for each one the `jenkins` client
+            # does not have (found 2026-12-09: login failed right after the redirect, and Jenkins logged
+            # "Bad authentication response, error=invalid_scope"). `groups` is not a scope here: the client's
+            # own mapper puts it in the token (platform/identity-realm/realm-homelab.yaml).
+            scopesOverride: "openid profile email"
         userNameField: preferred_username
         fullNameFieldName: name
         emailFieldName: email
