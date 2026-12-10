@@ -10,9 +10,12 @@ protected by software at all: it is one host.
 > is the `kubeseal --recovery-unseal` flow in [Drill 1](#drill-1-restore-from-nothing-but-the-off-host-copies),
 > exercised on this Mac with a throwaway key (kubeseal v0.41.2); the real key was never touched. It builds
 > on [Phase 1](phase-1-foundations.md) and [Phase 2](phase-2-identity.md), and depends on
-> [Phase 3](phase-3-observability.md) for one thing, the in-cluster S3 store, which was **parked** and
-> then **removed on 2026-12-09** ([why](roadmap.md#parked-phase-3-observability)). Read every "S3" and
-> "SeaweedFS" below as "a backup target that does not exist yet"; it has to be off-cluster to count.
+> [Phase 3](phase-3-observability.md) for one thing, the in-cluster S3 store, which was **parked**,
+> then **removed on 2026-12-09** ([why](roadmap.md#parked-phase-3-observability)) and **brought back on
+> 2026-12-10 in a lean form**: one master, one volume server, one filer and one gateway on `longhorn-db`
+> volumes, manual sync, not synced yet (`platform/seaweedfs/values.yaml`). Where this page says "SeaweedFS" it
+> means that lean store; where it says three masters or about 60 GiB it describes the old one. It is
+> in-cluster, so it is a copy, not disaster recovery; a copy still has to leave the cluster to count.
 
 ## The constraint that shapes everything
 
@@ -21,9 +24,10 @@ etcd's mean WAL fsync is about **44 ms** (healthy is a few ms), and merely cold-
 SeaweedFS pods took control-plane IO pressure from **15% to 51%** in about 70 seconds and failed an
 apiserver `/readyz` once. Two consequences, and they sort every item below:
 
-1. **Anything that needs the S3 store is BLOCKED.** Longhorn backups to S3, CloudNativePG WAL
-archiving and Velero all write to SeaweedFS, which stays at zero replicas until the control-plane disks are
-SSD or NVMe. This document does not pretend otherwise.
+1. **Anything that needs the S3 store waits for it to be synced.** Longhorn backups to S3, CloudNativePG WAL
+archiving and Velero all write to SeaweedFS, which is in git but not synced: it starts only with the control
+plane calm and under a stop line, because the older, bigger copy of it took control-plane IO from 15% to 51%.
+This document does not pretend otherwise.
 2. **Anything that reads a lot of disk is GATED**, even when its target is off-host. A backup reads
 the same spindle etcd writes to. A backup procedure that makes the control plane flap is worse than having
 none.

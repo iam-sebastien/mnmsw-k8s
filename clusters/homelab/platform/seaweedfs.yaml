@@ -1,0 +1,41 @@
+# S3-compatible backup store (wave 4). Three sources: the chart, this repo's values, and `extras` (the sealed
+# S3 identities). Lean single-node layout, why and what it does NOT protect against: platform/seaweedfs/values.yaml.
+#
+# MANUAL sync, on purpose. The previous SeaweedFS on this cluster, three tiny masters alone, took control-plane
+# IO from 15% to 51% in about 70 seconds and failed an apiserver /readyz once, because the control-plane VMs
+# share one HDD with the workers. This one is four pods, not eight, and the cluster now carries far less
+# (monitoring, tracing and the databases namespace are gone), but "should be fine" is a claim, so:
+#   1. the sealed credentials must be merged first (scripts/seal-s3-secrets.sh), or the S3 gateway cannot start,
+#   2. sync with the control plane calm (etcd "took too long" in the tens per 30 s, /readyz ok),
+#   3. watch IO and /readyz while the pods start; stop line: scale to 0 if /readyz fails twice,
+#   4. check the gateway answers (docs/phase-4-resilience.md), then wire the first consumer (Longhorn backups).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: seaweedfs
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://seaweedfs.github.io/seaweedfs/helm
+      chart: seaweedfs
+      targetRevision: 4.56.0
+      helm:
+        valueFiles:
+          - $values/platform/seaweedfs/values.yaml
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      path: platform/seaweedfs/extras
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: storage-system
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true

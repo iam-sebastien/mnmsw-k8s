@@ -33,7 +33,7 @@ The rest is split so no file is over 500 lines:
 | Remote access: Tailscale operator, kube-apiserver ProxyGroup, subnet-router `Connector` | **LIVE** | `platform/tailscale*/` |
 | Resource metrics: metrics-server | **LIVE** (this is `kubectl top`, not monitoring) | `platform/metrics-server/` |
 | Observability: Prometheus, Alertmanager, Grafana, Loki, Jaeger | **REMOVED** on 2026-12-09, on purpose: the stack could not run beside the control plane on one shared HDD. SeaweedFS, Tempo and Alloy followed the same day, so nothing of it is left in git. No metrics, logs, traces or alerting | `docs/roadmap.md#parked-phase-3-observability` |
-| Backups and disaster recovery | **PLANNED** (Phase 4). Nothing built. The Longhorn backup target is a commented stub, the Keycloak database has no WAL archiving, there is no etcd snapshot job | `docs/roadmap.md`, `platform/longhorn/values.yaml` |
+| Backups and disaster recovery | **PLANNED** (Phase 4). Nothing running. A lean in-cluster SeaweedFS backup store is in git (manual sync, not synced yet) and the Longhorn backup target is still a commented stub, the Keycloak database has no WAL archiving, there is no etcd snapshot job | `docs/roadmap.md`, `platform/longhorn/values.yaml` |
 | Policy and hardening: admission policy engine, quotas, enforcing CNI, Argo CD notifications | **PLANNED** (Phase 5). Today there are Pod Security labels and CI checks only | `docs/roadmap.md`, `platform/namespaces/` |
 | CI server: Jenkins (non-root, Longhorn volume, `jenkins.lab.internal`) | **RUNNING** (synced 2026-12-06). Keycloak SSO, group-based permissions and a break-glass login are applied and proven by a green `smoke-test` build on an agent pod (2026-12-10), with a quota and limits on the `ci` namespace; the first SSO login failed with `invalid_scope` (the plugin asked for every scope Keycloak lists) and is fixed by `scopesOverride` in `platform/jenkins/values.yaml` | `platform/jenkins/`, `clusters/homelab/platform/jenkins.yaml` |
 | Artifact repository: Nexus Community Edition (one node, Longhorn volume, `nexus.lab.internal`) | **IN GIT, NOT SYNCED**. Not running; the licence acceptance and the admin password are first-login steps for a person | `platform/nexus/`, `clusters/homelab/platform/nexus.yaml` |
@@ -107,7 +107,7 @@ flowchart TB
     end
     CP --- WK
     subgraph plat["Platform, declared in git"]
-        GIT["Argo CD: root plus 27 Applications"]
+        GIT["Argo CD: root plus 28 Applications"]
         NET["MetalLB, Traefik, lab-dns, Tailscale Connector"]
         TLS["cert-manager, private CA, trust-manager"]
         SEC["Sealed Secrets"]
@@ -164,7 +164,7 @@ Points to be able to say about this picture:
 | 1 | rbac, prometheus-operator-crds (CRDs only, so ServiceMonitors from earlier components can land) |
 | 2 | metallb, tailscale, longhorn, sealed-secrets, cert-manager, metrics-server, cnpg-operator, keycloak-operator, trust-manager |
 | 3 | cert-manager-config, traefik, lab-dns, storage-classes, tailscale-subnet-router, homepage |
-| 4 | identity (Keycloak and Postgres) |
+| 4 | identity (Keycloak and Postgres), seaweedfs (manual) |
 | 5 | identity-realm (manual) |
 | 6 | argocd-config (manual) |
 

@@ -18,7 +18,7 @@ The full plan is five phases, each on its own branch and PR (you merge, Argo CD 
    [Parked: Phase 3 observability](#parked-phase-3-observability)).
    See [phase-3-observability.md](phase-3-observability.md).
 4. **Resilience**: Longhorn / Postgres / etcd backups, Velero, one restore drill. Design in
-   [phase-4-resilience.md](phase-4-resilience.md); nothing built, and there is no S3 store (SeaweedFS was removed on 2026-12-09), so the backup target is an open decision.
+   [phase-4-resilience.md](phase-4-resilience.md); nothing running yet. The backup store is back in git (2026-12-10) as a lean single-node SeaweedFS, manual sync and not synced yet. It is in-cluster, so it is a copy, not disaster recovery, until a copy leaves the cluster.
 5. **Hardening and delivery**: Kyverno (or native policy), quotas, Argo CD notifications, CI/CD, an enforcing
    CNI. Design in [phase-5-hardening.md](phase-5-hardening.md). The native admission policies are already
    in, in Warn/Audit mode: [policy.md](policy.md). Note that Kubernetes 1.34 reached end of life on

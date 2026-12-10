@@ -41,7 +41,7 @@ the adopted ones (`platform-namespaces`, `platform-rbac`, `metallb-config`, `tai
 [phase-1-foundations.md](phase-1-foundations.md)) and the Phase 2 ones (`cnpg-operator`,
 `keycloak-operator`, `storage-classes`, `identity`, `identity-realm`, `argocd-config`; see
 [phase-2-identity.md](phase-2-identity.md)) and the Phase 3 ones (`prometheus-operator-crds`,
-`trust-manager`; `seaweedfs`, `kube-prometheus-stack`, `loki`, `tempo` and `alloy` were removed on 2026-12-09; see
+`trust-manager`; `kube-prometheus-stack`, `loki`, `tempo` and `alloy` were removed on 2026-12-09, and `seaweedfs` was removed and re-added as a lean backup store on 2026-12-10; see
 [phase-3-observability.md](phase-3-observability.md)), plus seven added later: `lab-ingress` (the `lab.internal`
 front door of Proxmox, automated), `admission-policies` (native Warn/Audit policies, manual;
 see [policy.md](policy.md)), `jenkins` (CI server, manual), `nexus` (artifact repository, manual), `eck-operator` (the Elastic operator, manual) and `elastic` (Elasticsearch and Kibana, manual). It creates **Application objects only**. The adopted
