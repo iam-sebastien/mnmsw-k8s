@@ -1,0 +1,50 @@
+# Guardrails for the `ci` namespace, where Jenkins starts one pod per build and runs whatever a
+# Jenkinsfile asks for. Without them a runaway or malicious pipeline could request every CPU and byte of
+# memory on the workers and starve Keycloak, Argo CD and the control plane's neighbours. Both objects are
+# namespace-scoped and change nothing about pods that already run.
+#
+# Sizing (Jenkins controller + agents, values in platform/jenkins/values.yaml):
+#   controller  requests 250m / 1Gi    limits 2 / 2Gi
+#   agent pod   requests 250m / 512Mi  limits 1 / 1Gi     (one container, `jnlp`)
+# The quota leaves room for the controller plus about 5 builds at once. The Kubernetes plugin's own cap
+# (containerCap) is 10, so under load the cluster says no first: the plugin's pod create is refused with
+# "exceeded quota" and the build waits in the queue (expected behaviour, not yet observed here).
+#
+# Deliberately NOT here: a PodDisruptionBudget. Jenkins is a single replica, so a budget of minAvailable 1
+# would only block node drains and upgrades (the Longhorn drain problem in docs/k8s-upgrade.md).
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: ci
+  namespace: ci
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  hard:
+    pods: "10"
+    requests.cpu: "2"
+    requests.memory: 4Gi
+    limits.cpu: "8"
+    limits.memory: 8Gi
+    persistentvolumeclaims: "2"
+    requests.storage: 20Gi
+---
+# Defaults for containers that do not say what they need (a pipeline's own podTemplate often forgets), and
+# a ceiling per container. The defaults matter twice: the quota above refuses pods without limits, and
+# policy `require-requests-limits` (docs/policy.md) reports them. The ceiling equals the Jenkins
+# controller's own limit, so nothing in `ci` can ask for more than the biggest thing that runs there today.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: ci
+  namespace: ci
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  limits:
+    - type: Container
+      defaultRequest: { cpu: 100m, memory: 128Mi }
+      default: { cpu: 500m, memory: 512Mi }
+      max: { cpu: "2", memory: 2Gi }
+    - type: PersistentVolumeClaim
+      max: { storage: 10Gi }
