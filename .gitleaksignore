@@ -1,0 +1,75 @@
+# Reviewed false positives in the repository's HISTORY, found when the CI pipeline (Jenkinsfile,
+# images/ci-tools) began scanning every commit. The GitHub `secrets` job only scans the commits of a pull
+# request or push, so nothing had read the older ones. All 58 findings were reviewed one by one on
+# 2026-12-10 and none is a secret. Each line below is the exact fingerprint of one finding
+# (commit:file:rule:line; 57 lines cover the 58 findings, two being identical duplicates), so this file
+# exempts those findings and nothing else: a secret in any other
+# commit, file or line is still reported. The ids stay valid only while the history is not rewritten.
+#
+# Why a .gitleaksignore and not a second allowlist in .gitleaks.toml: gitleaks 8.30 refuses a config that has
+# both `[allowlist]` and `[[allowlists]]`, and the GitHub action runs gitleaks 8.24, which does not know
+# `[[allowlists]]` at all. This file is read by every version.
+
+# 55 Jenkins plugin pins (`- <plugin>:<version>`) from the three 2026-12-06 commits, when the plugin list was
+# inline in platform/jenkins/values.yaml. The `generic-api-key` rule read plugin names such as `oic-auth` as keys.
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:48
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:49
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:51
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:52
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:54
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:56
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:57
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:59
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:63
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:66
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:69
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:73
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:76
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:78
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:80
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:81
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:85
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:86
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:87
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:88
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:89
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:100
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:101
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:102
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:105
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:110
+3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3:platform/jenkins/values.yaml:generic-api-key:117
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:48
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:49
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:51
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:52
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:54
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:56
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:57
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:59
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:63
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:66
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:69
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:73
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:76
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:78
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:80
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:81
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:85
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:86
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:87
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:88
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:89
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:100
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:101
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:102
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:105
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:110
+89ce82b02ed37b34e0f75759dc2dfc798759c0f6:platform/jenkins/values.yaml:generic-api-key:117
+c4afb666a9bf0c14152db223333e701b50dd2c24:platform/jenkins/values.yaml:generic-api-key:42
+
+# 3 findings (2 fingerprints): placeholder credentials in archived tutorial material (commit 05d7c6c, 2026-12-05). The two values
+# are base64 of `admin@example.com` and `SomeSecurePassword`, as the file's own comments say; nothing outside
+# archive/ references it.
+05d7c6c211ec3bdb9f522695b4b5b5bad3d9bc9a:archive/kustomize-study/components/db/db-ui/pgadmin/pgadmin-secret.yaml:generic-api-key:8
+05d7c6c211ec3bdb9f522695b4b5b5bad3d9bc9a:archive/kustomize-study/components/db/db-ui/pgadmin/pgadmin-secret.yaml:kubernetes-secret-yaml:2
