@@ -61,18 +61,6 @@
         href: "{{HOMEPAGE_VAR_KEYCLOAK_URL}}"
         description: single sign-on
 
-# Prometheus, Alertmanager, Grafana, Loki and Jaeger were removed (docs/roadmap.md); so was the Tempo tile,
-# whose only way in was Grafana. What is left under Logging is the Elastic pair.
-- Logging:
-    - Elasticsearch:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/elasticsearch/default.svg
-        href: "{{HOMEPAGE_VAR_ELASTICSEARCH_URL}}"
-        description: search engine, in Kibana
-    - Kibana:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/kibana/default.svg
-        href: "{{HOMEPAGE_VAR_KIBANA_URL}}"
-        description: dashboards
-
 - Media:
     # Not deployed. Uncomment and set HOMEPAGE_VAR_PLEX_URL in homepage.env once it exists.
     # - peakcut:

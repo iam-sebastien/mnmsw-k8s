@@ -148,12 +148,11 @@ All three namespaces already exist and are empty.
    `ServerSideApply=true` in `syncOptions` (its CRDs are too large for client-side apply), put
    Prometheus/Grafana on Longhorn PVCs, expose Grafana with an `ingressClassName: tailscale`
    Ingress like homepage's. Send alerts somewhere you'll see them (ntfy, Discord, email).
-3. **Loki + Grafana Alloy** into `logging`. Prefer this to the Elasticsearch/Kibana tiles in
-   your homepage layout: ELK is heavy for four workers, and Promtail (Loki's old agent) is
-   end-of-life, so use Alloy. Elasticsearch and Kibana are in git anyway (`platform/eck-operator`,
-   `platform/elastic`; one node, manual-sync, not synced), because the Homepage tiles are the deploy
-   backlog. They are the heaviest thing in it, so they wait for the disk caps, and nothing ships logs
-   into them yet.
+3. **Loki + Grafana Alloy** into `logging`. Prefer this to ELK: Elasticsearch and Kibana are heavy
+   for four workers, and Promtail (Loki's old agent) is end-of-life, so use Alloy. The ECK operator,
+   Elasticsearch and Kibana were in git for a while (one node, manual-sync, never synced, nothing
+   shipped logs into them) and were removed on 2026-12-10 with their Homepage tiles, so ELK would be a
+   fresh install under the stop line.
 4. **Tracing** (Tempo or Jaeger) once an app emits traces. Both were removed on 2026-12-09, so this
    would be a fresh install under the stop line.
 

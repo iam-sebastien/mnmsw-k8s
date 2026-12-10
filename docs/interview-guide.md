@@ -37,7 +37,6 @@ The rest is split so no file is over 500 lines:
 | Policy and hardening: admission policy engine, quotas, enforcing CNI, Argo CD notifications | **PLANNED** (Phase 5). Today there are Pod Security labels and CI checks only | `docs/roadmap.md`, `platform/namespaces/` |
 | CI server: Jenkins (non-root, Longhorn volume, `jenkins.lab.internal`) | **RUNNING** (synced 2026-12-06). Keycloak SSO, group-based permissions and a break-glass login are applied and proven by a green `smoke-test` build on an agent pod (2026-12-10), with a quota and limits on the `ci` namespace; the first SSO login failed with `invalid_scope` (the plugin asked for every scope Keycloak lists) and is fixed by `scopesOverride` in `platform/jenkins/values.yaml` | `platform/jenkins/`, `clusters/homelab/platform/jenkins.yaml` |
 | Artifact repository: Nexus Community Edition (one node, Longhorn volume, `nexus.lab.internal`) | **IN GIT, NOT SYNCED**. Not running; the licence acceptance and the admin password are first-login steps for a person | `platform/nexus/`, `clusters/homelab/platform/nexus.yaml` |
-| Search and dashboards: ECK operator, Elasticsearch and Kibana (one node, mmap off, `kibana.lab.internal`) | **IN GIT, NOT SYNCED**. Not running, and nothing ships logs or traces into it yet. Waits for the disk caps | `platform/eck-operator/`, `platform/elastic/`, `clusters/homelab/platform/elastic.yaml` |
 | CI/CD delivery of microservices (`services/`) | Disabled. Not wired into `clusters/homelab/` | `clusters/homelab/kustomization.yaml` |
 
 ### Claims I can make, and claims I should not make
@@ -147,12 +146,12 @@ Points to be able to say about this picture:
 - **Helm for third-party software, Kustomize for my own manifests.** For Helm, the chart comes from
   the vendor at a pinned version and the values live in this repo (multi-source Application with
   `$values/...`).
-- **Automated vs manual.** In git today, 14 of 33 Applications are manual-sync: the adopted ones that
+- **Automated vs manual.** In git today, 12 of 29 Applications are manual-sync: the adopted ones that
   needed a diff review first (`namespaces`, `rbac`, `metallb`, `tailscale`, `tailscale-subnet-router`,
   `homepage`), the two that need a human step first (`identity-realm`, `argocd-config`), the native
-  admission policies (`admission-policies`, which only warn), and four that are image pulls or heavy installs on the shared HDD, synced by hand when the control plane is
-  calm: `jenkins` (~300 MiB), `nexus` (~480 MiB), `eck-operator` (large CRDs) and `elastic`
-  (Elasticsearch and Kibana, about 1.3 GiB of images, the heaviest of all).
+  admission policies (`admission-policies`, which only warn), and two that are image pulls or heavy installs on the shared HDD, synced by hand when the control plane is
+  calm: `jenkins` (~300 MiB) and `nexus` (~480 MiB). (`eck-operator` and `elastic`, the heaviest of
+  all at about 1.3 GiB of images, were removed on 2026-12-10.)
 - **Waves order creation, not health.** The root app creates Application objects in wave order, but
   it does not wait for a child to be Healthy. What makes that safe is that every Application retries
   (5 attempts, 30 s doubling to 5 min, about 12 minutes in all).

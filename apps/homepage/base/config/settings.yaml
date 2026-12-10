@@ -41,10 +41,6 @@ layout:
     header: true
     style: row
     columns: 4
-  Logging:
-    header: true
-    style: row
-    columns: 4
   Deployed Services:
     header: true
     style: row
