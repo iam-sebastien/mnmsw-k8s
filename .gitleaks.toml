@@ -2,7 +2,7 @@
 title = "mnmsw-k8s"
 
 [extend]
-# Keep every default rule; the allowlist below only removes one known false positive.
+# Keep every default rule; the allowlists below only remove known false positives.
 useDefault = true
 
 [allowlist]
@@ -27,3 +27,32 @@ regexTarget = "line"
 regexes = [
   '''^\s*[A-Za-z0-9_.-]+:\s+Ag[A-Za-z0-9+/=]{500,}\s*$''',
 ]
+
+# HISTORICAL false positives. They surfaced when the CI pipeline (Jenkinsfile, images/ci-tools) began scanning
+# the WHOLE git history: the GitHub `secrets` job only scans the commits of a pull request or push, so nothing
+# had ever read the older commits. All 58 findings were reviewed one by one (2026-12-10) and none is a secret.
+# Each entry below exempts ONE past change to ONE file, by commit, path and (for the first) line shape, all
+# three required together (`condition = "AND"`). It does not exempt anything new: a secret in any other commit,
+# or in any other file of these commits, is still reported. The commit ids stay valid only while the history is
+# not rewritten; squashing it again would need this list redone (and would drop the findings with it).
+[[allowlists]]
+description = "Jenkins plugin pins when the plugin list was inline in platform/jenkins/values.yaml (3 commits, 2026-12-06; 55 findings)"
+condition = "AND"
+commits = [
+  "c4afb666a9bf0c14152db223333e701b50dd2c24",
+  "3245c5f24ef19d1dc25ae8a08fe8f0b52945cdf3",
+  "89ce82b02ed37b34e0f75759dc2dfc798759c0f6",
+]
+paths = ['''^platform/jenkins/values\.yaml$''']
+# Only a list item of the form `- <plugin-name>:<version>` (optionally followed by a comment), which is what
+# `generic-api-key` mistook for a key because plugin names contain `auth` or `token`.
+regexTarget = "line"
+regexes = ['''^\s*- [a-z][a-z0-9-]*:[0-9][A-Za-z0-9._+-]*(\s+#.*)?\s*$''']
+
+[[allowlists]]
+description = "Placeholder credentials in archived tutorial material, archive/kustomize-study (commit 05d7c6c, 2026-12-05; 3 findings)"
+# The two values are base64 of `admin@example.com` and `SomeSecurePassword`, as the file's own comments say, and
+# nothing outside archive/ references the file.
+condition = "AND"
+commits = ["05d7c6c211ec3bdb9f522695b4b5b5bad3d9bc9a"]
+paths = ['''^archive/kustomize-study/components/db/db-ui/pgadmin/pgadmin-secret\.yaml$''']
