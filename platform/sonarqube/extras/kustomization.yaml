@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Extra objects for the sonarqube Application (its third source): the database, and the monitoring passcode the
+# chart insists on (sealed by scripts/seal-sonarqube-secrets.sh). The namespace is set inside the SealedSecret,
+# which is why this has no `namespace:`. SonarQube will not start until that Secret exists.
+resources:
+  - sonarqube-db.yaml
+  - sonarqube-monitoring.sealed.yaml
