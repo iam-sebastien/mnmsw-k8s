@@ -27,8 +27,9 @@
 # Community Edition has usage limits on components and requests per day; check Sonatype's current figures
 # before relying on it for anything beyond a lab. Its own namespace, not `ci`: that namespace's quota
 # (sized for Jenkins and its build pods) would refuse Nexus's 20 Gi volume and leave no room for builds.
-# The volume is in the nightly Longhorn backup (see platform/nexus/statefulset.yaml). Keycloak SSO and
-# Jenkins publishing are follow-ups.
+# The volume is in the nightly Longhorn backup (see platform/nexus/statefulset.yaml). Jenkins publishing is
+# wired in git and off until the Secret ci/nexus-deployer exists (docs/roadmap.md, scripts/publish-to-nexus.sh).
+# Keycloak SSO is a follow-up.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

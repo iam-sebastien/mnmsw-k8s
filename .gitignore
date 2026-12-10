@@ -35,3 +35,6 @@ lab-ca.crt
 # framework's data directory. validate.sh also skips ./.claude/ so worktree copies are not rendered.
 /.claude/worktrees/
 /.claude-flow/
+
+# Build output of scripts/package-manifests.sh (Jenkins builds it per commit; Nexus keeps it)
+dist/
