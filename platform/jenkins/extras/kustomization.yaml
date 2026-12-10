@@ -4,6 +4,8 @@ kind: Kustomization
 # Extra objects for the jenkins Application (its third source). The admin login is sealed by
 # scripts/seal-jenkins-secrets.sh; the namespace is set inside the SealedSecret, which is why this
 # has no `namespace:`. Jenkins will not start until the Secret exists.
+# nexus-deployer.sealed.yaml (made by scripts/seal-nexus-deployer.sh, and listed below by it) is the one
+# optional Secret: build pods mount it if it exists, and the publish stage skips if not.
 resources:
   - jenkins-admin.sealed.yaml
   - jenkins-sso.sealed.yaml

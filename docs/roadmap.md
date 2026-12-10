@@ -227,7 +227,9 @@ script. To switch it on you need:
   render and schema check, secret scan) on every new commit to `main` and nightly. The tools image is
   published (public on ghcr) and Jenkins was synced on 2026-12-10, so the job exists in the cluster (created
   from git at 02:27 UTC); its first build is not yet confirmed. GitHub Actions still gates pull requests;
-  Jenkins only sees `main`. Still to do: monitoring, and Nexus wiring (publishing something, not just checking).
+  Jenkins only sees `main`. Each build now also packages the repository's rendered manifests into one
+  tarball per commit (`scripts/package-manifests.sh`) and, once a credential exists, publishes it to Nexus
+  (below). Still to do: monitoring.
   Nexus Community Edition is the chosen artifact repository (decided 2026-12-10, no JFrog Artifactory).
   It is running since 2026-12-10 (`platform/nexus`, vendor image and a StatefulSet, because Sonatype's
   single-instance chart is deprecated; a manual-sync Application, one node). Its first start, the heaviest
@@ -236,8 +238,22 @@ script. To switch it on you need:
   re-sync, restart or re-pull of Nexus carries the same risk. It has its own namespace, `artifacts`, with
   a quota and limits (`platform/namespaces/artifacts-guardrails.yaml`): in `ci` the quota would have refused
   its volume and left no room for builds. Its volume is in the nightly backup (first run pending). The first
-  login (admin password, licence acceptance, anonymous access off) is a person's step; no repository is
-  configured and nothing publishes to it yet.
+  login (admin password, licence acceptance, anonymous access off) is a person's step.
+  **Publishing from Jenkins is in git but off until a credential exists.** The `Publish to Nexus` stage runs
+  `scripts/publish-to-nexus.sh` (upload, download again, compare the bytes; the repository is write-once) only
+  when the Secret `ci/nexus-deployer` exists; without it the stage says it skipped and the build stays green.
+  The Secret is mounted into the build pod's `tools` container as a netrc file, optional, so it is not a
+  Jenkins credential and the controller needs no change. To turn it on: (1) in Nexus, as admin, create a raw
+  hosted repository `manifests` with "Allow redeploy" disabled, a role holding only
+  `nx-repository-view-raw-manifests-{browse,read,add,edit}`, and a user `jenkins` with that role; (2) run
+  `scripts/seal-nexus-deployer.sh` (it asks for that user and password, shows and stores nothing in clear),
+  commit the sealed file in a PR; (3) after the merge, sync only that object of the manual `jenkins`
+  Application (agent pods read the Secret when they start; no restart). The traffic is plain http inside the
+  cluster (no DNS name or CA trust needed), so the password crosses the pod network unencrypted: acceptable in
+  a lab, and the first thing to change when the pod network is not trusted. Tested against a local stand-in
+  for Nexus (every branch of the script, and that the password never reaches a `bash -x` trace); the first
+  run against the real Nexus is the first build after the Secret exists. Anonymous read access was still on
+  when this was written.
 
 Enable `clusters/homelab/services` one environment at a time, dev first.
 

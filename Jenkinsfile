@@ -7,6 +7,12 @@
 // image tag is derived from its Dockerfile (scripts/ci-tools-image-tag.sh); scripts/validate.sh fails if
 // this file names another one. It runs as uid 1000 with no privileges and states requests and limits, which
 // the cluster's admission policies and the `ci` quota ask for.
+//
+// After the checks it packages what the repository deploys (scripts/package-manifests.sh: the rendered
+// kustomizations plus a MANIFEST.txt, one tarball per commit) and, when a credential exists, publishes it to
+// Nexus (scripts/publish-to-nexus.sh). The credential is the Secret `nexus-deployer`, mounted as a file into
+// the `tools` container only, and OPTIONAL: without it the pod still starts and the publish stage says it
+// skips. It is not a Jenkins credential, so it is not in the Jenkins home and the controller needs no change.
 pipeline {
   agent {
     kubernetes {
@@ -21,6 +27,12 @@ spec:
     runAsGroup: 1000
     fsGroup: 1000
     seccompProfile: { type: RuntimeDefault }
+  volumes:
+    - name: nexus-deployer
+      secret:
+        secretName: nexus-deployer
+        optional: true
+        defaultMode: 0440
   containers:
     - name: jnlp
       image: docker.io/jenkins/inbound-agent:3396.ve02b_5cde31b_2-5-jdk25
@@ -37,6 +49,8 @@ spec:
       securityContext:
         allowPrivilegeEscalation: false
         capabilities: { drop: [ALL] }
+      volumeMounts:
+        - { name: nexus-deployer, mountPath: /run/nexus-deployer, readOnly: true }
 '''
     }
   }
@@ -62,6 +76,21 @@ spec:
     }
     stage('Secret scan over the git history') {
       steps { sh 'gitleaks git --verbose --redact --no-banner --config .gitleaks.toml .' }
+    }
+    stage('Package the manifests') {
+      steps { sh './scripts/package-manifests.sh dist' }
+    }
+    stage('Publish to Nexus') {
+      steps {
+        script {
+          // The bundle is only published once the Secret exists; until then this is a visible no-op.
+          if (sh(returnStatus: true, script: 'test -r /run/nexus-deployer/netrc') == 0) {
+            sh 'for f in dist/mnmsw-k8s-manifests-*.tar.gz; do ./scripts/publish-to-nexus.sh "$f"; done'
+          } else {
+            echo 'SKIPPED: no Secret ci/nexus-deployer, so nothing is published. The bundle was built and checked; see scripts/seal-nexus-deployer.sh.'
+          }
+        }
+      }
     }
   }
 }
