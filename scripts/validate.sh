@@ -99,5 +99,18 @@ else
   note "ok   jenkins plugins.txt every line is a name:version plugin pin ($(wc -l < images/jenkins-controller/plugins.txt | tr -d ' ') plugins)"
 fi
 
+# 7. The Jenkinsfile must name the CI tools image whose tag is derived from images/ci-tools/Dockerfile, for the
+#    same reason as check 5: otherwise a tool bump is merged while the pipeline keeps asking for the old image.
+if want=$(scripts/ci-tools-image-tag.sh 2>&1); then
+  if grep -qF "ghcr.io/iam-sebastien/ci-tools:$want" Jenkinsfile; then
+    note "ok   ci-tools image tag in the Jenkinsfile matches images/ci-tools ($want)"
+  else
+    note "FAIL ci-tools image tag: the Jenkinsfile must use ghcr.io/iam-sebastien/ci-tools:$want"
+    note "       (run scripts/ci-tools-image-tag.sh after changing images/ci-tools/Dockerfile)"; fail=1
+  fi
+else
+  note "FAIL ci-tools image tag: $want"; fail=1
+fi
+
 [ "$fail" -eq 0 ] && note "ALL CHECKS PASSED" || note "CHECKS FAILED"
 exit "$fail"

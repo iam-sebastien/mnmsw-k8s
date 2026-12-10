@@ -213,11 +213,16 @@ script. To switch it on you need:
   pins `scopesOverride: "openid profile email"`. A user also has to exist in Keycloak and be in
   `jenkins-admins`; until then the `breakglass` login is the way in. The order of steps is in
   `clusters/homelab/platform/jenkins.yaml`. A `smoke-test` job is declared as code (Job DSL plugin, JCasC
-  `jobs:`), so it survives losing the home volume, which has no backup yet; it starts one agent pod, runs
+  `jobs:`), so it survives losing the home volume (which now has a nightly backup declared, first run pending); it starts one agent pod, runs
   three steps and deletes the pod, and ran green on 2026-12-10 (first run: agent pod up in about a minute, mostly the image pull, connected
   and deleted afterwards), so SSO and the whole agent path are proven. The `ci` namespace has a
-  ResourceQuota and a LimitRange (`platform/namespaces/ci-guardrails.yaml`). Still to do: backups for the
-  Jenkins volume, monitoring, and the Nexus/pipeline wiring. Nexus Community Edition
+  ResourceQuota and a LimitRange (`platform/namespaces/ci-guardrails.yaml`). A second job, `mnmsw-k8s-ci`, is
+  in git (`Jenkinsfile`): an agent pod with a pinned tools image (`images/ci-tools`, built and tested by
+  `.github/workflows/ci-tools-image.yaml`) runs the repository's own checks (manifest policies, Helm chart
+  render and schema check, secret scan) on every new commit to `main` and nightly. It exists in the cluster
+  only after the tools image is published and Jenkins is synced. GitHub Actions still gates pull requests;
+  Jenkins only sees `main`. Still to do: monitoring, and Nexus wiring (publishing something, not just checking).
+  Nexus Community Edition
   is in git too (`platform/nexus`, vendor image and a StatefulSet, because Sonatype's single-instance chart
   is deprecated), manual-sync and not synced; it is the heaviest image in the backlog, so it waits for the
   disk caps.
