@@ -24,7 +24,6 @@ spec:
     - https://grafana.github.io/helm-charts
     - https://grafana-community.github.io/helm-charts
     - https://charts.jenkins.io
-    - https://helm.elastic.co
     - https://jaegertracing.github.io/helm-charts
     - https://seaweedfs.github.io/seaweedfs/helm
   destinations:
