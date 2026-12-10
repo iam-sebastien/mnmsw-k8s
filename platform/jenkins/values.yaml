@@ -166,6 +166,31 @@ controller:
                   }
                 }
               }
+      repo-ci-job: |
+        jobs:
+          - script: |
+              pipelineJob('mnmsw-k8s-ci') {
+                description('CI for this repository: manifests and repo policies, Helm chart render and schema check, secret scan. The pipeline is the Jenkinsfile in the repo; it runs on an agent pod.')
+                logRotator { numToKeep(20) }
+                triggers {
+                  // Poll for new commits on main (GitHub cannot reach a webhook into the lab), and run once a
+                  // night anyway: it is the check that a chart repository or a CRD schema did not move.
+                  scm('H/5 * * * *')
+                  cron('H 3 * * *')
+                }
+                definition {
+                  cpsScm {
+                    scm {
+                      git {
+                        remote { url('https://github.com/iam-sebastien/mnmsw-k8s.git') }
+                        branch('*/main')
+                      }
+                    }
+                    scriptPath('Jenkinsfile')
+                    lightweight(true)
+                  }
+                }
+              }
 
   # Jenkins calls keycloak.lab.internal over TLS signed by the private CA, which the JDK does not know.
   # trust-manager puts that CA in ConfigMap `lab-ca` (the `ci` namespace carries the inject label). This

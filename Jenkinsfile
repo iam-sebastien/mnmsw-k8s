@@ -1,0 +1,67 @@
+// CI for this repository, run by the in-cluster Jenkins (job `mnmsw-k8s-ci`, defined as code in
+// platform/jenkins/values.yaml). It runs the same checks as the GitHub `validate` workflow, on the commits
+// that reach `main`, on an agent pod in the `ci` namespace that exists only for the length of the run.
+//
+// The pod has two containers: `jnlp` (the Jenkins agent, the image the chart already uses) and `tools`
+// (images/ci-tools: kubectl, helm, kubeconform, gitleaks, ruby, git), which runs every step. The tools
+// image tag is derived from its Dockerfile (scripts/ci-tools-image-tag.sh); scripts/validate.sh fails if
+// this file names another one. It runs as uid 1000 with no privileges and states requests and limits, which
+// the cluster's admission policies and the `ci` quota ask for.
+pipeline {
+  agent {
+    kubernetes {
+      defaultContainer 'tools'
+      yaml '''
+apiVersion: v1
+kind: Pod
+spec:
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: jnlp
+      image: docker.io/jenkins/inbound-agent:3396.ve02b_5cde31b_2-5-jdk25
+      resources:
+        requests: { cpu: 100m, memory: 256Mi }
+        limits: { cpu: 500m, memory: 512Mi }
+    - name: tools
+      image: ghcr.io/iam-sebastien/ci-tools:1.34.13-c7807ded6a47
+      command: ["sleep"]
+      args: ["infinity"]
+      resources:
+        requests: { cpu: 250m, memory: 512Mi }
+        limits: { cpu: "1", memory: 1Gi }
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: { drop: [ALL] }
+'''
+    }
+  }
+
+  options {
+    timeout(time: 25, unit: 'MINUTES')
+    disableConcurrentBuilds()
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+  }
+
+  stages {
+    stage('Checkout') {
+      steps {
+        checkout scm
+        sh 'git log -1 --format="%h %an: %s"'
+      }
+    }
+    stage('Manifests and repo policies') {
+      steps { sh './scripts/validate.sh' }
+    }
+    stage('Helm charts render and validate') {
+      steps { sh './scripts/render-charts.sh' }
+    }
+    stage('Secret scan over the git history') {
+      steps { sh 'gitleaks git --redact --no-banner --config .gitleaks.toml .' }
+    }
+  }
+}

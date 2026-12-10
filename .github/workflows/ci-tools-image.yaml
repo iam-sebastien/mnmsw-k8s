@@ -1,0 +1,113 @@
+name: ci-tools-image
+
+# Builds the CI tools image (images/ci-tools: kubectl, helm, kubeconform, gitleaks, ruby, git) that the Jenkins
+# agent pod for the repository's own pipeline (the Jenkinsfile) runs its steps in, and publishes it to ghcr.io.
+#   pull request: build, TEST, and stop. Nothing is pushed.
+#   push to main / manual run: build, test, and push ghcr.io/iam-sebastien/ci-tools:<tag>.
+# <tag> is derived from the Dockerfile (scripts/ci-tools-image-tag.sh), the same tag the Jenkinsfile names, and
+# a tag that already exists is never overwritten.
+#
+# The test is the point of building it here: the image runs the repository's real checks against this checkout,
+# the same three commands as the Jenkinsfile stages, so an image that cannot do the job never gets published.
+on:
+  pull_request:
+    paths:
+      - images/ci-tools/**
+      - scripts/ci-tools-image-tag.sh
+      - scripts/validate.sh
+      - scripts/render-charts.sh
+      - Jenkinsfile
+      - .github/workflows/ci-tools-image.yaml
+  push:
+    branches: [main]
+    paths:
+      - images/ci-tools/**
+      - scripts/ci-tools-image-tag.sh
+      - .github/workflows/ci-tools-image.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/iam-sebastien/ci-tools
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write   # GITHUB_TOKEN may push to this repository's own package; nothing else
+    steps:
+      # Full history: the secret scan reads every commit, as it does in the pipeline.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute the tag
+        id: tag
+        run: echo "tag=$(./scripts/ci-tools-image-tag.sh)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to ghcr.io
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The tag is a content hash, so an existing tag IS this image: do not rebuild it into a byte-different copy.
+      - name: Does the tag already exist?
+        id: exists
+        if: github.event_name != 'pull_request'
+        run: |
+          if docker buildx imagetools inspect "$IMAGE:${{ steps.tag.outputs.tag }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "$IMAGE:${{ steps.tag.outputs.tag }} is already published; not rebuilding."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build (into the local Docker, nothing pushed yet)
+        if: steps.exists.outputs.exists != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: images/ci-tools
+          load: true
+          tags: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=Tools for the repository CI pipeline: kubectl, helm, kubeconform, gitleaks, ruby, git
+          provenance: false
+          sbom: false
+
+      # Run as the runner's own uid (the bind-mounted checkout is theirs), HOME on a writable path. The three
+      # commands are the Jenkinsfile's stages; keep them identical.
+      - name: Test - the image runs the repository's real checks
+        if: steps.exists.outputs.exists != 'true'
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD:/work" -w /work \
+            "$IMAGE:${{ steps.tag.outputs.tag }}" \
+            bash -euo pipefail -c '
+              kubectl version --client; helm version --short; kubeconform -v; gitleaks version; ruby -v; git --version
+              ./scripts/validate.sh
+              ./scripts/render-charts.sh
+              gitleaks git --redact --no-banner --config .gitleaks.toml .
+            '
+
+      - name: Push
+        if: github.event_name != 'pull_request' && steps.exists.outputs.exists != 'true'
+        run: docker push "$IMAGE:${{ steps.tag.outputs.tag }}"
+
+      - name: Summary
+        run: |
+          {
+            echo "### CI tools image"
+            echo "- tag: \`${{ steps.tag.outputs.tag }}\`"
+            echo "- event: ${{ github.event_name }} (images are pushed only outside pull requests)"
+            echo "- the Jenkinsfile must name \`$IMAGE:${{ steps.tag.outputs.tag }}\` (scripts/validate.sh checks it)"
+            echo "- after the first push, make the package public once: GitHub profile, Packages, ci-tools, Package settings, Change visibility"
+          } >> "$GITHUB_STEP_SUMMARY"
