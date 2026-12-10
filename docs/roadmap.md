@@ -212,7 +212,10 @@ script. To switch it on you need:
   discovery document and Keycloak answers `invalid_scope` for the ones the client lacks, so the config now
   pins `scopesOverride: "openid profile email"`. A user also has to exist in Keycloak and be in
   `jenkins-admins`; until then the `breakglass` login is the way in. The order of steps is in
-  `clusters/homelab/platform/jenkins.yaml`. Still to do: the Nexus/pipeline wiring. Nexus Community Edition
+  `clusters/homelab/platform/jenkins.yaml`. A `smoke-test` job is declared as code (Job DSL plugin, JCasC
+  `jobs:`), so it survives losing the home volume, which has no backup yet; it starts one agent pod, runs
+  three steps and deletes the pod, and is the first proof that a build can run at all. Still to do: run it,
+  backups for the Jenkins volume, a quota for the `ci` namespace, and the Nexus/pipeline wiring. Nexus Community Edition
   is in git too (`platform/nexus`, vendor image and a StatefulSet, because Sonatype's single-instance chart
   is deprecated), manual-sync and not synced; it is the heaviest image in the backlog, so it waits for the
   disk caps.

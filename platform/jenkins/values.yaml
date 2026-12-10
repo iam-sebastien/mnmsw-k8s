@@ -12,7 +12,7 @@ controller:
   image:
     registry: ghcr.io
     repository: iam-sebastien/jenkins-controller
-    tag: "2.580.3-ec14c3893c8f"
+    tag: "2.580.3-e8be84808126"
     # The chart default is Always: a registry round trip on every start. The tag is immutable (content
     # hash), so IfNotPresent is safe and avoids a pull on a cluster whose workers share one HDD.
     pullPolicy: IfNotPresent
@@ -127,6 +127,45 @@ controller:
                 - Overall/Read
                 - Job/Read
                 - View/Read
+    # Jobs as code. Jenkins' home volume holds job definitions, but it is the one piece of state with no
+    # backup yet (docs/roadmap.md, Phase 4), so a job made by hand in the UI would be lost with the volume. A job
+    # declared here (Job DSL plugin, `jobs:` root element of JCasC) is recreated from git on every start.
+    #
+    # `smoke-test` proves the whole build path end to end, and nothing else: a pod is created from the "default"
+    # template (the label comes from the chart: <release>-jenkins-agent), connects back on port 50000, runs
+    # steps, and is deleted. Run it by hand with "Build Now" after logging in; it has no trigger. The pipeline
+    # runs in the Groovy sandbox. Real pipelines belong in their own repositories as Jenkinsfiles; this one is
+    # kept inline because it has nothing to check out.
+    configScripts:
+      smoke-test-job: |
+        jobs:
+          - script: |
+              pipelineJob('smoke-test') {
+                description('Proves that a build can run: starts an agent pod, runs three steps, deletes the pod. Manual only.')
+                logRotator { numToKeep(10) }
+                definition {
+                  cps {
+                    sandbox(true)
+                    script('''
+                      pipeline {
+                        agent { label 'jenkins-jenkins-agent' }
+                        options { timeout(time: 5, unit: 'MINUTES') }
+                        stages {
+                          stage('Where am I') {
+                            steps { sh 'hostname; id; uname -m; java -version 2>&1 | head -1; git --version' }
+                          }
+                          stage('Workspace is writable') {
+                            steps { sh 'echo smoke-test-ok > result.txt && cat result.txt' }
+                          }
+                          stage('Result') {
+                            steps { echo 'An agent pod started, connected, ran its steps and will now be deleted.' }
+                          }
+                        }
+                      }
+                    ''')
+                  }
+                }
+              }
 
   # Jenkins calls keycloak.lab.internal over TLS signed by the private CA, which the JDK does not know.
   # trust-manager puts that CA in ConfigMap `lab-ca` (the `ci` namespace carries the inject label). This
