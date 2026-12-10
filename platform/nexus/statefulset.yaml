@@ -79,11 +79,20 @@ spec:
             - { name: nexus-data, mountPath: /nexus-data }
   # Nexus's only state (config, database, every hosted artifact), so the default Longhorn class
   # (3 replicas), like Jenkins: see platform/storage-classes for when a lighter class is right.
+  # The two recurring-job labels opt this volume into the nightly Longhorn backup
+  # (platform/longhorn/extras/recurring-jobs.yaml): `nightly-backup` names the job, and `source` makes
+  # Longhorn copy the PVC's job labels onto the volume (without it they do nothing). A volume that is
+  # created with them keeps them; the template cannot be changed later on a running StatefulSet.
+  # The copy is crash-consistent, like the Jenkins and Keycloak ones. Nexus keeps an embedded H2 database
+  # on this volume, so for a copy taken at a quiet moment also schedule its own "Admin - Export databases
+  # for backup" task in the UI (my understanding of Sonatype's procedure; check the docs for 3.99).
   volumeClaimTemplates:
     - metadata:
         name: nexus-data
         labels:
           app.kubernetes.io/name: nexus
+          recurring-job.longhorn.io/source: enabled
+          recurring-job.longhorn.io/nightly-backup: enabled
       spec:
         accessModes: ["ReadWriteOnce"]
         resources:

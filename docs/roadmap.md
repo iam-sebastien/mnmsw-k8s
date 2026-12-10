@@ -131,8 +131,8 @@ on it. There is **no MinIO in the cluster** (checked 2026-12-05; an earlier draf
 said otherwise, which was wrong), so first choose an **off-cluster S3 target**: backups that live
 in the failure domain they protect are not backups. Then:
 - Longhorn's **backup target** and a nightly backup job are **declared** (2026-12-10, `platform/longhorn/extras`),
-  pointing at the in-cluster SeaweedFS, for the Jenkins and Keycloak volumes. Still to do: watch the first
-  backups, one restore, and a copy that leaves the cluster.
+  pointing at the in-cluster SeaweedFS, for the Jenkins and Keycloak volumes (and Nexus's, once it is
+  synced). Still to do: watch the first backups, one restore, and a copy that leaves the cluster.
 - Take **etcd snapshots** on the control planes on a schedule and copy them off the node.
 - Optionally **Velero** (namespace `backup-system` is waiting) for object-level restore.
 - **Do one restore** into a scratch namespace. A backup you haven't restored is a hope.
@@ -222,10 +222,12 @@ script. To switch it on you need:
   render and schema check, secret scan) on every new commit to `main` and nightly. It exists in the cluster
   only after the tools image is published and Jenkins is synced. GitHub Actions still gates pull requests;
   Jenkins only sees `main`. Still to do: monitoring, and Nexus wiring (publishing something, not just checking).
-  Nexus Community Edition
-  is in git too (`platform/nexus`, vendor image and a StatefulSet, because Sonatype's single-instance chart
-  is deprecated), manual-sync and not synced; it is the heaviest image in the backlog, so it waits for the
-  disk caps.
+  Nexus Community Edition is the chosen artifact repository (decided 2026-12-10, no JFrog Artifactory).
+  It is in git too (`platform/nexus`, vendor image and a StatefulSet, because Sonatype's single-instance
+  chart is deprecated), manual-sync and not synced; it is the heaviest image in the backlog, so it waits
+  for the disk caps. It has its own namespace, `artifacts`, with a quota and limits
+  (`platform/namespaces/artifacts-guardrails.yaml`): in `ci` the quota would have refused its volume and
+  left no room for builds. Its volume is labelled for the nightly backup.
 
 Enable `clusters/homelab/services` one environment at a time, dev first.
 

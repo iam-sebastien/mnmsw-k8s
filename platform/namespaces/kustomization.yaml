@@ -5,6 +5,8 @@ resources:
   - ns-app-dev.yaml
   - ns-app-prod.yaml
   - ns-app-staging.yaml
+  - ns-artifacts.yaml
+  - artifacts-guardrails.yaml
   - ns-backup-system.yaml
   - ns-cert-manager.yaml
   - ns-ci.yaml
