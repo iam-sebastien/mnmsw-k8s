@@ -1,0 +1,57 @@
+# SonarQube Community Build (wave 5): code quality and static analysis, at https://sonarqube.lab.internal.
+# Chart sonarqube/sonarqube from SonarSource, values in platform/sonarqube/values.yaml, and a third source with
+# its PostgreSQL (CloudNativePG) and the sealed monitoring passcode (platform/sonarqube/extras). Why a database of
+# its own and not a second database inside Keycloak's: a separate failure and backup unit, and an upgrade of one
+# cannot hold the other back.
+#
+# MANUAL sync, on purpose, and with a step that is not in git: it starts three JVMs (web, compute engine,
+# Elasticsearch) and a PostgreSQL on a cluster whose control plane shares one HDD with the workers; the first
+# start of Nexus alone made /readyz fail twice for about 30 seconds (docs/roadmap.md, "Parked: Phase 3"). So,
+# one step at a time:
+#   1. the `sonarqube` namespace must exist (platform-namespaces creates it, with its quota and limits; this
+#      Application does not), and after a merge that changes THIS Application's spec wait until the live
+#      Application shows the new value before syncing it (root applies it a few minutes after the merge),
+#   2. prepare ONE worker, by a person, on the VM (Elasticsearch's kernel prerequisite, see values.yaml):
+#        echo 'vm.max_map_count=524288' | sudo tee /etc/sysctl.d/99-sonarqube.conf   # fs.file-max is already high
+#        sudo sysctl --system
+#        kubectl label node <worker> lab.internal/sonarqube-ready=true
+#      Until the label exists the SonarQube pod stays Pending, which is the intended gate,
+#   3. sync `sonarqube`, watching /readyz and etcd while the database is created and SonarQube starts (several
+#      minutes; stop and scale the StatefulSet to 0 if /readyz fails twice in a row),
+#   4. open https://sonarqube.lab.internal and sign in as admin / admin: SonarQube forces a new password at the
+#      first login, which belongs to a person. Then Administration -> Security: force authentication is on by
+#      default in this edition; check it.
+# Follow-ups: a scanner stage in the Jenkinsfile (the tools image has no Java or scanner yet), Keycloak SSO
+# (the chart does not wire it; SAML or the GitHub/GitLab providers are what the Community Build offers; to be checked), the
+# Homepage tile, and the ephemeral index: a restart rebuilds it from the database.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: sonarqube
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://SonarSource.github.io/helm-chart-sonarqube
+      chart: sonarqube
+      targetRevision: 2026.5.1008
+      helm:
+        valueFiles:
+          - $values/platform/sonarqube/values.yaml
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      path: platform/sonarqube/extras
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: sonarqube
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=false     # owned by platform-namespaces; sync that app first
+      - ServerSideApply=true

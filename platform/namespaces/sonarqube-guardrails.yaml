@@ -1,0 +1,41 @@
+# Quota and limits for the `sonarqube` namespace: SonarQube (one pod) and its PostgreSQL (one pod, one volume).
+# Namespace-scoped; they change nothing about pods that already run. Sizing, from what is declared:
+#   sonarqube-0   requests 500m / 4Gi   limits 2 / 6Gi   (web 1 GB + compute engine 1.5 GB + search 0.5 GB of heap,
+#                                                         plus metaspace and the search index in an emptyDir)
+#   sonarqube-db  requests 250m / 1Gi   limits 500m (the default below) / 1Gi    + its volume, 10 Gi
+#   CNPG's one-off initdb job pod, while the database is created: the defaults below
+# The quota leaves a little room beyond that (one more pod, a bit of CPU), not enough for a second SonarQube.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: sonarqube
+  namespace: sonarqube
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  hard:
+    pods: "4"
+    requests.cpu: "2"
+    requests.memory: 6Gi
+    limits.cpu: "4"
+    limits.memory: 9Gi
+    persistentvolumeclaims: "2"
+    requests.storage: 15Gi
+---
+# Defaults for containers that state nothing (the quota above refuses pods without limits, and policy
+# `require-requests-limits` reports them), and a ceiling per container: SonarQube's own limit is the maximum.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: sonarqube
+  namespace: sonarqube
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  limits:
+    - type: Container
+      defaultRequest: { cpu: 100m, memory: 128Mi }
+      default: { cpu: 500m, memory: 512Mi }
+      max: { cpu: "2", memory: 6Gi }
+    - type: PersistentVolumeClaim
+      max: { storage: 10Gi }
