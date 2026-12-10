@@ -1,0 +1,79 @@
+# SeaweedFS (chart 4.56.0): the S3-compatible object store that backups are written to (Longhorn volume
+# backups first; Postgres WAL archives and Velero later, docs/phase-4-resilience.md).
+#
+# This is the LEAN version of the store removed on 2026-12-09. That one was sized for Loki and Tempo as well
+# (3 masters, 3 volume servers, replication 001, 2 gateways, ~150 GiB) and starting it pushed control-plane
+# IO from 15% to 51%. This one is 4 pods with one of each role, because the only thing it stores now is
+# backups, a few hundred MiB at today's size. Durability comes from Longhorn instead of from SeaweedFS:
+# every volume below is on `longhorn-db`, so two copies on two nodes AND `Retain`, which means deleting a PVC
+# by mistake (it has happened on this cluster) leaves the data in place.
+#
+# IMPORTANT, said plainly: this store lives INSIDE the cluster, on the same Proxmox host and the same disks
+# as everything it backs up. It protects against a deleted volume, a corrupt database and a bad upgrade. It
+# does NOT protect against losing the cluster or the host. Until a copy leaves the cluster (a periodic sync to
+# another machine) this is not disaster recovery, and the docs must not claim it is.
+#
+# Layout:  master (volume locations) -> volume server (the data) -> filer (bucket and object metadata)
+#          -> S3 gateway (authenticated). Clients talk to the gateway only:
+#          http://seaweedfs-s3.storage-system.svc:8333
+global:
+  seaweedfs:
+    # One volume server, so there is nowhere to put a second copy: no SeaweedFS-level replication (000).
+    enableReplication: false
+
+master:
+  replicas: 1
+  data:
+    type: persistentVolumeClaim
+    size: 1Gi
+    storageClass: longhorn-db
+  # Chart default is a hostPath under /storage on the node: root-owned, never cleaned up, and not
+  # writable by a non-root pod. stdout is what matters; the on-disk copy is scratch.
+  logs:
+    type: emptyDir
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 512Mi }
+
+volume:
+  replicas: 1
+  dataDirs:
+    - name: data1
+      type: persistentVolumeClaim
+      size: 20Gi
+      storageClass: longhorn-db
+      maxVolumes: 0                 # 0 = size the volume count from free space
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 1Gi }
+
+# Bucket and object metadata, on an embedded store. Without it the data on the volume server cannot be read,
+# so it matters as much as the data and gets the same class: two copies, Retain.
+filer:
+  replicas: 1
+  data:
+    type: persistentVolumeClaim
+    size: 2Gi
+    storageClass: longhorn-db
+  logs:
+    type: emptyDir
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 1Gi }
+
+# The S3 API. Authentication is ON: identities (one access key per consumer, limited to its own bucket) come
+# from the Secret `seaweedfs-s3-config`, a SealedSecret written by scripts/seal-s3-secrets.sh. No keys in git.
+s3:
+  enabled: true
+  replicas: 1
+  enableAuth: true
+  existingConfigSecret: seaweedfs-s3-config
+  logs:
+    type: emptyDir
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 512Mi }
+  # Created once after install by a hook Job (idempotent). One bucket per consumer; add the next consumer's
+  # bucket here when it is wired (pg-backups, velero).
+  createBuckets:
+    - name: longhorn-backups

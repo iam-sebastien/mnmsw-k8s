@@ -200,7 +200,7 @@ API. The repo records no comparison with other controllers, so I should not clai
 
 **Q33. What is your backup and DR story?**
 Honestly, none yet. It is Phase 4: Longhorn backups to an S3 target, Postgres WAL archiving, etcd
-snapshots copied off the node, Velero, and one real restore. An in-cluster S3 store (SeaweedFS, which I had planned and then removed) would protect against
+snapshots copied off the node, Velero, and one real restore. An in-cluster S3 store (a lean SeaweedFS, in git but not synced yet) would protect against
 a deleted volume or a bad upgrade but not against losing the cluster, and everything is on one host. A
 backup I have not restored is a hope, so the restore drill is part of the plan.
 
@@ -300,7 +300,7 @@ state lives outside git.
 - **Not hardware-resilient.** One Proxmox host, one HDD pool. Three control planes and four workers are
   separate VMs, not separate failure domains.
 - **Not disaster-recoverable.** No backups, no etcd snapshots, no restore drill, no off-site copy.
-  An in-cluster S3 store would not change that, and it was removed anyway.
+  An in-cluster S3 store would not change that: it shares the host and the disks.
 - **Not observable right now.** Prometheus, Alertmanager, Loki, Tempo and Grafana were removed.
   Nothing evaluates alerts or pages anyone.
 - **Not network-segmented.** Flannel does not enforce NetworkPolicy.
@@ -372,7 +372,7 @@ breaks, and I can tell you exactly where it is not production."
 | etcd | heartbeat 500 ms, election timeout 5000 ms (defaults 100 and 1000) |
 | The disk story | WAL fsync about 44 ms (target under about 10 ms). IO pressure about 40%. Restore: 15% to 51% in about 70 s |
 | Stop line | abort if control-plane `avg10` above 30% for about 40 s, or `/readyz` fails twice |
-| Object store | none (SeaweedFS was removed on 2026-12-09) |
+| Object store | SeaweedFS, lean single node (in git, not synced yet; in-cluster, so a copy and not DR) |
 | Retries | 5 attempts, 30 s doubling to 5 min, about 12 minutes in all |
 
 ### B. Files to open if I share a screen

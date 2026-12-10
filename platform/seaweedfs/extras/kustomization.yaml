@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# The sealed credentials are added here by scripts/seal-s3-secrets.sh:
+#   seaweedfs-s3-config.sealed.yaml       the S3 identities (storage-system); the gateway cannot start without it
+#   longhorn-backup-credentials.sealed.yaml  Longhorn's access key and the endpoint (longhorn-system)
+# They live in this one directory so they deploy with the object store. Namespaces are set inside each
+# SealedSecret, which is why this has no `namespace:`.
+resources:
+  - seaweedfs-s3-config.sealed.yaml
+  - longhorn-backup-credentials.sealed.yaml
