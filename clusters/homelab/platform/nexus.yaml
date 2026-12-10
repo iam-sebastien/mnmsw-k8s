@@ -10,16 +10,19 @@
 # whose control plane shares one HDD with the workers (docs/roadmap.md, "Parked: Phase 3"). Nexus is the
 # heaviest image in the backlog, so do not sync it before the Proxmox disk caps (or SSD/NVMe control-plane
 # disks) are in place. Then, one step at a time:
-#   1. the `ci` namespace must exist (platform-namespaces creates it; this Application does not),
+#   1. the `artifacts` namespace must exist (platform-namespaces creates it, with its quota and limits;
+#      this Application does not),
 #   2. sync `nexus`, watching /readyz and etcd while the image pulls and Nexus starts (2-3 minutes),
-#   3. read the first admin password: kubectl -n ci exec nexus-0 -- cat /nexus-data/admin.password
+#   3. read the first admin password: kubectl -n artifacts exec nexus-0 -- cat /nexus-data/admin.password
 #   4. open https://nexus.lab.internal, sign in as admin, and in the setup wizard set a new admin password,
 #      ACCEPT THE COMMUNITY EDITION LICENCE (Nexus will not store or serve artifacts until someone does;
 #      that is a legal acceptance and belongs to a person), and DISABLE anonymous access,
 #   5. point the Homepage tile at https://nexus.lab.internal/ (apps/homepage/overlays/prod/homepage.env).
 # Community Edition has usage limits on components and requests per day; check Sonatype's current figures
-# before relying on it for anything beyond a lab. Keycloak SSO, a blob-store backup and Jenkins publishing
-# are follow-ups.
+# before relying on it for anything beyond a lab. Its own namespace, not `ci`: that namespace's quota
+# (sized for Jenkins and its build pods) would refuse Nexus's 20 Gi volume and leave no room for builds.
+# The volume is in the nightly Longhorn backup (see platform/nexus/statefulset.yaml). Keycloak SSO and
+# Jenkins publishing are follow-ups.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -37,7 +40,7 @@ spec:
     path: platform/nexus
   destination:
     server: https://kubernetes.default.svc
-    namespace: ci
+    namespace: artifacts
   syncPolicy:
     syncOptions:
       - CreateNamespace=false     # owned by platform-namespaces; sync that app first

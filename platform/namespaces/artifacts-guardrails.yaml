@@ -1,0 +1,40 @@
+# Guardrails for the `artifacts` namespace, which holds Nexus and nothing else. Sized from the Nexus
+# StatefulSet (platform/nexus/statefulset.yaml): one pod requesting 500m / 3Gi with limits 2 / 4Gi, and one
+# 20 Gi volume. Each figure leaves headroom for one extra short-lived pod (a debug shell, a restore check)
+# or a second volume (restoring a backup next to the live one), and no more. Both objects are
+# namespace-scoped and change nothing about pods that already run.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: artifacts
+  namespace: artifacts
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  hard:
+    pods: "3"
+    requests.cpu: "1"
+    requests.memory: 4Gi
+    limits.cpu: "4"
+    limits.memory: 6Gi
+    persistentvolumeclaims: "2"
+    requests.storage: 40Gi
+---
+# Defaults for containers that do not say what they need (the quota above refuses pods without limits, and
+# policy `require-requests-limits` reports them), a ceiling per container equal to Nexus's own limit, and a
+# ceiling per volume that allows Nexus's 20 Gi to grow to 40 Gi.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: artifacts
+  namespace: artifacts
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  limits:
+    - type: Container
+      defaultRequest: { cpu: 100m, memory: 128Mi }
+      default: { cpu: 500m, memory: 512Mi }
+      max: { cpu: "2", memory: 4Gi }
+    - type: PersistentVolumeClaim
+      max: { storage: 40Gi }

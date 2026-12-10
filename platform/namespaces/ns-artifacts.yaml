@@ -1,0 +1,17 @@
+# Artifact repository: Nexus Repository Community Edition (platform/nexus). It has its own namespace, not
+# `ci`, because it is a long-lived service with a 20 Gi volume and a 3 Gi memory request, and `ci` is sized
+# for Jenkins and the short-lived agent pods it starts (platform/namespaces/ci-guardrails.yaml): Nexus there
+# would leave no room for builds and its volume would be refused by that quota. Labelled `type: platform`
+# like the others, with Pod Security `baseline` enforced and `restricted` as warn/audit (the Nexus pod
+# already meets restricted: non-root, seccomp RuntimeDefault, all capabilities dropped).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: artifacts
+  labels:
+    type: platform
+    app.kubernetes.io/name: artifacts
+    app.kubernetes.io/part-of: kubernetes-platform
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

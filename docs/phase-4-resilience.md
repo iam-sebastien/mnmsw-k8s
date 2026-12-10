@@ -321,7 +321,8 @@ The nodes then hold credentials to the share, so protect it on the NAS side too.
 
 DECLARED (2026-12-10, `platform/longhorn/extras`): the backup target is the `longhorn-backups` bucket of the
 in-cluster store, and one opt-in job, `nightly-backup` (04:30 UTC, keep 7, one volume at a time), backs up the
-Jenkins and Keycloak database volumes. Volumes opt in by PVC label, never through the `default` group, which
+Jenkins and Keycloak database volumes (and the Nexus volume once Nexus is synced: its StatefulSet template
+carries the labels, so the volume is born opted in). Volumes opt in by PVC label, never through the `default` group, which
 would also back up SeaweedFS's own volumes into itself. Still to do: watch the first backup of each volume (it
 reads every used block), one real restore into a scratch namespace, and a copy-out job (a read-only S3 identity
 for the copier) so a copy leaves the cluster. Until then it is not disaster recovery. The store holds roughly 20
