@@ -18,6 +18,12 @@
 #      ACCEPT THE COMMUNITY EDITION LICENCE (Nexus will not store or serve artifacts until someone does;
 #      that is a legal acceptance and belongs to a person), and DISABLE anonymous access,
 #   5. point the Homepage tile at https://nexus.lab.internal/ (apps/homepage/overlays/prod/homepage.env).
+# SYNCED 2026-12-10. The first start made the API server's /readyz fail twice for about 30 s (etcd-readiness,
+# as the container started after the image pull) and recover by itself: the shared HDD again, so a re-sync,
+# restart or re-pull carries the same risk. Lesson from that day: after a merge that changes THIS
+# Application's own spec (its destination namespace, say), wait until the live Application shows the new
+# value (root applies it a few minutes after the merge) before syncing; a sync one minute after #59 merged
+# applied the manifests into the old namespace.
 # Community Edition has usage limits on components and requests per day; check Sonatype's current figures
 # before relying on it for anything beyond a lab. Its own namespace, not `ci`: that namespace's quota
 # (sized for Jenkins and its build pods) would refuse Nexus's 20 Gi volume and leave no room for builds.
