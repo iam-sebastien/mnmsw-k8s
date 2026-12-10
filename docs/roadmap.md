@@ -131,8 +131,13 @@ on it. There is **no MinIO in the cluster** (checked 2026-12-05; an earlier draf
 said otherwise, which was wrong), so first choose an **off-cluster S3 target**: backups that live
 in the failure domain they protect are not backups. Then:
 - Longhorn's **backup target** and a nightly backup job are **declared** (2026-12-10, `platform/longhorn/extras`),
-  pointing at the in-cluster SeaweedFS, for the Jenkins and Keycloak volumes (and Nexus's, once it is
-  synced). Still to do: watch the first backups, one restore, and a copy that leaves the cluster.
+  pointing at the in-cluster SeaweedFS, for the Jenkins, Keycloak and Nexus volumes. Still to do: watch
+  the first backups, one restore, and a copy that leaves the cluster.
+- The **Jenkins and Nexus volumes** are on the default Longhorn class, whose reclaim policy is `Delete`
+  (Keycloak's database is on `longhorn-db`, `Retain`). On 2026-12-10 both persistent volumes were patched
+  to `Retain` **live**, so deleting a claim by mistake no longer deletes the data. That is not in git: a
+  recreated volume is `Delete` again (a claim's storage class cannot be changed in place), so re-apply it
+  after any rebuild: `kubectl patch pv <pv> -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'`.
 - Take **etcd snapshots** on the control planes on a schedule and copy them off the node.
 - Optionally **Velero** (namespace `backup-system` is waiting) for object-level restore.
 - **Do one restore** into a scratch namespace. A backup you haven't restored is a hope.
@@ -219,15 +224,20 @@ script. To switch it on you need:
   ResourceQuota and a LimitRange (`platform/namespaces/ci-guardrails.yaml`). A second job, `mnmsw-k8s-ci`, is
   in git (`Jenkinsfile`): an agent pod with a pinned tools image (`images/ci-tools`, built and tested by
   `.github/workflows/ci-tools-image.yaml`) runs the repository's own checks (manifest policies, Helm chart
-  render and schema check, secret scan) on every new commit to `main` and nightly. It exists in the cluster
-  only after the tools image is published and Jenkins is synced. GitHub Actions still gates pull requests;
+  render and schema check, secret scan) on every new commit to `main` and nightly. The tools image is
+  published (public on ghcr) and Jenkins was synced on 2026-12-10, so the job exists in the cluster (created
+  from git at 02:27 UTC); its first build is not yet confirmed. GitHub Actions still gates pull requests;
   Jenkins only sees `main`. Still to do: monitoring, and Nexus wiring (publishing something, not just checking).
   Nexus Community Edition is the chosen artifact repository (decided 2026-12-10, no JFrog Artifactory).
-  It is in git too (`platform/nexus`, vendor image and a StatefulSet, because Sonatype's single-instance
-  chart is deprecated), manual-sync and not synced; it is the heaviest image in the backlog, so it waits
-  for the disk caps. It has its own namespace, `artifacts`, with a quota and limits
-  (`platform/namespaces/artifacts-guardrails.yaml`): in `ci` the quota would have refused its volume and
-  left no room for builds. Its volume is labelled for the nightly backup.
+  It is running since 2026-12-10 (`platform/nexus`, vendor image and a StatefulSet, because Sonatype's
+  single-instance chart is deprecated; a manual-sync Application, one node). Its first start, the heaviest
+  thing synced so far, made the API server's `/readyz` fail twice for about 30 seconds (`etcd-readiness`, as
+  the container started, after the image pull) on the shared HDD and then recover by itself, so any
+  re-sync, restart or re-pull of Nexus carries the same risk. It has its own namespace, `artifacts`, with
+  a quota and limits (`platform/namespaces/artifacts-guardrails.yaml`): in `ci` the quota would have refused
+  its volume and left no room for builds. Its volume is in the nightly backup (first run pending). The first
+  login (admin password, licence acceptance, anonymous access off) is a person's step; no repository is
+  configured and nothing publishes to it yet.
 
 Enable `clusters/homelab/services` one environment at a time, dev first.
 
