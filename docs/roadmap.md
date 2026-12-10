@@ -18,7 +18,7 @@ The full plan is five phases, each on its own branch and PR (you merge, Argo CD 
    [Parked: Phase 3 observability](#parked-phase-3-observability)).
    See [phase-3-observability.md](phase-3-observability.md).
 4. **Resilience**: Longhorn / Postgres / etcd backups, Velero, one restore drill. Design in
-   [phase-4-resilience.md](phase-4-resilience.md); nothing running yet. The backup store is back in git (2026-12-10) as a lean single-node SeaweedFS, manual sync and not synced yet. It is in-cluster, so it is a copy, not disaster recovery, until a copy leaves the cluster.
+   [phase-4-resilience.md](phase-4-resilience.md); nothing running yet. The backup store is back in git (2026-12-10) as a lean single-node SeaweedFS, manual sync, synced on 2026-12-10. A nightly Longhorn backup of the Jenkins and Keycloak volumes into it is declared (first backup and a restore drill still to do). It is in-cluster, so it is a copy, not disaster recovery, until a copy leaves the cluster.
 5. **Hardening and delivery**: Kyverno (or native policy), quotas, Argo CD notifications, CI/CD, an enforcing
    CNI. Design in [phase-5-hardening.md](phase-5-hardening.md). The native admission policies are already
    in, in Warn/Audit mode: [policy.md](policy.md). Note that Kubernetes 1.34 reached end of life on
@@ -130,8 +130,9 @@ Longhorn's default StorageClass uses `reclaimPolicy: Delete`, and your databases
 on it. There is **no MinIO in the cluster** (checked 2026-12-05; an earlier draft of this page
 said otherwise, which was wrong), so first choose an **off-cluster S3 target**: backups that live
 in the failure domain they protect are not backups. Then:
-- Set Longhorn's **backup target** to that S3 bucket and add a recurring backup job
-  (`platform/longhorn/values.yaml` has the commented stub).
+- Longhorn's **backup target** and a nightly backup job are **declared** (2026-12-10, `platform/longhorn/extras`),
+  pointing at the in-cluster SeaweedFS, for the Jenkins and Keycloak volumes. Still to do: watch the first
+  backups, one restore, and a copy that leaves the cluster.
 - Take **etcd snapshots** on the control planes on a schedule and copy them off the node.
 - Optionally **Velero** (namespace `backup-system` is waiting) for object-level restore.
 - **Do one restore** into a scratch namespace. A backup you haven't restored is a hope.

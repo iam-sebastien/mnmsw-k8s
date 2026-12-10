@@ -200,7 +200,7 @@ API. The repo records no comparison with other controllers, so I should not clai
 
 **Q33. What is your backup and DR story?**
 Honestly, none yet. It is Phase 4: Longhorn backups to an S3 target, Postgres WAL archiving, etcd
-snapshots copied off the node, Velero, and one real restore. An in-cluster S3 store (a lean SeaweedFS, in git but not synced yet) would protect against
+snapshots copied off the node, Velero, and one real restore. An in-cluster S3 store (a lean SeaweedFS, running since 2026-12-10) would protect against
 a deleted volume or a bad upgrade but not against losing the cluster, and everything is on one host. A
 backup I have not restored is a hope, so the restore drill is part of the plan.
 
@@ -372,7 +372,7 @@ breaks, and I can tell you exactly where it is not production."
 | etcd | heartbeat 500 ms, election timeout 5000 ms (defaults 100 and 1000) |
 | The disk story | WAL fsync about 44 ms (target under about 10 ms). IO pressure about 40%. Restore: 15% to 51% in about 70 s |
 | Stop line | abort if control-plane `avg10` above 30% for about 40 s, or `/readyz` fails twice |
-| Object store | SeaweedFS, lean single node (in git, not synced yet; in-cluster, so a copy and not DR) |
+| Object store | SeaweedFS, lean single node (running since 2026-12-10; in-cluster, so a copy and not DR) |
 | Retries | 5 attempts, 30 s doubling to 5 min, about 12 minutes in all |
 
 ### B. Files to open if I share a screen

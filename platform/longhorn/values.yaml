@@ -22,7 +22,7 @@ csi:
 longhornUI:
   replicas: 1
 
-# Next step (docs/roadmap.md): a backup target pointing at an S3-compatible store (phase 4).
-# defaultSettings:
-#   backupTarget: s3://longhorn-backups@us-east-1/
-#   backupTargetCredentialSecret: longhorn-backup-credentials   # Secret created out-of-band
+# The backup target and the nightly backup job are NOT chart values. They are objects in platform/longhorn/extras
+# (a third source of the Application): the BackupTarget `default` pointing at the in-cluster SeaweedFS, and
+# an opt-in RecurringJob. An earlier commented stub here used `defaultSettings.backupTarget`, which is not
+# where the 1.10 chart reads it (that is `defaultBackupStore`), and which would have been ignored.
