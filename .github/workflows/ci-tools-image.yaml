@@ -95,7 +95,7 @@ jobs:
               kubectl version --client; helm version --short; kubeconform -v; gitleaks version; ruby -v; git --version
               ./scripts/validate.sh
               ./scripts/render-charts.sh
-              gitleaks git --redact --no-banner --config .gitleaks.toml .
+              gitleaks git --verbose --redact --no-banner --config .gitleaks.toml .
             '
 
       - name: Push

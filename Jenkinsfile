@@ -61,7 +61,7 @@ spec:
       steps { sh './scripts/render-charts.sh' }
     }
     stage('Secret scan over the git history') {
-      steps { sh 'gitleaks git --redact --no-banner --config .gitleaks.toml .' }
+      steps { sh 'gitleaks git --verbose --redact --no-banner --config .gitleaks.toml .' }
     }
   }
 }
