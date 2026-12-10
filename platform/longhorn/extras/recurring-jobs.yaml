@@ -1,0 +1,25 @@
+# One nightly backup job, OPT-IN: it runs only for volumes that carry the label
+#   recurring-job.longhorn.io/nightly-backup: enabled
+# and never through the `default` group. Every volume is in `default` automatically, which would also back
+# up SeaweedFS's own volumes into SeaweedFS (a backup of the backup store, written to itself).
+#
+# The label goes on the PVC, not on the Longhorn volume (a pvc-<uuid> object nobody names in git), together
+# with `recurring-job.longhorn.io/source: enabled`, which tells Longhorn to copy the PVC's job labels onto
+# the volume and let them replace the automatic `default` group. Today:
+#   ci/jenkins              persistence.labels in platform/jenkins/values.yaml
+#   identity/keycloak-db-1  spec.inheritedMetadata in platform/identity/keycloak-db.yaml
+#
+# concurrency 1: one volume at a time, because the first backup of a volume reads every used block from a
+# disk the control plane shares. 04:30 UTC, off the hour. retain 7: seven nightly backups per volume (the
+# job also keeps seven snapshots on the volume). Backups are crash-consistent, which PostgreSQL recovers from
+# by replaying its WAL; they are not a logical dump, and not a substitute for a restore drill.
+apiVersion: longhorn.io/v1beta2
+kind: RecurringJob
+metadata:
+  name: nightly-backup
+  namespace: longhorn-system
+spec:
+  task: backup
+  cron: "30 4 * * *"
+  retain: 7
+  concurrency: 1

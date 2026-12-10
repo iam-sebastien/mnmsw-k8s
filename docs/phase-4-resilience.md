@@ -13,7 +13,7 @@ protected by software at all: it is one host.
 > [Phase 3](phase-3-observability.md) for one thing, the in-cluster S3 store, which was **parked**,
 > then **removed on 2026-12-09** ([why](roadmap.md#parked-phase-3-observability)) and **brought back on
 > 2026-12-10 in a lean form**: one master, one volume server, one filer and one gateway on `longhorn-db`
-> volumes, manual sync, not synced yet (`platform/seaweedfs/values.yaml`). Where this page says "SeaweedFS" it
+> volumes, manual sync, **synced on 2026-12-10** (`platform/seaweedfs/values.yaml`; its S3 login was tested). Where this page says "SeaweedFS" it
 > means that lean store; where it says three masters or about 60 GiB it describes the old one. It is
 > in-cluster, so it is a copy, not disaster recovery; a copy still has to leave the cluster to count.
 
@@ -24,9 +24,10 @@ etcd's mean WAL fsync is about **44 ms** (healthy is a few ms), and merely cold-
 SeaweedFS pods took control-plane IO pressure from **15% to 51%** in about 70 seconds and failed an
 apiserver `/readyz` once. Two consequences, and they sort every item below:
 
-1. **Anything that needs the S3 store waits for it to be synced.** Longhorn backups to S3, CloudNativePG WAL
-archiving and Velero all write to SeaweedFS, which is in git but not synced: it starts only with the control
-plane calm and under a stop line, because the older, bigger copy of it took control-plane IO from 15% to 51%.
+1. **The S3 store exists, and it is in-cluster.** SeaweedFS was synced on 2026-12-10 under a stop line, because
+the older, bigger copy of it took control-plane IO from 15% to 51%; this one peaked at 311 slow-fsync lines per
+30 s on one control plane for about two minutes and settled. Longhorn backups to it are declared (item 7);
+CloudNativePG WAL archiving and Velero are not wired yet. It is a copy on the same host, not an off-host one.
 This document does not pretend otherwise.
 2. **Anything that reads a lot of disk is GATED**, even when its target is off-host. A backup reads
 the same spindle etcd writes to. A backup procedure that makes the control plane flap is worse than having
@@ -145,7 +146,7 @@ about corruption or the host.
 | 4 | **Node level**: kubeadm PKI and config, etcd tuning, CoreDNS stanza; tailnet policy, DNS, DHCP exclusion | Ability to rebuild nodes the same way | Copy PKI (encrypted), export configs privately, check cert expiry | Proxmox backup of the 3 control-plane VMs | none |
 | 5 | **etcd** | API objects not in git, and Longhorn's inventory | Snapshot, pull to the Mac, validate there | none | none (S3 would only add a same-host copy) |
 | 6 | **Argo CD** | `argocd-secret`, the record of how it was installed | Export, write the install down | none | none |
-| 7 | **Longhorn volume data** | The data | `Retain` patch, opt-in local snapshots | Backup to NFS on **another machine**, one volume at a time | Backup target in the in-cluster S3, plus copy-out |
+| 7 | **Longhorn volume data** | The data | `Retain` patch, opt-in local snapshots | Backup to NFS on **another machine**, one volume at a time | Backup target in the in-cluster S3 (**declared 2026-12-10**; first backup and a restore still to do), plus copy-out |
 | 8 | **Keycloak database** | Users, passwords, MFA, sessions | Logical dump pulled to the Mac | CNPG volume-snapshot backups (needs CSI snapshot CRDs, not installed; see below) | WAL archiving and base backups (point-in-time recovery) |
 | 9 | **Hand-applied workloads** (homepage in `default`, ingress-nginx, the MetalLB install) | Probably the data you care most about | Adopt into git; logical dumps of their databases | as item 7 | Velero as a stopgap, optional |
 | 10 | **Disposable** (Prometheus, Loki, Tempo) | History, not function | Nothing, by design | none | none |
@@ -318,10 +319,13 @@ on the shared HDD); later ones are incremental. One volume at a time, watching t
 Longhorn's concurrent-backup limit set low (the setting name varies by version, check Settings in 1.10.1).
 The nodes then hold credentials to the share, so protect it on the NAS side too.
 
-BLOCKED: the backup target in the in-cluster store (`platform/longhorn/values.yaml` carries the commented
-stub; the `longhorn-backups` bucket is already declared). Even un-parked it is not disaster recovery, and
-Phase 3 already warned that the store's usable ~60 GiB will not hold everything: choose volumes, or grow the
-volume servers. It needs a copy-out job (a read-only S3 identity for the copier) before it counts.
+DECLARED (2026-12-10, `platform/longhorn/extras`): the backup target is the `longhorn-backups` bucket of the
+in-cluster store, and one opt-in job, `nightly-backup` (04:30 UTC, keep 7, one volume at a time), backs up the
+Jenkins and Keycloak database volumes. Volumes opt in by PVC label, never through the `default` group, which
+would also back up SeaweedFS's own volumes into itself. Still to do: watch the first backup of each volume (it
+reads every used block), one real restore into a scratch namespace, and a copy-out job (a read-only S3 identity
+for the copier) so a copy leaves the cluster. Until then it is not disaster recovery. The store holds roughly 20
+GiB, and the two volumes use about 2 GiB between them today, so size is not the constraint yet.
 
 ### 8. The Keycloak database (CloudNativePG)
 
@@ -400,7 +404,7 @@ what it finds before adding anything else.
 6. **Local snapshots (GATED, a PR).** RecurringJob manifests, opt-in labels, a few volumes, measured for a
 week against the stop line before adding more.
 7. **Volume backup to NFS on another machine (GATED, optional).** One volume, observed, then the rest.
-8. **Everything BLOCKED**, after the SSD and the Phase 3 un-park: Longhorn backup target, CNPG WAL
+8. **Everything still BLOCKED**, after the SSD and the Phase 3 un-park: CNPG WAL
 archiving, copy-out with a freshness alert (Alertmanager has to exist first), the rebuild drill.
 
 ## Drill 1: restore from nothing but the off-host copies

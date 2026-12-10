@@ -1,0 +1,28 @@
+# Where Longhorn backups go: the `longhorn-backups` bucket of the in-cluster SeaweedFS
+# (platform/seaweedfs). Path-style addressing, plain HTTP inside the cluster, region is a placeholder
+# (SeaweedFS ignores it; Longhorn insists on one in the URL).
+#
+# Why the object itself and not the chart's `defaultBackupStore` value: Longhorn creates this `default`
+# BackupTarget at install time, empty, and the docs do not say whether a changed Helm value is applied to an
+# existing one. Declaring the object states the desired result and can be checked: `status.available: true`.
+# Server-side apply because two writers own this object (Longhorn made it, Argo CD sets its spec) and SSA
+# keeps their fields apart. Prune=false because deleting `default` breaks PVC provisioning until Longhorn
+# recreates it (longhorn/longhorn#12660).
+#
+# The credential Secret `longhorn-backup-credentials` (access key, secret key and the endpoint
+# http://seaweedfs-s3.storage-system.svc:8333) is a SealedSecret owned by the `seaweedfs` Application
+# (platform/seaweedfs/extras), made by scripts/seal-s3-secrets.sh. If that Application is not synced the
+# target just reports unavailable; nothing else is affected.
+#
+# IN-CLUSTER, so this is a second copy on the same host and disks, not disaster recovery (docs/phase-4-resilience.md).
+apiVersion: longhorn.io/v1beta2
+kind: BackupTarget
+metadata:
+  name: default
+  namespace: longhorn-system
+  annotations:
+    argocd.argoproj.io/sync-options: ServerSideApply=true,Prune=false
+spec:
+  backupTargetURL: s3://longhorn-backups@us-east-1/
+  credentialSecret: longhorn-backup-credentials
+  pollInterval: 5m0s

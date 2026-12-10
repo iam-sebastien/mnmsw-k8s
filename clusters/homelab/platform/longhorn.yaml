@@ -3,6 +3,7 @@
 #   * project `platform` instead of `default`
 #   * values come from platform/longhorn/values.yaml (multi-source) instead of inline
 #   * prune: false  - storage must never be pruned by a sync
+#   * a third source, platform/longhorn/extras: the backup target and the nightly backup job (not chart content)
 #   * the live copy's `compare-options` / `sync-option` *annotations* did nothing on an
 #     Application; the intended ApplyOutOfSyncOnly is now a real syncOption
 apiVersion: argoproj.io/v1alpha1
@@ -26,6 +27,9 @@ spec:
     - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
       targetRevision: main
       ref: values
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      path: platform/longhorn/extras
   destination:
     server: https://kubernetes.default.svc
     namespace: longhorn-system

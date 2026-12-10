@@ -24,6 +24,16 @@ spec:
 
   enableSuperuserAccess: false   # nobody needs the `postgres` password; use `kubectl cnpg psql` if you must
 
+  # Opts the data volume into the nightly Longhorn backup (platform/longhorn/extras/recurring-jobs.yaml).
+  # The operator copies these labels onto everything it creates, the PVC included; `source` makes Longhorn
+  # copy the PVC's recurring-job labels onto the volume. Metadata is not a rolling-update trigger in
+  # CloudNativePG 1.30 (docs: rolling_update), so this does not restart the database. The pod gets the labels
+  # too, which is harmless. Removing a label here does NOT remove it from the PVC (a CNPG limitation).
+  inheritedMetadata:
+    labels:
+      recurring-job.longhorn.io/source: enabled
+      recurring-job.longhorn.io/nightly-backup: enabled
+
   storage:
     storageClass: longhorn-db    # platform/storage-classes: 2 Longhorn replicas, Retain
     size: 10Gi

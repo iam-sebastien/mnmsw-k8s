@@ -223,6 +223,12 @@ agent:
 persistence:
   enabled: true
   size: 8Gi
+  # Opts this volume into the nightly Longhorn backup (platform/longhorn/extras/recurring-jobs.yaml).
+  # `source` makes Longhorn copy the PVC's recurring-job labels onto the volume; without it they do nothing.
+  # Labels only: no change to the pod, so no controller restart.
+  labels:
+    recurring-job.longhorn.io/source: enabled
+    recurring-job.longhorn.io/nightly-backup: enabled
   # For the truststore described under controller.customInitContainers: the CA ConfigMap and the emptyDir
   # the init container writes into, mounted read-only into the controller (and the chart's own init).
   volumes:
