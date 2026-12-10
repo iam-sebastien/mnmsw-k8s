@@ -214,8 +214,10 @@ script. To switch it on you need:
   `jenkins-admins`; until then the `breakglass` login is the way in. The order of steps is in
   `clusters/homelab/platform/jenkins.yaml`. A `smoke-test` job is declared as code (Job DSL plugin, JCasC
   `jobs:`), so it survives losing the home volume, which has no backup yet; it starts one agent pod, runs
-  three steps and deletes the pod, and is the first proof that a build can run at all. Still to do: run it,
-  backups for the Jenkins volume, a quota for the `ci` namespace, and the Nexus/pipeline wiring. Nexus Community Edition
+  three steps and deletes the pod, and ran green on 2026-12-10 (first run: agent pod up in about a minute, mostly the image pull, connected
+  and deleted afterwards), so SSO and the whole agent path are proven. The `ci` namespace has a
+  ResourceQuota and a LimitRange (`platform/namespaces/ci-guardrails.yaml`). Still to do: backups for the
+  Jenkins volume, monitoring, and the Nexus/pipeline wiring. Nexus Community Edition
   is in git too (`platform/nexus`, vendor image and a StatefulSet, because Sonatype's single-instance chart
   is deprecated), manual-sync and not synced; it is the heaviest image in the backlog, so it waits for the
   disk caps.

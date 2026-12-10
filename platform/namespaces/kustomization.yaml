@@ -8,6 +8,7 @@ resources:
   - ns-backup-system.yaml
   - ns-cert-manager.yaml
   - ns-ci.yaml
+  - ci-guardrails.yaml
   - ns-cnpg-system.yaml
   - ns-dns-system.yaml
   - ns-elastic-system.yaml
