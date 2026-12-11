@@ -15,7 +15,6 @@ resources:
   - ns-dns-system.yaml
   - ns-gitops-system.yaml
   - ns-identity.yaml
-  - ns-ingress-nginx.yaml
   - ns-logging.yaml
   - logging-guardrails.yaml
   - ns-metallb-system.yaml
