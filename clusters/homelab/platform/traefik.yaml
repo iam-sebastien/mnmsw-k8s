@@ -21,6 +21,9 @@ spec:
     - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
       targetRevision: main
       ref: values
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      path: platform/traefik/extras      # the dashboard's tailnet link (this Application auto-syncs)
   destination:
     server: https://kubernetes.default.svc
     namespace: traefik

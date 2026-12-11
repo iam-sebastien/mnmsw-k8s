@@ -1,0 +1,75 @@
+# Traefik's own web dashboard (routers, services, middlewares and their health), over the tailnet (Tailscale operator,
+# IngressClass `tailscale`), for the homepage tile "Traefik".
+#
+# Traefik already runs with `--api.dashboard=true` but nothing routed to it, so the page did not exist (a request for
+# /dashboard/ on its `traefik` entrypoint, :8080, returned 404). The IngressRoute below is the missing route: it serves
+# the built-in `api@internal` service on that entrypoint only. That entrypoint is a pod port and is not in Traefik's
+# LoadBalancer Service (which carries 80 and 443 for lab.internal), so the LAN cannot reach it. The only way in is the
+# ClusterIP Service and the Tailscale Ingress below: a tailnet link, like every UI here that has no login.
+# The dashboard is read-only, but it lists every route and middleware, so it is not put on lab.internal.
+#
+# Adding an IngressRoute is dynamic configuration: Traefik's Deployment and pod are not touched, no restart.
+# Serves /dashboard/ and /api/ (the dashboard's data); `/` itself is a 404, so the tile opens /dashboard/.
+#
+# This directory is the third source of the Application `traefik`, which AUTO-syncs, so these objects are applied when
+# the change merges: one Service, one IngressRoute, one Ingress, and one small proxy pod in the `tailscale` namespace.
+# `tls.hosts[0]` sets the MagicDNS name (https://traefik.<tailnet>.ts.net).
+apiVersion: v1
+kind: Service
+metadata:
+  name: traefik-dashboard-ui
+  namespace: traefik
+  labels:
+    app.kubernetes.io/name: traefik-dashboard-ui
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: traefik
+    app.kubernetes.io/instance: traefik-traefik
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: traefik-dashboard
+  namespace: traefik
+  labels:
+    app.kubernetes.io/name: traefik-dashboard
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  entryPoints:
+    - traefik
+  routes:
+    - kind: Rule
+      match: 'PathPrefix(`/dashboard`) || PathPrefix(`/api`)'
+      services:
+        - name: api@internal
+          kind: TraefikService
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: traefik-dashboard
+  namespace: traefik
+  labels:
+    app.kubernetes.io/name: traefik-dashboard
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts:
+        - traefik
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: traefik-dashboard-ui
+                port:
+                  number: 8080

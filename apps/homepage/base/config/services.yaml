@@ -14,9 +14,9 @@
         href: "{{HOMEPAGE_VAR_LONGHORN_URL}}"
         description: k8s storage
     # SeaweedFS is the in-cluster S3 store (platform/seaweedfs, running since 2026-12-10, docs/phase-4-resilience.md).
-    # Its S3 port is an API, not a page; its filer and master have web pages, one tile each. Both are tailnet links
-    # (apps/homepage/overlays/prod/homepage.env): neither page has a login. Do not delete or upload in the filer page,
-    # the Longhorn backups in it are Longhorn's own block files. The volume server's page is not given a tile.
+    # Its S3 port is an API, not a page; its filer, master and volume server have web pages, one tile each. All are
+    # tailnet links (apps/homepage/overlays/prod/homepage.env): none has a login. Do not delete or upload in the filer
+    # page, the Longhorn backups in it are Longhorn's own block files.
     - SeaweedFS:
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/seaweedfs/default.svg
         href: "{{HOMEPAGE_VAR_SEAWEEDFS_FILER_URL}}"
@@ -25,11 +25,24 @@
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/seaweedfs/default.svg
         href: "{{HOMEPAGE_VAR_SEAWEEDFS_MASTER_URL}}"
         description: backup store, volumes
+    - SeaweedFS Volume:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/seaweedfs/default.svg
+        href: "{{HOMEPAGE_VAR_SEAWEEDFS_VOLUME_URL}}"
+        description: backup store, disk detail
     # MinIO community edition is not used.
     # - MinIO:
     #     icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/minio/default.svg
     #     href: "{{HOMEPAGE_VAR_MINIO_URL}}"
     #     description: object storage
+
+- Networking:
+    # Traefik's own dashboard (routes, services, middlewares). Read-only, but it lists every route, and it has no
+    # login, so it is a tailnet link (platform/traefik/extras/tailscale-ui.yaml), not lab.internal.
+    # The group name must match the key under `layout` in settings.yaml character for character.
+    - Traefik:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/traefik/default.svg
+        href: "{{HOMEPAGE_VAR_TRAEFIK_URL}}"
+        description: ingress controller
 
 - Continuous Integration:
     - GitLab:
