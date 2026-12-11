@@ -51,9 +51,28 @@ configMapGenerator:
       # redirects to HTTPS forever). The Tailscale path keeps working: it also sends plain HTTP.
       # Needs `kubectl -n gitops-system rollout restart deploy/argocd-server` to take effect.
       - server.insecure=true
+  # CD notifications to Slack (the deploys channel): who is told about what, and the message each one sends.
+  # One file per key, in notifications/, named exactly as the key. The webhook URL is not here: `$slack-deploys-url`
+  # in service.webhook.slack-deploys is read from the Secret argocd-notifications-secret (sealed, below). Every
+  # template and trigger was rendered offline with `argocd admin notifications template notify` and
+  # `trigger run` against the live applications (scripts/seal-slack-webhooks.sh has the live-only step).
+  - name: argocd-notifications-cm
+    files:
+      - notifications/context
+      - notifications/service.webhook.slack-deploys
+      - notifications/template.app-deployed
+      - notifications/template.app-sync-failed
+      - notifications/template.app-health-degraded
+      - notifications/trigger.on-deployed
+      - notifications/trigger.on-sync-failed
+      - notifications/trigger.on-health-degraded
+      - notifications/subscriptions
 
 resources:
   - ingress.yaml
   # argocd-oidc-keycloak.sealed.yaml (the client secret) is added to this list by
-  # scripts/seal-oidc-secrets.sh.
+  # scripts/seal-oidc-secrets.sh. argocd-notifications-secret.sealed.yaml (the Slack webhook for deploy
+  # notifications) is added by scripts/seal-slack-webhooks.sh: that Secret already exists (the Argo CD install
+  # made it, empty), so it needs the one `kubectl annotate` described in that script before the first sync, or
+  # the Sealed Secrets controller refuses to touch it. Until the file exists nothing is sent and nothing breaks.
   - argocd-oidc-keycloak.sealed.yaml

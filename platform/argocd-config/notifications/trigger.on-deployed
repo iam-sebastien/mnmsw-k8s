@@ -1,0 +1,6 @@
+- description: A sync finished in the last hour and the application is Healthy (once per sync operation).
+  # The time guard is not decoration: without it, the first time this subscription is loaded EVERY application
+  # whose last sync succeeded would announce "deployed" at once (the engine has no memory of them yet).
+  when: app.status.operationState != nil and app.status.operationState.phase in ['Succeeded'] and app.status.health.status == 'Healthy' and time.Now().Sub(time.Parse(app.status.operationState.finishedAt)).Minutes() < 60
+  oncePer: app.status.operationState.finishedAt
+  send: [app-deployed]

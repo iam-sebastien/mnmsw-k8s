@@ -1,0 +1,15 @@
+webhook:
+  slack-deploys:
+    method: POST
+    body: |
+      {
+        "attachments": [
+          {
+            "color": "#e01e5a",
+            "title": {{ toJson (printf ":warning: Degraded: %s" .app.metadata.name) }},
+            "title_link": {{ toJson (printf "%s/applications/%s/%s" .context.argocdUrl .app.metadata.namespace .app.metadata.name) }},
+            "text": {{ toJson (printf "Health is %s, sync is %s. Open the resource tree to see which object." .app.status.health.status .app.status.sync.status) }},
+            "footer": "Argo CD"
+          }
+        ]
+      }

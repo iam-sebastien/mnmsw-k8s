@@ -6,6 +6,8 @@ kind: Kustomization
 # has no `namespace:`. Jenkins will not start until the Secret exists.
 # nexus-deployer.sealed.yaml (made by scripts/seal-nexus-deployer.sh, and listed below by it) is the one
 # optional Secret: build pods mount it if it exists, and the publish stage skips if not.
+# slack-ci.sealed.yaml (made by scripts/seal-slack-webhooks.sh, and listed below by it) is the other one: the Slack
+# webhook for build results. Pods read it when they start, so syncing it needs no controller restart.
 resources:
   - jenkins-admin.sealed.yaml
   - jenkins-sso.sealed.yaml

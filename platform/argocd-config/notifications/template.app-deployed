@@ -1,0 +1,15 @@
+webhook:
+  slack-deploys:
+    method: POST
+    body: |
+      {
+        "attachments": [
+          {
+            "color": "#2eb886",
+            "title": {{ toJson (printf ":rocket: Deployed: %s" .app.metadata.name) }},
+            "title_link": {{ toJson (printf "%s/applications/%s/%s" .context.argocdUrl .app.metadata.namespace .app.metadata.name) }},
+            "text": {{ toJson (printf "Synced and Healthy. Revision `%s`, project `%s`." (.app.status.sync.revision | default (.app.status.sync.revisions | default list | last) | default "n/a" | toString | trunc 7) .app.spec.project) }},
+            "footer": "Argo CD"
+          }
+        ]
+      }

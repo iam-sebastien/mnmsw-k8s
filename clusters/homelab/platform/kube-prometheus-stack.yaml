@@ -8,7 +8,7 @@
 # made the control plane flap. A person syncs it, stage by stage, with the stop line in force: abort and
 # stop the stage if /readyz fails twice in a row, or control-plane IO pressure (avg10) stays above 30% for
 # about 40 seconds. Wait until the control plane has been calm again before the next stage. Order:
-#   0. before anything: seal the two Slack webhooks, one per channel (scripts/seal-alertmanager-slack.sh), merge
+#   0. before anything: seal the two Slack webhooks, one per channel (scripts/seal-slack-webhooks.sh), merge
 #      that, and apply the monitoring namespace's quota (platform-namespaces),
 #   1. the Prometheus Operator alone (Deployment, ServiceAccount, RBAC, Services): one small image,
 #   2. kube-state-metrics and the node-exporter DaemonSet (7 small pods, one per node),

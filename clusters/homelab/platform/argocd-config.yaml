@@ -1,6 +1,10 @@
 # Argo CD SSO via Keycloak (wave 6). MANUAL sync, and only after: the realm exists, the client secret
 # is sealed, and scripts/export-lab-ca.sh has put the CA certificate into oidc.config. The local
 # `admin` user is not touched here; keep it until SSO has been proven end to end.
+#
+# It also carries Argo CD's notifications (platform/argocd-config/notifications): a message in the Slack deploys
+# channel when an application finishes a sync and is Healthy, when a sync fails and when health turns Degraded.
+# The webhook is sealed by scripts/seal-slack-webhooks.sh; nothing is sent until that Secret exists.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
