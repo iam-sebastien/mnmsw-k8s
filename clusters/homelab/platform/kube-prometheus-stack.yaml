@@ -8,8 +8,8 @@
 # made the control plane flap. A person syncs it, stage by stage, with the stop line in force: abort and
 # stop the stage if /readyz fails twice in a row, or control-plane IO pressure (avg10) stays above 30% for
 # about 40 seconds. Wait until the control plane has been calm again before the next stage. Order:
-#   0. before anything: seal the Slack webhook (scripts/seal-alertmanager-slack.sh), merge that, and apply
-#      the monitoring namespace's quota (platform-namespaces),
+#   0. before anything: seal the two Slack webhooks, one per channel (scripts/seal-alertmanager-slack.sh), merge
+#      that, and apply the monitoring namespace's quota (platform-namespaces),
 #   1. the Prometheus Operator alone (Deployment, ServiceAccount, RBAC, Services): one small image,
 #   2. kube-state-metrics and the node-exporter DaemonSet (7 small pods, one per node),
 #   3. the SealedSecret `alertmanager-slack`, then the Alertmanager object (one small pod, no volume),
@@ -17,7 +17,8 @@
 #      create and attach), then the ServiceMonitors and PrometheusRules (ours are in extras).
 # Each stage is a sync with a `resources` filter (the same way the SealedSecret of the jenkins Application was
 # synced alone). After stage 4: open the Prometheus UI by port-forward, check that Targets are up (the
-# node-exporter ones cross the tailnet, see values.yaml), then send a test alert to Slack.
+# node-exporter ones cross the tailnet, see values.yaml), then send one test alert of each severity to Slack
+# (critical and warning go to different channels).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
