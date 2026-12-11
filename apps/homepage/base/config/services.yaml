@@ -13,8 +13,10 @@
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/longhorn/default.svg
         href: "{{HOMEPAGE_VAR_LONGHORN_URL}}"
         description: k8s storage
-    # Not deployed, so no tile (a tile that opens nothing is worse than none). There is no
-    # in-cluster S3 store (SeaweedFS was removed on 2026-12-09, docs/roadmap.md); MinIO community edition is not used.
+    # No object-store tile (a tile that opens nothing is worse than none). The in-cluster S3 store is SeaweedFS
+    # (platform/seaweedfs, running since 2026-12-10, docs/phase-4-resilience.md), but it is ClusterIP only: its S3
+    # port is an API, not a page, and its master and filer pages have no Ingress. They should get one only with
+    # authentication in front (not checked whether they have their own). MinIO community edition is not used.
     # - MinIO:
     #     icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/minio/default.svg
     #     href: "{{HOMEPAGE_VAR_MINIO_URL}}"
