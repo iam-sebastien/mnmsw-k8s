@@ -18,7 +18,7 @@ The full plan is five phases, each on its own branch and PR (you merge, Argo CD 
    [Parked: Phase 3 observability](#parked-phase-3-observability)).
    See [phase-3-observability.md](phase-3-observability.md).
 4. **Resilience**: Longhorn / Postgres / etcd backups, Velero, one restore drill. Design in
-   [phase-4-resilience.md](phase-4-resilience.md); nothing running yet. The backup store is back in git (2026-12-10) as a lean single-node SeaweedFS, manual sync, synced on 2026-12-10. A nightly Longhorn backup of the Jenkins and Keycloak volumes into it is declared (first backup and a restore drill still to do). It is in-cluster, so it is a copy, not disaster recovery, until a copy leaves the cluster.
+   [phase-4-resilience.md](phase-4-resilience.md); the first pieces run. The backup store is back in git (2026-12-10) as a lean single-node SeaweedFS, manual sync, synced on 2026-12-10. A nightly Longhorn backup (04:30 UTC) of the Jenkins, Keycloak database and Nexus volumes goes into it. The first run, on 2026-12-10, completed for all three (660, 938 and 536 MiB used, in 46, 33 and 18 s, one at a time) but stalled the control plane for about 45 s: etcd's leader fell behind on the shared disk, `/readyz` failed once, and the controller-manager on one node and the scheduler on another exited and were restarted (most likely after failing to renew their leader leases). Everything recovered by itself. The job repeats every night; later runs are incremental and not yet measured. One restore drill (2026-12-11) brought the Nexus backup back into a scratch volume in 59 s and its files matched the live volume; Nexus was not started on it, and the other two volumes were not restored. It is in-cluster, so it is a copy, not disaster recovery, until a copy leaves the cluster. Details: [phase-4-resilience.md](phase-4-resilience.md#7-longhorn-volume-data).
 5. **Hardening and delivery**: Kyverno (or native policy), quotas, Argo CD notifications, CI/CD, an enforcing
    CNI. Design in [phase-5-hardening.md](phase-5-hardening.md). The native admission policies are already
    in, in Warn/Audit mode: [policy.md](policy.md). Note that Kubernetes 1.34 reached end of life on
@@ -218,7 +218,7 @@ script. To switch it on you need:
   pins `scopesOverride: "openid profile email"`. A user also has to exist in Keycloak and be in
   `jenkins-admins`; until then the `breakglass` login is the way in. The order of steps is in
   `clusters/homelab/platform/jenkins.yaml`. A `smoke-test` job is declared as code (Job DSL plugin, JCasC
-  `jobs:`), so it survives losing the home volume (which now has a nightly backup declared, first run pending); it starts one agent pod, runs
+  `jobs:`), so it survives losing the home volume (which has a nightly backup, first run on 2026-12-10); it starts one agent pod, runs
   three steps and deletes the pod, and ran green on 2026-12-10 (first run: agent pod up in about a minute, mostly the image pull, connected
   and deleted afterwards), so SSO and the whole agent path are proven. The `ci` namespace has a
   ResourceQuota and a LimitRange (`platform/namespaces/ci-guardrails.yaml`). A second job, `mnmsw-k8s-ci`, is
@@ -237,7 +237,7 @@ script. To switch it on you need:
   the container started, after the image pull) on the shared HDD and then recover by itself, so any
   re-sync, restart or re-pull of Nexus carries the same risk. It has its own namespace, `artifacts`, with
   a quota and limits (`platform/namespaces/artifacts-guardrails.yaml`): in `ci` the quota would have refused
-  its volume and left no room for builds. Its volume is in the nightly backup (first run pending). The first
+  its volume and left no room for builds. Its volume is in the nightly backup (first run on 2026-12-10) and is the one restored in the 2026-12-11 drill. The first
   login (admin password, licence acceptance, anonymous access off) is a person's step.
   **Publishing from Jenkins is in git but off until a credential exists.** The `Publish to Nexus` stage runs
   `scripts/publish-to-nexus.sh` (upload, download again, compare the bytes; the repository is write-once) only

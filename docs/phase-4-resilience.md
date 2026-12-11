@@ -5,8 +5,10 @@ failure each piece of state must survive, what can be protected **today** on thi
 **blocked**, and how to prove it with one restore drill. It also states plainly where this cluster cannot be
 protected by software at all: it is one host.
 
-> **Status: a design, partly blocked. Nothing here has been applied, and no command in it has been run
-> against the cluster.** Commands are sketches for you to run (read-only unless stated). The one exception
+> **Status: a design, partly blocked, with the first pieces applied.** Applied so far: the in-cluster backup
+> store, the Longhorn backup target, the nightly job, and one restore of the Nexus volume into a scratch volume
+> (2026-12-11, see [section 7](#7-longhorn-volume-data)). Every other command here is a sketch for you to run
+> (read-only unless stated). The one exception
 > is the `kubeseal --recovery-unseal` flow in [Drill 1](#drill-1-restore-from-nothing-but-the-off-host-copies),
 > exercised on this Mac with a throwaway key (kubeseal v0.41.2); the real key was never touched. It builds
 > on [Phase 1](phase-1-foundations.md) and [Phase 2](phase-2-identity.md), and depends on
@@ -146,7 +148,7 @@ about corruption or the host.
 | 4 | **Node level**: kubeadm PKI and config, etcd tuning, CoreDNS stanza; tailnet policy, DNS, DHCP exclusion | Ability to rebuild nodes the same way | Copy PKI (encrypted), export configs privately, check cert expiry | Proxmox backup of the 3 control-plane VMs | none |
 | 5 | **etcd** | API objects not in git, and Longhorn's inventory | Snapshot, pull to the Mac, validate there | none | none (S3 would only add a same-host copy) |
 | 6 | **Argo CD** | `argocd-secret`, the record of how it was installed | Export, write the install down | none | none |
-| 7 | **Longhorn volume data** | The data | `Retain` patch, opt-in local snapshots | Backup to NFS on **another machine**, one volume at a time | Backup target in the in-cluster S3 (**declared 2026-12-10**; first backup and a restore still to do), plus copy-out |
+| 7 | **Longhorn volume data** | The data | `Retain` patch, opt-in local snapshots | Backup to NFS on **another machine**, one volume at a time | Backup target in the in-cluster S3 (**running since 2026-12-10**; first backup done, Nexus restored once into a scratch volume, files only), plus copy-out still to do |
 | 8 | **Keycloak database** | Users, passwords, MFA, sessions | Logical dump pulled to the Mac | CNPG volume-snapshot backups (needs CSI snapshot CRDs, not installed; see below) | WAL archiving and base backups (point-in-time recovery) |
 | 9 | **Hand-applied workloads** (homepage in `default`, ingress-nginx, the MetalLB install) | Probably the data you care most about | Adopt into git; logical dumps of their databases | as item 7 | Velero as a stopgap, optional |
 | 10 | **Disposable** (Prometheus, Loki, Tempo) | History, not function | Nothing, by design | none | none |
@@ -323,10 +325,36 @@ DECLARED (2026-12-10, `platform/longhorn/extras`): the backup target is the `lon
 in-cluster store, and one opt-in job, `nightly-backup` (04:30 UTC, keep 7, one volume at a time), backs up the
 Jenkins and Keycloak database volumes and the Nexus volume (Nexus was synced on 2026-12-10; its StatefulSet
 template carries the labels, so the volume was born opted in). Volumes opt in by PVC label, never through the `default` group, which
-would also back up SeaweedFS's own volumes into itself. Still to do: watch the first backup of each volume (it
-reads every used block), one real restore into a scratch namespace, and a copy-out job (a read-only S3 identity
-for the copier) so a copy leaves the cluster. Until then it is not disaster recovery. The store holds roughly 20
-GiB, and the two volumes use about 2 GiB between them today, so size is not the constraint yet.
+would also back up SeaweedFS's own volumes into itself. The first run and one restore have happened; both results follow.
+
+RESULT, first run (2026-12-10, 04:30 UTC): all three volumes completed, one at a time: Jenkins 660 MiB in 46 s,
+the Keycloak database 938 MiB in 33 s, Nexus 536 MiB in 18 s; the bucket then held 441 objects (298.8 MiB).
+**It stalled the control plane for about 45 seconds** (04:30:19 to 04:31:02). etcd's leader logged late
+heartbeats ("slow disk") and disk syncs of 1.2 to 1.5 s; etcd logged 752 (cp1) and 822 (cp3) slow-operation
+lines in two minutes, the slowest about 15 s; all three API servers logged etcd retries; `/readyz` failed once,
+at 04:30:43, and passed at the next sample; the controller-manager on cp2 and the scheduler on cp3 exited (exit
+code 1) and were restarted by the kubelet, most likely after failing to renew their leader leases. Nothing was lost and nothing needed repair. Running
+one volume at a time was not enough. The same two components also restarted at 00:48 and 02:40 that night,
+before any backup, so this disk does this on other heavy events too. A sampler that checked every 20 to 45 s
+missed the stall; the logs caught it. The job runs every night at 04:30; later runs are incremental and have
+not been measured, and every volume added to the job adds to it.
+
+RESULT, restore drill (2026-12-11): the Nexus backup (the 04:31 snapshot, 536 MiB used) was restored into a
+scratch one-replica volume in 59 s, and a throwaway busybox pod mounted it read-only 34 s later. The layout,
+the 81 blob files and the other file counts matched the live volume, and `db/nexus.mv.db` had the snapshot's
+size (3,047,424 bytes) where the live file has since grown to 9.9 MB. The drill took 137 s end to end, then
+deleted every object it had made (pod, claim, PV, volume, namespace) by exact name; the original volume was
+untouched throughout. The control plane stayed up: `/readyz` was ok at every sample, nothing restarted and
+there were no slow disk syncs, though etcd still logged 546 (cp1), 17 (cp2) and 488 (cp3) slow-operation lines
+in the 165 s window, so a restore is not free. **What it does not prove:** that Nexus starts on the restored
+data (a second JVM start on the shared disk), that the database inside is consistent (a file of the right size
+is not a checked H2 database), that the Jenkins or Keycloak volumes restore (the Keycloak volume is a Postgres
+crash-recovery test), or anything off-cluster.
+
+Still to do: restore the other two volumes, start Nexus from a restored volume once the disk allows it, and a
+copy-out job (a read-only S3 identity for the copier) so a copy leaves the cluster. Until then it is not
+disaster recovery. The store holds roughly 20 GiB, and the three volumes use about 2.1 GiB between them today,
+so size is not the constraint yet.
 
 ### 8. The Keycloak database (CloudNativePG)
 
@@ -380,7 +408,7 @@ on a control-plane node.
 | Replica `pg_dump` | A short read of a small database | Small |
 | `Retain` patch | None | None |
 | Local snapshots | Cheap to take, costly to delete, an etcd write each | Small, accumulating |
-| Longhorn backup, first run per volume | Reads every used block | **Heavy**: one at a time |
+| Longhorn backup, first run per volume | Reads every used block | **Heavy**: one at a time. Measured on 2026-12-10: three volumes, one at a time, still stalled the control plane for about 45 s ([section 7](#7-longhorn-volume-data)) |
 | Proxmox backup of a VM | Reads the whole disk | **Heavy**: one VM, at night |
 
 A calm schedule, if you automate later: snapshots at 03:10, DB dump at 04:10, Longhorn snapshots staggered
@@ -458,6 +486,8 @@ Longhorn), waits for the SSD.
 | Repo rebuild check (A5) | | | | |
 | Snapshot revert (B1), RTO | | | | |
 | Retain re-adoption (B2) | | | | |
+| Longhorn nightly backup, first run, 3 volumes (extra to this drill) | 2026-12-10 | 46 s, 33 s, 18 s | Completed; control plane stalled about 45 s | 660, 938, 536 MiB used; see section 7 |
+| Longhorn restore of the Nexus backup into a scratch volume (extra to this drill) | 2026-12-11 | 59 s restore; pod mounted it 34 s later | Files match the live volume | Files only; Nexus not started on it |
 
 ## Verify (ongoing)
 
@@ -483,8 +513,13 @@ Longhorn), waits for the SSD.
 
 ## Limits (say these out loud in an interview)
 
-- **Nothing here has been restored on real infrastructure yet.** The targets are guesses until the drill
-measures them. A plan that has never been run is not a recovery capability.
+- **Only one thing has been restored on real infrastructure:** the Nexus volume, into a scratch volume, with
+its files compared to the live copy (2026-12-11). Nexus was not started on it and nothing else has been
+restored. The targets are guesses until the drill measures them. A plan that has never been run is not a
+recovery capability.
+- **The nightly backup can stall the control plane.** The first run did, for about 45 s. It repeats at 04:30 UTC
+every night; later runs are incremental and unmeasured. Until the disk caps or an SSD, check the control-plane
+restart counters after a night's run.
 - **One host is one failure domain.** Replicas, replication and the in-cluster store are availability.
 Only a copy on other hardware counts, and until step 7 or the SSD, **Longhorn data has no off-host copy**:
 it survives a deleted volume (with a snapshot) and does **not** survive losing the host.
