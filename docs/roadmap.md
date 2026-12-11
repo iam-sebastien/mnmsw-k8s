@@ -436,7 +436,16 @@ script. To switch it on you need:
      docs for the pinned release, and the first run is the test. Then: a nightly trigger, `TRIVY_EXIT_CODE=1` with a
      `.trivyignore`, a quality gate the repository can meet, Slack on failure.
   2. Build, image scan, SBOM and Cosign for the services in `mnmsw-api-spec` (a rootless builder in the agent pod,
-     a registry, a Cosign key sealed in git: there is no OIDC here for keyless signing).
+     a Cosign key sealed in git: there is no OIDC here for keyless signing). **Registry: Nexus** (decided
+     2026-12-11, over ghcr). IN GIT, NOT SYNCED: the `registry` port on the Nexus Service and the Ingress
+     `registry.lab.internal` (`platform/nexus`); neither restarts Nexus. By hand in Nexus: a Docker hosted
+     repository with an HTTP connector on port 5000, the Docker Bearer Token realm, a push user for CI and a
+     read-only user for pulls. Pods already resolve `lab.internal` and trust the lab CA, so building, scanning and
+     pushing from the cluster needs nothing more. **Deploying needs the nodes:** a kubelet resolves names and trusts
+     CAs through its own host, not the cluster's, so each of the 7 nodes needs the registry name, the CA file and a
+     containerd `hosts.toml` (and each app namespace a pull secret for the read-only user) before step 3. That is
+     not written yet. Cost of choosing Nexus: it becomes a runtime dependency (one pod on the shared HDD, a cold
+     start of minutes; cached images still run while it is down), and its 20 Gi volume needs a cleanup policy.
   3. Staging deploy (`services/envs/staging`) and OWASP ZAP against it.
   4. An approval step, then promotion to `prod` with `scripts/gitops.py`.
   Every new tool image is a cold pull on the shared HDD, so each is introduced alone, after the previous one has

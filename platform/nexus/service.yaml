@@ -9,3 +9,8 @@ spec:
     app.kubernetes.io/name: nexus
   ports:
     - { name: http, port: 8081, targetPort: http, protocol: TCP }
+    # The Docker registry. Nexus serves a Docker repository on a port of its own, chosen when the repository is
+    # created in the Nexus UI (an HTTP connector, 5000 here). The port is a NUMBER and not a named container port
+    # on purpose: naming it would change the StatefulSet's pod template, which restarts the Nexus JVM on the shared
+    # HDD. Until the repository exists, nothing listens on 5000 and registry.lab.internal answers 503.
+    - { name: registry, port: 5000, targetPort: 5000, protocol: TCP }
