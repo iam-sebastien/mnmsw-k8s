@@ -17,18 +17,41 @@ The full plan is five phases, each on its own branch and PR (you merge, Argo CD 
    removed on 2026-12-09**, along with Jaeger. SeaweedFS, Tempo and Alloy were removed too, so none of the parked stack is left in git (see
    [Parked: Phase 3 observability](#parked-phase-3-observability)).
    See [phase-3-observability.md](phase-3-observability.md).
-   **A lean replacement is in git since 2026-12-11 and is NOT synced** (manual sync, stage by stage under the
-   `/readyz` stop line): the Prometheus Operator, ONE Prometheus (3 days, one minute scrape, a 6 Gi volume),
+   **A lean replacement is LIVE since 2026-12-11** (in git the same day, then manual sync, stage by stage under the
+   `/readyz` stop line, 11:16 to 11:29 UTC): the Prometheus Operator, ONE Prometheus (3 days, one minute scrape, a 6 Gi volume),
    ONE Alertmanager that posts to Slack (critical alerts to their own channel and ping the owning team, everything else to a quieter one), kube-state-metrics and node-exporter; no Grafana, logs or traces.
    `clusters/homelab/platform/kube-prometheus-stack.yaml`, `platform/kube-prometheus-stack/`. etcd, the scheduler
    and the controller-manager are not scraped (kubeadm binds them to localhost; scraping them means restarting
    the components that stall), so control-plane trouble is seen through the API server's etcd latency, restarts
    of the control-plane containers and node-exporter's disk pressure. About a dozen alerts of our own plus a
    short list of the built-in ones. What the chart's rules and our PromQL were **not** checked with: `promtool`
-   (not installed here); a syntax error would show up when Prometheus loads the rules. Until a person syncs it there is still no
-   monitoring.
-   **Slack, four channels, one webhook each** (all in git and sealed; the Jenkins and Argo CD parts are LIVE since
-   2026-12-11, the Alertmanager part is not): alerts-critical and alerts
+   (not installed here); Prometheus loaded all 111 alerts and 3 recording rules without an error.
+   **First sync, 2026-12-11:** operator, then kube-state-metrics, then node-exporter, then the Slack SealedSecret
+   and Alertmanager, then Prometheus (its 6 Gi volume bound and attached without a stall), then the monitors in two
+   batches, then the rules; each stage was a sync filtered to its own objects, with `/readyz` sampled every 2 s and
+   a calm period between stages. `/readyz` never failed twice in a row; it failed once (`InternalError`, 11:26:20)
+   with no cause found, and the next 24 samples were clean. **A sizing mistake of mine stopped it once:** the
+   `monitoring` quota allowed 4 CPU of limits, but no container states a CPU limit, so the LimitRange's 500m
+   default is charged to each, and the stack needs 6.5 (7.5 in a Prometheus roll-out); the 7th node-exporter pod
+   was refused until the quota went to 10 (merged, applied by `platform-namespaces` on its own; the DaemonSet
+   controller then needed about 10 minutes to retry, because it backs off after repeated failures). The sizing
+   comment in `platform/namespaces/monitoring-guardrails.yaml` now has the arithmetic.
+   **State afterwards:** 59 of 59 targets up (the API servers, 14 kubelet endpoints, 7 node-exporters, the
+   operator, Prometheus, Alertmanager, kube-state-metrics and the components that ship their own monitors:
+   cert-manager, CloudNativePG, Keycloak, Sealed Secrets, Traefik, Argo CD, Longhorn, MetalLB, lab-dns).
+   Prometheus used 33m CPU and 371 MiB a few minutes after it started: a first reading, not a measure over days.
+   The disk pressure the stop line asks for is now readable (`node_pressure_io_waiting_seconds_total` from
+   node-exporter): the control planes sit at 12 to 14% (two-minute average, peak 14.1%, flat through the sync) and
+   the workers at 1 to 2%. At a 60 s scrape the shortest usable window is two minutes, so the
+   "above 30% for 40 s" line cannot be resolved from it, only a sustained breach. Etcd request time (p99) is
+   about 1 s on all three API servers, so `ControlPlaneEtcdRequestsSlow` is the first alert that is true or close
+   to it: a real finding about the shared disk, not noise. **Gap that remains:** `Watchdog` goes to `null`, so
+   if Alertmanager or Prometheus dies nothing says so; an outside heartbeat is the fix.
+   **One cosmetic leftover, fixed in this change:** Argo CD showed the node-exporter ServiceMonitor as OutOfSync
+   because the CRD fills in `action: replace` on a relabeling and Argo compares the list as a whole; the values now
+   state it.
+   **Slack, four channels, one webhook each** (all in git and sealed, all LIVE since 2026-12-11: Argo CD and
+   Jenkins first, Alertmanager when monitoring was synced): alerts-critical and alerts
    (Alertmanager; every alert carries a `team` label, which picks who is pinged: `@here` until a Slack user group
    or person is put in `slack.mention.devops`), ci (Jenkins build results: failed with the stage, green again,
    passed, unstable, aborted; `Jenkinsfile` `post` and `scripts/notify-slack.sh`, no Jenkins plugin, the Secret
@@ -58,13 +81,21 @@ The full plan is five phases, each on its own branch and PR (you merge, Argo CD 
    Argo CD upgrade, a repository-wide change) is a burst of messages; the one-hour guard only stops the burst when
    the configuration is first loaded. To quiet it, remove `on-deployed` from `notifications/subscriptions`.
    **Still never run:** the `Jenkinsfile` `post` block (the next build shows it; a syntax error would appear as a
-   failed run), Alertmanager's template (no `amtool`) and every message from Alertmanager (monitoring is not
-   synced). A build that fails before its checkout finishes posts nothing. Alert messages carry their first steps;
+   failed run). **Alertmanager, tested at 11:34 UTC with one clearly labelled test alert of each severity** sent to
+   its API: the warning one routed to `slack-warning` and the critical one to `slack-critical`; Alertmanager's own
+   counters say 2 sent, 0 failed (Slack's webhook answers 200 only for what it can post), the critical one 11 s
+   after it was sent and the warning one about 20 s, as the routes' `group_wait` says. How the messages look in the
+   channels (the template, the `@here`) can only be confirmed by a person looking at Slack. A build that fails
+   before its checkout finishes posts nothing. Alert messages carry their first steps;
    there is no runbook page.
-   **Observed the same day, cause not found:** between 10:25 and 10:34 UTC the API server answered intermittently
-   slowly (three `kubectl` TLS handshake timeouts, `/readyz` replies of 2 to 7 s, never two failures in a row, no
-   control-plane container restarted, no build pod, no Longhorn rebuild). The monitoring bring-up waits for a
-   steady calm.
+   **Observed the same morning, cause found later:** between 10:25 and 10:46 UTC the API server answered
+   intermittently slowly through `kubectl` (TLS handshake timeouts, `/readyz` replies of 2 to 22 s, no
+   control-plane container restarted, no build pod, no Longhorn rebuild). It was the client's network path, not the
+   cluster: the Tailscale route to `k8s-cp1` flips between a relay and a direct connection and stalls at the TCP
+   connect, while `k8s-cp2` and `k8s-cp3` answered in under 0.2 s at the same instants. `kubectl --server=https://k8s-cp2.<tailnet>.ts.net:6443
+   --tls-server-name=kubernetes` is a clean path (the certificate is still verified; its names are the node name and
+   `kubernetes`). One more finding: `kubectl logs` through `cp2` is refused (the API server's kubelet client gets
+   `Forbidden` on `nodes/proxy`), while `cp1` and `cp3` serve logs; not investigated.
 4. **Resilience**: Longhorn / Postgres / etcd backups, Velero, one restore drill. Design in
    [phase-4-resilience.md](phase-4-resilience.md); the first pieces run. The backup store is back in git (2026-12-10) as a lean single-node SeaweedFS, manual sync, synced on 2026-12-10. A nightly Longhorn backup (04:30 UTC) of the Jenkins, Keycloak database and Nexus volumes goes into it. The first run, on 2026-12-10, completed for all three (660, 938 and 536 MiB used, in 46, 33 and 18 s, one at a time) but stalled the control plane for about 45 s: etcd's leader fell behind on the shared disk, `/readyz` failed once, and the controller-manager on one node and the scheduler on another exited and were restarted (most likely after failing to renew their leader leases). Everything recovered by itself. The job repeats every night; later runs are incremental and not yet measured. One restore drill (2026-12-11) brought the Nexus backup back into a scratch volume in 59 s and its files matched the live volume; Nexus was not started on it, and the other two volumes were not restored. It is in-cluster, so it is a copy, not disaster recovery, until a copy leaves the cluster. Details: [phase-4-resilience.md](phase-4-resilience.md#7-longhorn-volume-data).
 5. **Hardening and delivery**: Kyverno (or native policy), quotas, Argo CD notifications (live since 2026-12-11,

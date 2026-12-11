@@ -188,7 +188,7 @@ move to Kyverno only if I need mutation or reporting. I have not tried either on
 | `externalTrafficPolicy: Local` on the LoadBalancers | Keeps the client IP and skips a hop. Cost: needs a replica on an announcing node; with Traefik at one replica the address follows the pod. |
 | MetalLB pool `autoAssign: false` | Addresses that DNS depends on never move. Cost: a Service that asks for an address by name still gets it (story S3). |
 | metrics-server runs with `--kubelet-insecure-tls` | kubeadm kubelets use self-signed certificates. A knowing shortcut. The fix is `serverTLSBootstrap` plus a CSR approver, which needs node access. |
-| Park Phase 3 instead of forcing it | Keeps the work in git, makes the stop durable, and is reversible. Cost: I run a platform with no monitoring (story S4). |
+| Park Phase 3 instead of forcing it | Keeps the work in git, makes the stop durable, and is reversible. Cost: I ran a platform with no monitoring (story S4) until 2026-12-11, when a lean stack (metrics and alerts only) went in one stage at a time, see `roadmap.md` item 3. |
 | Access to the API by Tailscale group, never by individual | Onboarding and offboarding are group edits in the tailnet. Cost: the tailnet policy is not in this repo, so that half is not visible here. |
 | Validate offline (`validate.sh`, `render-charts.sh`, gitleaks) | `helm template` silently ignores unknown values keys. Rendering and schema-checking the pinned charts turns "the PR looks right" into "these manifests are valid". |
 
