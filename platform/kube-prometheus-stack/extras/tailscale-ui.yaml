@@ -1,0 +1,59 @@
+# Private access to the Prometheus and Alertmanager UIs over the tailnet (Tailscale operator, IngressClass
+# `tailscale`), for the homepage tiles. Neither UI has a login, and Alertmanager's lets whoever opens it silence
+# alerts, so they are NOT put on lab.internal (open to the whole LAN): the same rule as Longhorn. Who on the
+# tailnet may reach them is the Tailscale ACL's decision, not this file's.
+#
+# `tls.hosts[0]` sets the MagicDNS name (https://prometheus.<tailnet>.ts.net), like the homepage's own Ingress.
+# The `tailscale.com/hostname` annotation is NOT used: on an Ingress it has no effect (Longhorn's carries it and its
+# device kept the generated name). Each Ingress makes the operator start one small proxy pod in the `tailscale`
+# namespace (no quota there).
+#
+# Part of the manual-sync Application: sync these two objects (a filtered sync) before the homepage tiles are
+# relied on. The live homepage app auto-syncs, so its tiles appear as soon as that change is merged.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: prometheus
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: prometheus
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts:
+        - prometheus
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: kube-prometheus-stack-prometheus
+                port:
+                  name: http-web
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: alertmanager
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: alertmanager
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts:
+        - alertmanager
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: kube-prometheus-stack-alertmanager
+                port:
+                  name: http-web

@@ -8,3 +8,4 @@ resources:
   - platform-alerts.yaml
   - scrape-targets.yaml
   - alertmanager-slack.sealed.yaml
+  - tailscale-ui.yaml
