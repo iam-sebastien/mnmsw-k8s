@@ -1,0 +1,106 @@
+# Private access to the SeaweedFS web pages over the tailnet (Tailscale operator, IngressClass `tailscale`), for the
+# homepage tiles "SeaweedFS" (the filer: browse the buckets, so the Longhorn backups) and "SeaweedFS Master" (cluster and
+# volume status). The S3 gateway (:8333) is an API, not a page, and has no tile.
+#
+# Why the tailnet and not lab.internal: neither page has a login (checked by fetching both through the API server
+# without credentials), and the filer page has an upload area, so whoever opens it can add and delete files. lab.internal
+# (10.10.10.200) is open to the whole LAN, so these follow the rule Alertmanager and Longhorn follow: a Tailscale link,
+# and the Tailscale ACL decides who on the tailnet may open it. If anything authenticates in front of them later
+# (oauth2-proxy + Keycloak), they can move.
+#
+# DO NOT delete or upload anything in the filer page. The Longhorn backups in bucket `longhorn-backups` are Longhorn's
+# own block files; removing one makes the backups that need it unrestorable.
+#
+# The chart's own Services for the filer and master are headless (clusterIP: None). These two are plain ClusterIP
+# Services onto the same pods, so the operator's proxy has an ordinary Service to forward to and nothing in the chart's
+# objects changes. `tls.hosts[0]` sets the MagicDNS name (https://seaweedfs-filer.<tailnet>.ts.net); the
+# `tailscale.com/hostname` annotation has no effect on an Ingress. Each Ingress starts one small proxy pod in the
+# `tailscale` namespace.
+#
+# Part of the manual-sync Application `seaweedfs`: sync these four objects (a filtered sync) before the tiles are relied
+# on. The live homepage app auto-syncs, so the tiles appear as soon as this is merged and answer once these are synced.
+apiVersion: v1
+kind: Service
+metadata:
+  name: seaweedfs-filer-ui
+  namespace: storage-system
+  labels:
+    app.kubernetes.io/name: seaweedfs-filer-ui
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: seaweedfs
+    app.kubernetes.io/instance: seaweedfs
+    app.kubernetes.io/component: filer
+  ports:
+    - name: http
+      port: 8888
+      targetPort: 8888
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: seaweedfs-master-ui
+  namespace: storage-system
+  labels:
+    app.kubernetes.io/name: seaweedfs-master-ui
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: seaweedfs
+    app.kubernetes.io/instance: seaweedfs
+    app.kubernetes.io/component: master
+  ports:
+    - name: http
+      port: 9333
+      targetPort: 9333
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: seaweedfs-filer
+  namespace: storage-system
+  labels:
+    app.kubernetes.io/name: seaweedfs-filer
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts:
+        - seaweedfs-filer
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: seaweedfs-filer-ui
+                port:
+                  number: 8888
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: seaweedfs-master
+  namespace: storage-system
+  labels:
+    app.kubernetes.io/name: seaweedfs-master
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts:
+        - seaweedfs-master
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: seaweedfs-master-ui
+                port:
+                  number: 9333

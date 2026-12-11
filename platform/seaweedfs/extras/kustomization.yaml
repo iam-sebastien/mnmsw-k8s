@@ -6,6 +6,9 @@ kind: Kustomization
 #   longhorn-backup-credentials.sealed.yaml  Longhorn's access key and the endpoint (longhorn-system)
 # They live in this one directory so they deploy with the object store. Namespaces are set inside each
 # SealedSecret, which is why this has no `namespace:`.
+#
+# tailscale-ui.yaml: tailnet links to the filer and master web pages, for the homepage tiles.
 resources:
   - seaweedfs-s3-config.sealed.yaml
   - longhorn-backup-credentials.sealed.yaml
+  - tailscale-ui.yaml

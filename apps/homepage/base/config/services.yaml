@@ -13,10 +13,19 @@
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/longhorn/default.svg
         href: "{{HOMEPAGE_VAR_LONGHORN_URL}}"
         description: k8s storage
-    # No object-store tile (a tile that opens nothing is worse than none). The in-cluster S3 store is SeaweedFS
-    # (platform/seaweedfs, running since 2026-12-10, docs/phase-4-resilience.md), but it is ClusterIP only: its S3
-    # port is an API, not a page, and its master and filer pages have no Ingress. They should get one only with
-    # authentication in front (not checked whether they have their own). MinIO community edition is not used.
+    # SeaweedFS is the in-cluster S3 store (platform/seaweedfs, running since 2026-12-10, docs/phase-4-resilience.md).
+    # Its S3 port is an API, not a page; its filer and master have web pages, one tile each. Both are tailnet links
+    # (apps/homepage/overlays/prod/homepage.env): neither page has a login. Do not delete or upload in the filer page,
+    # the Longhorn backups in it are Longhorn's own block files. The volume server's page is not given a tile.
+    - SeaweedFS:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/seaweedfs/default.svg
+        href: "{{HOMEPAGE_VAR_SEAWEEDFS_FILER_URL}}"
+        description: backup store, buckets
+    - SeaweedFS Master:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/seaweedfs/default.svg
+        href: "{{HOMEPAGE_VAR_SEAWEEDFS_MASTER_URL}}"
+        description: backup store, volumes
+    # MinIO community edition is not used.
     # - MinIO:
     #     icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/minio/default.svg
     #     href: "{{HOMEPAGE_VAR_MINIO_URL}}"
@@ -72,6 +81,13 @@
         icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/tempo.svg
         href: "{{HOMEPAGE_VAR_TEMPO_URL}}"
         description: distributed traces
+    # Alloy's own web page (pipeline graph and health), over the tailnet because it has no login. It runs one pod per
+    # node and the page shows whichever pod answers: reload to see another. The thesvg and dashboard-icons sets have
+    # no Alloy logo (dashboard-icons' `alloy` is another product), so this is Grafana's, the same vendor.
+    - Alloy:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/grafana/default.svg
+        href: "{{HOMEPAGE_VAR_ALLOY_URL}}"
+        description: log shipper pipelines
     - Prometheus:
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/prometheus/default.svg
         href: "{{HOMEPAGE_VAR_PROMETHEUS_URL}}"
