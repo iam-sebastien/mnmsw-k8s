@@ -21,9 +21,31 @@
 #   4. open https://sonarqube.lab.internal and sign in as admin / admin: SonarQube forces a new password at the
 #      first login, which belongs to a person. Then Administration -> Security: force authentication is on by
 #      default in this edition; check it.
-# Follow-ups: a scanner stage in the Jenkinsfile (the tools image has no Java or scanner yet), Keycloak SSO
-# (the chart does not wire it; SAML or the GitHub/GitLab providers are what the Community Build offers; to be checked), the
-# Homepage tile, and the ephemeral index: a restart rebuilds it from the database.
+#
+# Keycloak SSO is SAML (this edition has no OpenID Connect login). The Keycloak side is declared in
+# platform/identity-realm/realm-homelab.yaml (client `sonarqube`, group `sonarqube-admins`), but
+# KeycloakRealmImport skips a realm that already exists and `identity-realm` is manual-sync, so merging does
+# not change the running realm. A person does it, in this order, and keeps the local `admin` as the way in
+# if Keycloak is down:
+#   a. Keycloak admin console, realm `homelab`: Clients -> Create client: type SAML, Client ID `sonarqube`,
+#      Valid redirect URIs https://sonarqube.lab.internal/oauth2/callback/saml. On its Keys tab turn
+#      "Client signature required" OFF. Under Client scopes -> sonarqube-dedicated add four mappers, "User
+#      Property" login (property username, SAML attribute `login`), name (username, `name`), email (email,
+#      `email`) and a "Group list" mapper (attribute `groups`, Single Group Attribute ON, Full group path OFF),
+#   b. Groups -> create `sonarqube-admins` and add your user,
+#   c. SonarQube as admin: Administration -> Configuration -> General settings -> Authentication -> SAML ->
+#      Create Configuration: Application ID `sonarqube`, Provider name `Keycloak`, Provider ID and SAML login
+#      URL from Keycloak's realm metadata (Realm settings -> General -> SAML 2.0 Identity Provider Metadata:
+#      entityID, expected https://keycloak.lab.internal/realms/homelab, and SingleSignOnService Location,
+#      expected https://keycloak.lab.internal/realms/homelab/protocol/saml), the realm certificate (Realm
+#      settings -> Keys -> RS256 -> Certificate, a public value), user attributes `login`, `name`, `email`,
+#      group attribute `groups`. Use "Test Configuration" before saving. These settings live in SonarQube's
+#      database, so the nightly backup of its database volume covers them, and they are not in git. SonarSource's
+#      guide does not say whether a restart is needed; read the pod and /readyz if it is,
+#   d. In SonarQube create the group `sonarqube-admins` and give it Administer System (Administration ->
+#      Security -> Global Permissions) so that the Keycloak group means something; then sign in with Keycloak.
+# Follow-ups: a scanner stage in the Jenkinsfile (the tools image has no Java or scanner yet), and the ephemeral
+# index: a restart rebuilds it from the database.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
