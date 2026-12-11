@@ -242,8 +242,18 @@ alertmanager:
       repeat_interval: 12h
       routes:
         # The first route that matches wins, so the "nowhere" routes come first.
+        # Watchdog always fires while Prometheus and Alertmanager work. It is the outside heartbeat: pinged to a
+        # dead-man's-switch service that alerts a person when the pings STOP (scripts/seal-heartbeat.sh). Pings about
+        # every 2 minutes (group_interval 1m, repeat_interval 2m), so make the check's period 5 minutes or more.
+        # Sync order: the SealedSecret first (it adds the key `heartbeat-url`), this config second; until the key
+        # exists every ping fails with a line in Alertmanager's log, nothing else.
+        - receiver: heartbeat
+          matchers: ['alertname = "Watchdog"']
+          group_wait: 0s
+          group_interval: 1m
+          repeat_interval: 2m
         - receiver: 'null'
-          matchers: ['alertname =~ "Watchdog|InfoInhibitor"']
+          matchers: ['alertname = "InfoInhibitor"']
         - receiver: 'null'
           matchers: ['severity = "info"']
         - receiver: slack-critical
@@ -253,6 +263,13 @@ alertmanager:
           repeat_interval: 4h
     receivers:
       - name: 'null'
+      - name: heartbeat
+        webhook_configs:
+          # The URL is a key of the Secret already mounted at /etc/alertmanager/secrets/alertmanager-slack, so adding
+          # it changes no pod spec and restarts nothing. A resolved Watchdog never happens while Prometheus runs; if it
+          # does, silence is exactly what the service should see.
+          - url_file: /etc/alertmanager/secrets/alertmanager-slack/heartbeat-url
+            send_resolved: false
       - name: slack-critical
         slack_configs:
           - api_url_file: /etc/alertmanager/secrets/alertmanager-slack/webhook-critical
