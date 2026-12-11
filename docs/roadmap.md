@@ -419,9 +419,28 @@ script. To switch it on you need:
   **Not seen:** the Test Configuration result page (it is shown only on the page), a user who is not in
   `sonarqube-admins`, and sign-out (SonarQube documents no single sign-out for SAML). **Nexus has no SSO**: SAML
   login is a feature of the paid editions according to Sonatype's documentation (I did not test it), so it keeps
-  local accounts, with anonymous access off. Not done yet: a scanner stage in the Jenkinsfile (the tools image has
-  no Java or scanner), and a look at what the Community Build covers (branch and pull-request analysis, which of
-  this repository's languages).
+  local accounts, with anonymous access off. Not done yet: a look at what the Community Build covers (branch and
+  pull-request analysis, which of this repository's languages).
+
+  **DevSecOps pipeline, the agreed order (started 2026-12-11).** Target stages: Gitleaks, SonarQube (SAST), Trivy
+  (dependencies and licences), automated tests, Docker build, Trivy (image), Cosign + SBOM, deploy to staging,
+  OWASP ZAP (DAST), approval, promotion through Argo CD. Today Gitleaks and Argo CD exist; the rest is built in this
+  order, each step its own PR that changes nothing in the cluster until it is synced or run by hand:
+  1. **Trivy and the SonarQube scanner on this repository: IN GIT, NOT RUN.** A separate Jenkins job
+     `mnmsw-k8s-security` (`Jenkinsfile.security`, defined in `platform/jenkins/values.yaml`), manual only, one pod
+     per scanner (Trivy 0.77.0; SonarScanner 12.5, an image of about 400 MB) so the two big pulls are done one at a
+     time under the stop line. REPORT-ONLY: Trivy exits 0 and SonarQube does not wait for its quality gate (the default
+     gate asks for 80% coverage on new code, which this repository cannot give). The SonarQube stage skips until a
+     token is sealed (`scripts/seal-sonarqube-scanner.sh`, after the project is created by hand in SonarQube).
+     Nothing here has run: the Jenkinsfile cannot be linted offline, Trivy's flags were checked against its own
+     docs for the pinned release, and the first run is the test. Then: a nightly trigger, `TRIVY_EXIT_CODE=1` with a
+     `.trivyignore`, a quality gate the repository can meet, Slack on failure.
+  2. Build, image scan, SBOM and Cosign for the services in `mnmsw-api-spec` (a rootless builder in the agent pod,
+     a registry, a Cosign key sealed in git: there is no OIDC here for keyless signing).
+  3. Staging deploy (`services/envs/staging`) and OWASP ZAP against it.
+  4. An approval step, then promotion to `prod` with `scripts/gitops.py`.
+  Every new tool image is a cold pull on the shared HDD, so each is introduced alone, after the previous one has
+  been calm for ten minutes.
 
 Enable `clusters/homelab/services` one environment at a time, dev first.
 
