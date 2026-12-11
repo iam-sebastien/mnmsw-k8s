@@ -45,13 +45,19 @@ The full plan is five phases, each on its own branch and PR (you merge, Argo CD 
    the workers at 1 to 2%. At a 60 s scrape the shortest usable window is two minutes, so the
    "above 30% for 40 s" line cannot be resolved from it, only a sustained breach. Etcd request time (p99) is
    about 1 s on all three API servers, so `ControlPlaneEtcdRequestsSlow` is the first alert that is true or close
-   to it: a real finding about the shared disk, not noise. **Gap that remains:** `Watchdog` goes to `null`, so
-   if Alertmanager or Prometheus dies nothing says so; an outside heartbeat is the fix. **The fix is in git and
-   NOT live:** Alertmanager has a `heartbeat` receiver that sends `Watchdog` (about every 2 minutes) to a
-   dead-man's-switch check outside the cluster, which alerts a person when the pings stop. It needs one thing only
-   you can make: a check at a service such as healthchecks.io (period 5 minutes, grace 5 minutes, told where to
-   reach you), its ping URL sealed with `scripts/seal-heartbeat.sh`, then two filtered syncs (the SealedSecret, then
-   the Alertmanager config). Until then Watchdog still goes to `null`.
+   to it: a real finding about the shared disk, not noise. **Gap that was open, now closed (2026-12-11):** `Watchdog`
+   used to go to `null`, so if Alertmanager or Prometheus died nothing said so. It now goes to a `heartbeat`
+   receiver that pings a dead-man's-switch check outside the cluster (healthchecks.io, period 5 minutes, grace 5
+   minutes), which alerts a person when the pings stop. Pings land about every 3 minutes, not the 2 the config
+   asks for: Alertmanager tests `repeat_interval: 2m` on 1-minute ticks and stamps the last send just after it
+   happened, so the 2-minute mark is missed by a hair and the ping waits one more tick. That is fine for a
+   5-minute period, but it is why the period must not go below about 4 minutes. Made live with two filtered syncs
+   (the SealedSecret key `heartbeat-url`, then the config), no pod restarted; first ping 12:17:02 UTC, second
+   about 12:19:55, no failures on any reason. The URL is sealed (`scripts/seal-heartbeat.sh`) and was pasted into
+   a chat once, so rotate it (reset at the service, `--rotate`) if that matters. **Not yet proven:** that the
+   check really alerts when the pings stop (the drill: scale Alertmanager to 0 for about 10 minutes and see the
+   message arrive; it needs a go-ahead of its own) and that the alert reaches you somewhere other than the Slack
+   the in-cluster alerts use.
    **One cosmetic leftover, fixed in this change:** Argo CD showed the node-exporter ServiceMonitor as OutOfSync
    because the CRD fills in `action: replace` on a relabeling and Argo compares the list as a whole; the values now
    state it.
