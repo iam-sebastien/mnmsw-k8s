@@ -226,11 +226,14 @@ script. To switch it on you need:
   in git (`Jenkinsfile`): an agent pod with a pinned tools image (`images/ci-tools`, built and tested by
   `.github/workflows/ci-tools-image.yaml`) runs the repository's own checks (manifest policies, Helm chart
   render and schema check, secret scan) on every new commit to `main` and nightly. The tools image is
-  published (public on ghcr) and Jenkins was synced on 2026-12-10, so the job exists in the cluster (created
-  from git at 02:27 UTC); its first build is not yet confirmed. GitHub Actions still gates pull requests;
-  Jenkins only sees `main`. Each build now also packages the repository's rendered manifests into one
-  tarball per commit (`scripts/package-manifests.sh`) and, once a credential exists, publishes it to Nexus
-  (below). Still to do: monitoring.
+  published (public on ghcr) and Jenkins was synced on 2026-12-10 (job created from git at 02:27 UTC). Its
+  first build ran on 2026-12-11: started by hand at 01:50 UTC on `62f5ecb`, green in 167 s (every repository
+  check passed, gitleaks found nothing, 11 Helm charts rendered and schema-checked, the manifests packaged).
+  A later build was started by the 5-minute poll about two minutes after a merge to `main`, so that trigger
+  works (it had not fired in the roughly 23 hours before the first build, and I do not know why). The nightly
+  trigger has not been seen yet. GitHub Actions still gates pull requests; Jenkins only sees `main`. Each
+  build also packages the repository's rendered manifests into one tarball per commit
+  (`scripts/package-manifests.sh`) and publishes it to Nexus (below). Still to do: monitoring.
   Nexus Community Edition is the chosen artifact repository (decided 2026-12-10, no JFrog Artifactory).
   It is running since 2026-12-10 (`platform/nexus`, vendor image and a StatefulSet, because Sonatype's
   single-instance chart is deprecated; a manual-sync Application, one node). Its first start, the heaviest
@@ -240,21 +243,33 @@ script. To switch it on you need:
   a quota and limits (`platform/namespaces/artifacts-guardrails.yaml`): in `ci` the quota would have refused
   its volume and left no room for builds. Its volume is in the nightly backup (first run on 2026-12-10) and is the one restored in the 2026-12-11 drill. The first
   login (admin password, licence acceptance, anonymous access off) is a person's step.
-  **Publishing from Jenkins is in git but off until a credential exists.** The `Publish to Nexus` stage runs
-  `scripts/publish-to-nexus.sh` (upload, download again, compare the bytes; the repository is write-once) only
-  when the Secret `ci/nexus-deployer` exists; without it the stage says it skipped and the build stays green.
-  The Secret is mounted into the build pod's `tools` container as a netrc file, optional, so it is not a
-  Jenkins credential and the controller needs no change. To turn it on: (1) in Nexus, as admin, create a raw
-  hosted repository `manifests` with "Allow redeploy" disabled, a role holding only
-  `nx-repository-view-raw-manifests-{browse,read,add,edit}`, and a user `jenkins` with that role; (2) run
-  `scripts/seal-nexus-deployer.sh` (it asks for that user and password, shows and stores nothing in clear),
-  commit the sealed file in a PR; (3) after the merge, sync only that object of the manual `jenkins`
-  Application (agent pods read the Secret when they start; no restart). The traffic is plain http inside the
-  cluster (no DNS name or CA trust needed), so the password crosses the pod network unencrypted: acceptable in
-  a lab, and the first thing to change when the pod network is not trusted. Tested against a local stand-in
-  for Nexus (every branch of the script, and that the password never reaches a `bash -x` trace); the first
-  run against the real Nexus is the first build after the Secret exists. Anonymous read access was still on
-  when this was written.
+  **Publishing from Jenkins works (first upload 2026-12-11).** The `Publish to Nexus` stage runs
+  `scripts/publish-to-nexus.sh` (upload, download again, compare the bytes; the repository is write-once) when
+  the Secret `ci/nexus-deployer` exists; without it the stage says it skipped and the build stays green (the
+  first build did exactly that). The Secret is mounted into the build pod's `tools` container as a netrc file,
+  optional, so it is not a Jenkins credential and the controller needs no change. How it was turned on: (1) in
+  Nexus, as admin, a person created a raw hosted repository `manifests` with "Allow redeploy" disabled, a role
+  `manifests-publisher` holding only `nx-repository-view-raw-manifests-{browse,read,add,edit}`, and a user
+  `jenkins` with that role; (2) `scripts/seal-nexus-deployer.sh` (it asks for that user and password, shows and
+  stores nothing in clear) sealed the credential, committed in a PR; (3) after the merge, only that object of
+  the manual `jenkins` Application was synced (agent pods read the Secret when they start; no restart).
+  **It failed first, and the lesson is worth keeping.** The first sealed password did not match the Nexus
+  account: two builds failed at the stage with HTTP 401 (`Nexus refused the credential for reading`), and
+  Nexus's own audit log said `INCORRECT_CREDENTIALS` for user `jenkins`. That told a wrong password (what it
+  was) apart from a missing privilege (which would show as a 403). The fix was a new password on the account
+  and a re-seal with `--rotate` (a second PR and one more sync of that one object). Generate such a password
+  straight into the clipboard (`openssl rand -base64 32 | pbcopy`) instead of printing it: anything displayed
+  on a terminal or pasted into a chat has to be treated as exposed. The next build, started by the poll after
+  the merge, uploaded `mnmsw-k8s-manifests-ce73a54d10b9.tar.gz` (80,631 bytes): Nexus's request log shows
+  `jenkins` getting 404 for the object, then PUT 201, then GET 200, and the console says the bytes in Nexus
+  equal the bytes built. That proves browse, read and add; edit was not exercised. Not seen yet: a second build
+  of the same commit saying "already there, identical" (it depends on the tarball being byte-for-byte
+  reproducible, which I have not checked). Anonymous access to Nexus is off (an anonymous request gets 401).
+  The traffic is plain http inside the cluster (no DNS name or CA trust needed), so the password crosses the
+  pod network unencrypted: acceptable in a lab, and the first thing to change when the pod network is not
+  trusted. Every build also logs a retried `403 Forbidden` on the Kubernetes plugin's exec WebSocket into the
+  agent pod (2 to 5 retries, each recovering after 2 s); the Jenkins service account is allowed to exec, and I
+  do not know the cause.
   **SonarQube Community Build** (code quality, asked for on 2026-12-10) is running since 2026-12-11:
   `platform/sonarqube`, `clusters/homelab/platform/sonarqube.yaml` (manual sync, synced by a person at
   00:24 UTC), its own namespace `sonarqube` with a quota and limits. Chart `sonarqube/sonarqube` 2026.5.1008 with
