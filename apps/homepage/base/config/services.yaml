@@ -57,6 +57,13 @@
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/grafana/default.svg
         href: "{{HOMEPAGE_VAR_GRAFANA_URL}}"
         description: dashboards, SLOs and logs
+    # Loki has no web UI of its own either: its tile opens Grafana's Explore view on the Loki data source (last hour,
+    # every namespace). It shows lines once Alloy runs on a node (platform/alloy, staged by a node label).
+    # The thesvg icon set has no Loki logo, so this one comes from dashboard-icons (like Nexus and Tempo).
+    - Loki:
+        icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/loki.svg
+        href: "{{HOMEPAGE_VAR_LOKI_URL}}"
+        description: logs
     # Tempo has no web UI of its own: its tile opens Grafana's Explore view on the Tempo data source.
     # The thesvg icon set has no Tempo logo, so this one comes from dashboard-icons (like Nexus).
     - Tempo:
@@ -71,6 +78,14 @@
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/alertmanager/default.svg
         href: "{{HOMEPAGE_VAR_ALERTMANAGER_URL}}"
         description: alerts and silences
+    # The OUTSIDE half of the on-call chain: the heartbeat service that pages when Alertmanager itself goes silent.
+    # It is a hosted site with its own login, so this is only a link (the ping URL is a secret and stays sealed,
+    # platform/kube-prometheus-stack/extras/alertmanager-slack.sealed.yaml; this is the project dashboard, not that URL).
+    # dashboard-icons, because the thesvg set has no logo for it.
+    - Healthchecks:
+        icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/healthchecks.svg
+        href: "{{HOMEPAGE_VAR_HEALTHCHECKS_URL}}"
+        description: outside heartbeat
 
 - Artifact Repository:
     # The thesvg icon set has no Nexus logo, so this one comes from dashboard-icons.
