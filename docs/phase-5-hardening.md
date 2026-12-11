@@ -164,6 +164,12 @@ Revisit after SSD, if a concrete need exists. The webhook surface is already lar
 
 ## 4. Argo CD notifications
 
+> **Status 2026-12-11: done, in a different shape.** Slack through a generic webhook service, templates and triggers in
+> `platform/argocd-config/notifications/`, the URL in a SealedSecret. It also announces successful deploys
+> (`on-deployed`), which the advice below tells you not to do: the reasoning and the way back are in
+> [roadmap.md](roadmap.md) (item 3). One more thing the text below did not know: the controller logs the whole
+> webhook URL on every send.
+
 **What and why.** Argo CD ships a notifications controller (check that the `argocd-notifications-controller`
 Deployment exists in `gitops-system`: the install here was done by hand). Triggers: sync failed, health
 degraded, an operation running too long. A destination (ntfy, Discord, Slack or email) and its credential.

@@ -27,25 +27,48 @@ The full plan is five phases, each on its own branch and PR (you merge, Argo CD 
    short list of the built-in ones. What the chart's rules and our PromQL were **not** checked with: `promtool`
    (not installed here); a syntax error would show up when Prometheus loads the rules. Until a person syncs it there is still no
    monitoring.
-   **Slack, four channels, one webhook each** (all in git, none sealed or synced yet): alerts-critical and alerts
+   **Slack, four channels, one webhook each** (all in git and sealed; the Jenkins and Argo CD parts are LIVE since
+   2026-12-11, the Alertmanager part is not): alerts-critical and alerts
    (Alertmanager; every alert carries a `team` label, which picks who is pinged: `@here` until a Slack user group
    or person is put in `slack.mention.devops`), ci (Jenkins build results: failed with the stage, green again,
    passed, unstable, aborted; `Jenkinsfile` `post` and `scripts/notify-slack.sh`, no Jenkins plugin, the Secret
    `ci/slack-ci` is optional like `nexus-deployer`) and deploys (Argo CD: deployed and Healthy within the hour,
    sync failed, health Degraded; `platform/argocd-config/notifications/`). `scripts/seal-slack-webhooks.sh` seals the
-   four URLs into three SealedSecrets, and one channel for everything works too. **What was tested offline:** every
-   Argo CD template and trigger against the live applications with `argocd admin notifications` into a local stub (the
-   JSON stays valid when a message has quotes, newlines or `<!channel>`; only 3 applications would announce when the
-   subscription is first loaded, because of the one-hour guard); the Jenkins script against a stub (five cases, the
-   build result is never affected, the URL never appears in output); the sealing script with fake URLs, including
-   through a terminal. **Not tested:** the `Jenkinsfile` `post` block (no Jenkins to run it on; it runs on the next
-   build after the Secret exists, and a syntax error would show as a failed run), Alertmanager's template (no
-   `amtool`), any real Slack message, and that the Sealed Secrets controller takes over Argo CD's existing, empty
-   `argocd-notifications-secret` (needs one `kubectl annotate`, see the script). A build that fails before its
-   checkout finishes posts nothing. Alert messages carry their first steps; there is no runbook page.
+   four URLs into three SealedSecrets, and one channel for everything works too.
+   **Tested offline, before syncing:** every Argo CD template and trigger against the live applications with
+   `argocd admin notifications` into a local stub (the JSON stays valid when a message has quotes, newlines or
+   `<!channel>`); the Jenkins script against a stub (five cases, the build result is never affected, the URL never
+   appears in its output); the sealing script with fake URLs, including through a terminal.
+   **Synced on 2026-12-11, one object at a time, `/readyz` ok at each step:** `ci/slack-ci` (10:23 UTC, 5 s, the
+   Jenkins controller untouched, 0 restarts), then `argocd-notifications-secret` and `argocd-notifications-cm`
+   (10:30 and 10:31 UTC). The Sealed Secrets controller (0.41.2) took over Argo CD's existing, empty
+   `argocd-notifications-secret` after a `managed` and `patch` annotation on it: the new key was added and the
+   labels and annotations stayed (this had not been tried before). When the configuration loaded, the notifications
+   controller sent 5 "deployed" messages (`identity-realm`, `platform-namespaces`, `root`, and `jenkins` and
+   `argocd-config`, whose own syncs had just finished; before those two syncs the one-hour guard predicted 3), with
+   no error or retry in its log. That the messages arrived in the channel is not confirmed from the cluster side.
+   **Finding: the notifications controller writes the complete webhook URL into its own pod log on every send** (a
+   debug line of its HTTP client; `--loglevel` does not hide it; 5 lines the first time). Nothing ships logs today,
+   so the URL is readable by whoever can read pod logs in `gitops-system`. If logs are ever collected or shared,
+   rotate that webhook first (`scripts/seal-slack-webhooks.sh --rotate` re-seals all three files). The Jenkins
+   script does not have this problem: curl reads the URL from a file.
+   **A choice that departs from the earlier advice** ([phase-5-hardening.md](phase-5-hardening.md), item 4: "do
+   not subscribe to `on-sync-succeeded`"): `on-deployed` announces every sync that ends Healthy, because deploy
+   notifications were asked for. Every automated application announces on each of its syncs, so a mass sync (an
+   Argo CD upgrade, a repository-wide change) is a burst of messages; the one-hour guard only stops the burst when
+   the configuration is first loaded. To quiet it, remove `on-deployed` from `notifications/subscriptions`.
+   **Still never run:** the `Jenkinsfile` `post` block (the next build shows it; a syntax error would appear as a
+   failed run), Alertmanager's template (no `amtool`) and every message from Alertmanager (monitoring is not
+   synced). A build that fails before its checkout finishes posts nothing. Alert messages carry their first steps;
+   there is no runbook page.
+   **Observed the same day, cause not found:** between 10:25 and 10:34 UTC the API server answered intermittently
+   slowly (three `kubectl` TLS handshake timeouts, `/readyz` replies of 2 to 7 s, never two failures in a row, no
+   control-plane container restarted, no build pod, no Longhorn rebuild). The monitoring bring-up waits for a
+   steady calm.
 4. **Resilience**: Longhorn / Postgres / etcd backups, Velero, one restore drill. Design in
    [phase-4-resilience.md](phase-4-resilience.md); the first pieces run. The backup store is back in git (2026-12-10) as a lean single-node SeaweedFS, manual sync, synced on 2026-12-10. A nightly Longhorn backup (04:30 UTC) of the Jenkins, Keycloak database and Nexus volumes goes into it. The first run, on 2026-12-10, completed for all three (660, 938 and 536 MiB used, in 46, 33 and 18 s, one at a time) but stalled the control plane for about 45 s: etcd's leader fell behind on the shared disk, `/readyz` failed once, and the controller-manager on one node and the scheduler on another exited and were restarted (most likely after failing to renew their leader leases). Everything recovered by itself. The job repeats every night; later runs are incremental and not yet measured. One restore drill (2026-12-11) brought the Nexus backup back into a scratch volume in 59 s and its files matched the live volume; Nexus was not started on it, and the other two volumes were not restored. It is in-cluster, so it is a copy, not disaster recovery, until a copy leaves the cluster. Details: [phase-4-resilience.md](phase-4-resilience.md#7-longhorn-volume-data).
-5. **Hardening and delivery**: Kyverno (or native policy), quotas, Argo CD notifications, CI/CD, an enforcing
+5. **Hardening and delivery**: Kyverno (or native policy), quotas, Argo CD notifications (live since 2026-12-11,
+   see item 3), CI/CD, an enforcing
    CNI. Design in [phase-5-hardening.md](phase-5-hardening.md). The native admission policies are already
    in, in Warn/Audit mode: [policy.md](policy.md). Note that Kubernetes 1.34 reached end of life on
    2026-10-27, so the upgrade comes first (a patch hop to 1.34.13, then 1.35, then 1.36):
