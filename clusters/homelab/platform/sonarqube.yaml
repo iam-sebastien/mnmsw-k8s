@@ -22,28 +22,41 @@
 #      first login, which belongs to a person. Then Administration -> Security: force authentication is on by
 #      default in this edition; check it.
 #
-# Keycloak SSO is SAML (this edition has no OpenID Connect login). The Keycloak side is declared in
+# Keycloak SSO is SAML (this edition has no OpenID Connect login). Working since 2026-12-11 (a person signed in
+# with Keycloak and landed in `sonarqube-admins`). The Keycloak side is declared in
 # platform/identity-realm/realm-homelab.yaml (client `sonarqube`, group `sonarqube-admins`), but
 # KeycloakRealmImport skips a realm that already exists and `identity-realm` is manual-sync, so merging does
-# not change the running realm. A person does it, in this order, and keeps the local `admin` as the way in
-# if Keycloak is down:
+# not change the running realm: the live client was made by hand, and its four mappers were read back from
+# Keycloak's database and match that file. A person does it, in this order, and keeps the local `admin` as the
+# way in if Keycloak is down:
 #   a. Keycloak admin console, realm `homelab`: Clients -> Create client: type SAML, Client ID `sonarqube`,
 #      Valid redirect URIs https://sonarqube.lab.internal/oauth2/callback/saml. On its Keys tab turn
-#      "Client signature required" OFF. Under Client scopes -> sonarqube-dedicated add four mappers, "User
-#      Property" login (property username, SAML attribute `login`), name (username, `name`), email (email,
-#      `email`) and a "Group list" mapper (attribute `groups`, Single Group Attribute ON, Full group path OFF),
+#      "Client signature required" OFF. Under Client scopes -> sonarqube-dedicated add four mappers. Three
+#      are "User Property" mappers and each has TWO fields that are easy to mix up: "Property" is what to read
+#      from the Keycloak user, "SAML Attribute Name" is the label SonarQube looks the value up by. Leave the
+#      second one empty and Keycloak sends an unnamed attribute, which SonarQube refuses with "all attributes
+#      must have a name". So: `login` (Property username, SAML Attribute Name login), `username` (Property
+#      username, SAML Attribute Name username), `email` (Property email, SAML Attribute Name email). The
+#      fourth is a "Group list" mapper (Group attribute name `groups`, Single Group Attribute ON, Full group
+#      path OFF). "login" is not a user property: use Property username for it,
 #   b. Groups -> create `sonarqube-admins` and add your user,
-#   c. SonarQube as admin: Administration -> Configuration -> General settings -> Authentication -> SAML ->
-#      Create Configuration: Application ID `sonarqube`, Provider name `Keycloak`, Provider ID and SAML login
-#      URL from Keycloak's realm metadata (Realm settings -> General -> SAML 2.0 Identity Provider Metadata:
-#      entityID, expected https://keycloak.lab.internal/realms/homelab, and SingleSignOnService Location,
-#      expected https://keycloak.lab.internal/realms/homelab/protocol/saml), the realm certificate (Realm
-#      settings -> Keys -> RS256 -> Certificate, a public value), user attributes `login`, `name`, `email`,
-#      group attribute `groups`. Use "Test Configuration" before saving. These settings live in SonarQube's
-#      database, so the nightly backup of its database volume covers them, and they are not in git. SonarSource's
-#      guide does not say whether a restart is needed; read the pod and /readyz if it is,
-#   d. In SonarQube create the group `sonarqube-admins` and give it Administer System (Administration ->
+#   c. SonarQube as admin, FIRST Administration -> Configuration -> General settings -> General -> Server base
+#      URL = https://sonarqube.lab.internal. Without it SonarQube tells Keycloak to call back to
+#      http://localhost:9000, and Keycloak answers "Invalid redirect uri". Saving it did not restart the pod.
+#   d. Then Authentication -> SAML -> Create Configuration: Application ID `sonarqube`, Provider name
+#      `Keycloak`, Provider ID and SAML login URL from Keycloak's realm metadata (Realm settings -> General ->
+#      SAML 2.0 Identity Provider Metadata: entityID, expected https://keycloak.lab.internal/realms/homelab,
+#      and SingleSignOnService Location, expected https://keycloak.lab.internal/realms/homelab/protocol/saml),
+#      the realm certificate (Realm settings -> Keys -> RS256 -> Certificate, a public value), user login
+#      attribute `login`, user name attribute `username`, user email attribute `email`, group attribute
+#      `groups`, "Sign requests" off. The settings page can lose a field when it saves several at once (one
+#      save failed with a duplicate-key error and the email attribute vanished): after saving, reload the page
+#      and read every field again. These settings live in SonarQube's database, so the nightly backup of its
+#      database volume covers them, and they are not in git. Saving them did not restart the pod.
+#      "Test Configuration" shows its result only on the page; a real login failure is logged by SonarQube,
+#   e. In SonarQube create the group `sonarqube-admins` and give it Administer System (Administration ->
 #      Security -> Global Permissions) so that the Keycloak group means something; then sign in with Keycloak.
+#      The first SAML login creates the user and adds it to the groups named in the `groups` attribute.
 # Follow-ups: a scanner stage in the Jenkinsfile (the tools image has no Java or scanner yet), and the ephemeral
 # index: a restart rebuilds it from the database.
 apiVersion: argoproj.io/v1alpha1

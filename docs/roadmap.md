@@ -294,10 +294,30 @@ script. To switch it on you need:
   for 4 Gi and may use 6 Gi (SonarSource asks for 4 GB to start and 8 GB for production); at Ready it used about
   1.8 GiB, one reading at the end of the start and not under analysis load, so whether 6 Gi is enough is still
   open. Its database volume joins the nightly backup with the 04:30 UTC run of 2026-12-11 (its first full read,
-  not yet observed). The Homepage tile is in. Not done yet: the first login (a person's step: the default admin
-  login forces a new password, and forced authentication should stay on), a scanner stage in the Jenkinsfile (the
-  tools image has no Java or scanner), Keycloak SSO, and a look at what the Community Build covers (branch and
-  pull-request analysis, which of this repository's languages).
+  not yet observed). The Homepage tile is in.
+  **First login and Keycloak SSO (2026-12-11).** The local `admin` last signed in at 04:01 UTC and its
+  forced-password-change flag is now clear, which fits the change having been made (I did not sign in myself);
+  forced authentication is saved as on. SSO is SAML, because this edition has no OpenID Connect login. It works
+  since 05:10 UTC: a real Keycloak login created the user with name and email and put it in `sonar-users` and
+  `sonarqube-admins`, and that group holds Administer System. The local `admin` stays as the break-glass way in.
+  **Getting there took several rounds, and each is worth keeping.** (1) SonarQube did not know its public
+  address, so it told Keycloak to call back to `http://localhost:9000` and Keycloak answered "Invalid redirect
+  uri": set the Server base URL before testing. (2) A Keycloak "User Property" mapper has two fields, "Property"
+  (what to read from the user) and "SAML Attribute Name" (the label SonarQube looks it up by). The live mappers
+  had SonarQube's names in the first and nothing in the second, so Keycloak sent unnamed attributes and
+  SonarQube refused the login with "all attributes must have a name", which does not say which attribute. I
+  found the three mappers by reading Keycloak's mapper tables read-only, after a person said I could. (3) The
+  `login` mapper also read a property that does not exist. (4) SonarQube's settings page lost one field on a save
+  (five saves ran at once and one hit a duplicate-key error), so every field must be read back after saving.
+  Saving SAML settings never restarted the pod. The Keycloak client was built by hand: the block in
+  `realm-homelab.yaml` now matches its four mappers but has never been imported, because the import skips an
+  existing realm. The SonarQube side lives in its database (covered by the nightly backup), not in git.
+  **Not seen:** the Test Configuration result page (it is shown only on the page), a user who is not in
+  `sonarqube-admins`, and sign-out (SonarQube documents no single sign-out for SAML). **Nexus has no SSO**: SAML
+  login is a feature of the paid editions according to Sonatype's documentation (I did not test it), so it keeps
+  local accounts, with anonymous access off. Not done yet: a scanner stage in the Jenkinsfile (the tools image has
+  no Java or scanner), and a look at what the Community Build covers (branch and pull-request analysis, which of
+  this repository's languages).
 
 Enable `clusters/homelab/services` one environment at a time, dev first.
 
