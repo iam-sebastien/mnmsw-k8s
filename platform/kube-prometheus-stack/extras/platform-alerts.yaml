@@ -1,0 +1,170 @@
+# Alerts for the platform itself. Generic Kubernetes alerts (crash loops, pods not ready, volumes filling,
+# nodes down, targets down, API server down, certificate expiry of the cluster's own certificates) come from
+# kube-prometheus-stack's built-in rules, see platform/kube-prometheus-stack/values.yaml. These cover what
+# only this platform knows about, and the things that actually went wrong here: the shared disk, control-plane
+# restarts, Longhorn, the databases, the quotas, cert-manager and Argo CD. Keep this list SHORT: an alert
+# nobody acts on trains people to ignore the ones that matter.
+#
+# Thresholds marked "first guess" have never seen this cluster's real numbers; the first days of data decide.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: platform-alerts
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  groups:
+    - name: platform.shared-disk
+      rules:
+        - alert: NodeIOPressureHigh
+          # PSI "some" pressure: the share of time that tasks on the node were stalled waiting for the disk.
+          # 30% is the stop line used for every heavy change on this cluster (see docs/roadmap.md): the control
+          # plane and the workers share one HDD, and etcd stalls when this stays high. First guess for how
+          # long: the stop line itself is read over about 40 seconds, this waits for 5 minutes.
+          expr: rate(node_pressure_io_waiting_seconds_total[5m]) > 0.30
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "Node {{ $labels.nodename }} has been waiting for the disk {{ $value | humanizePercentage }} of the time"
+            description: >-
+              This is the number the stop line watches. Do not start a sync, a backup or an upgrade while it is
+              high: the control plane shares the disk and stalls.
+        - alert: NodeFilesystemAlmostFull
+          expr: |
+            node_filesystem_avail_bytes{fstype=~"ext4|xfs",mountpoint="/"}
+              / node_filesystem_size_bytes{fstype=~"ext4|xfs",mountpoint="/"} < 0.10
+          for: 30m
+          labels: { severity: warning }
+          annotations:
+            summary: "Less than 10% of the root filesystem is free on {{ $labels.nodename }}"
+            description: "Longhorn volumes, images and logs live here. Check what grew before it hits 0."
+        - alert: NodeMemoryAvailableLow
+          expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+          for: 15m
+          labels: { severity: warning }
+          annotations:
+            summary: "Less than 10% of memory is available on {{ $labels.nodename }}"
+        - alert: NodeClockNotSynchronising
+          # Certificates, tokens and etcd all depend on the clocks agreeing.
+          expr: node_timex_sync_status == 0
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: "The clock on {{ $labels.nodename }} is not synchronised"
+    - name: platform.control-plane
+      rules:
+        - alert: ControlPlaneEtcdRequestsSlow
+          # Seen from the API server, because etcd's own metrics are not scraped (kubeadm binds them to
+          # localhost). Normal is a few milliseconds; the stalls on this cluster showed up as hundreds of
+          # slow operations and API handler timeouts. First guess: 1 s at the 99th percentile for 5 minutes.
+          expr: |
+            histogram_quantile(0.99,
+              sum by (instance, le) (rate(etcd_request_duration_seconds_bucket{job="apiserver"}[5m]))) > 1
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "API server {{ $labels.instance }} sees etcd answering slowly (99th percentile {{ $value | humanizeDuration }})"
+            description: "The disk the control plane shares is the usual cause. Check NodeIOPressureHigh and what is running."
+        - alert: ControlPlaneComponentRestarted
+          # What happened during the nightly backups: kube-controller-manager and kube-scheduler (and, in the
+          # worst case, the API server or etcd) exit and are restarted by the kubelet.
+          expr: |
+            increase(kube_pod_container_status_restarts_total{namespace="kube-system",
+              pod=~"(kube-apiserver|kube-controller-manager|kube-scheduler|etcd)-.*"}[15m]) > 0
+          labels: { severity: warning }
+          annotations:
+            summary: "{{ $labels.pod }} restarted"
+            description: >-
+              A control-plane component restarted in the last 15 minutes. If it keeps happening, stop what
+              is running and look at the disk (NodeIOPressureHigh).
+    - name: platform.storage
+      rules:
+        - alert: LonghornVolumeDegraded
+          # robustness: 0 unknown, 1 healthy, 2 degraded, 3 faulted. Most volumes here have a few replicas or
+          # one on purpose; a one-replica volume is "healthy", not degraded.
+          expr: longhorn_volume_robustness == 2
+          for: 15m
+          labels: { severity: warning }
+          annotations:
+            summary: "Longhorn volume {{ $labels.pvc_namespace }}/{{ $labels.pvc }} is degraded"
+            description: "A replica is missing or rebuilding. `kubectl -n longhorn-system get volumes`."
+        - alert: LonghornVolumeFaulted
+          expr: longhorn_volume_robustness == 3
+          for: 2m
+          labels: { severity: critical }
+          annotations:
+            summary: "Longhorn volume {{ $labels.pvc_namespace }}/{{ $labels.pvc }} is FAULTED"
+            description: "No usable replica. The workload using it will fail."
+        - alert: LonghornBackupFailed
+          # state: 0 new, 1 pending, 2 in progress, 3 completed, 4 error, 5 unknown. A failed backup stays in the
+          # list until it is deleted or ages out, so this keeps repeating until someone looks.
+          expr: longhorn_backup_state == 4
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "A Longhorn backup of volume {{ $labels.volume }} ended in error"
+            description: "Recurring job {{ $labels.recurring_job }}. `kubectl -n longhorn-system get backups`."
+        - alert: LonghornNodeStorageHigh
+          expr: longhorn_node_storage_usage_bytes / longhorn_node_storage_capacity_bytes > 0.80
+          for: 30m
+          labels: { severity: warning }
+          annotations:
+            summary: "Longhorn's storage on {{ $labels.node }} is more than 80% used"
+    - name: platform.quotas
+      rules:
+        - alert: NamespaceQuotaAlmostFull
+          # The guardrail quotas (ci, artifacts, sonarqube, monitoring) refuse new pods and volumes when full.
+          expr: |
+            kube_resourcequota{type="used"} / ignoring(type) (kube_resourcequota{type="hard"} > 0) > 0.90
+          for: 15m
+          labels: { severity: warning }
+          annotations:
+            summary: "Quota {{ $labels.namespace }}/{{ $labels.resourcequota }}: {{ $labels.resource }} is {{ $value | humanizePercentage }} used"
+    - name: platform.certificates
+      rules:
+        - alert: CertificateNotReady
+          expr: certmanager_certificate_ready_status{condition="False"} == 1
+          for: 15m
+          labels: { severity: warning }
+          annotations:
+            summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} is not Ready"
+            description: >-
+              cert-manager cannot issue or renew it. Check `kubectl -n {{ $labels.namespace }} describe
+              certificate {{ $labels.name }}` and the issuer it names.
+        - alert: CertificateExpiringSoon
+          # Leaf certificates renew automatically two thirds into their life; getting this close means renewal
+          # is failing.
+          expr: certmanager_certificate_expiration_timestamp_seconds - time() < 14 * 24 * 3600
+          for: 1h
+          labels: { severity: warning }
+          annotations:
+            summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in under 14 days"
+    - name: platform.gitops
+      rules:
+        - alert: ArgoCDApplicationUnhealthy
+          expr: argocd_app_info{health_status=~"Degraded|Missing"} == 1
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: "Argo CD application {{ $labels.name }} is {{ $labels.health_status }}"
+            description: "Look at its resource tree: `argocd app get {{ $labels.name }}` or the UI."
+    - name: platform.databases
+      rules:
+        # CloudNativePG pods are not a StatefulSet, so the generic StatefulSet alerts do not see them. One
+        # instance each, no standby. `or vector(0)`: sum() of NO series is no series, so without it losing the
+        # only instance would raise no alert at all.
+        - alert: KeycloakDatabaseNotReady
+          expr: (sum(kube_pod_status_ready{namespace="identity", pod=~"keycloak-db-[0-9]+", condition="true"}) or vector(0)) < 1
+          for: 5m
+          labels: { severity: critical }
+          annotations:
+            summary: "The Keycloak database has no ready instance"
+            description: "Sign-in through Keycloak (Argo CD, Jenkins, SonarQube) will fail. `kubectl -n identity get cluster keycloak-db`."
+        - alert: SonarQubeDatabaseNotReady
+          expr: (sum(kube_pod_status_ready{namespace="sonarqube", pod=~"sonarqube-db-[0-9]+", condition="true"}) or vector(0)) < 1
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "The SonarQube database has no ready instance"
+            description: "`kubectl -n sonarqube get cluster sonarqube-db`."

@@ -17,6 +17,17 @@ The full plan is five phases, each on its own branch and PR (you merge, Argo CD 
    removed on 2026-12-09**, along with Jaeger. SeaweedFS, Tempo and Alloy were removed too, so none of the parked stack is left in git (see
    [Parked: Phase 3 observability](#parked-phase-3-observability)).
    See [phase-3-observability.md](phase-3-observability.md).
+   **A lean replacement is in git since 2026-12-11 and is NOT synced** (manual sync, stage by stage under the
+   `/readyz` stop line): the Prometheus Operator, ONE Prometheus (3 days, one minute scrape, a 6 Gi volume),
+   ONE Alertmanager that posts to Slack, kube-state-metrics and node-exporter; no Grafana, logs or traces.
+   `clusters/homelab/platform/kube-prometheus-stack.yaml`, `platform/kube-prometheus-stack/`. etcd, the scheduler
+   and the controller-manager are not scraped (kubeadm binds them to localhost; scraping them means restarting
+   the components that stall), so control-plane trouble is seen through the API server's etcd latency, restarts
+   of the control-plane containers and node-exporter's disk pressure. About a dozen alerts of our own plus a
+   short list of the built-in ones. What the chart's rules and our PromQL were **not** checked with: `promtool`
+   (not installed here); a syntax error would show up when Prometheus loads the rules. The Slack webhook is
+   sealed by `scripts/seal-alertmanager-slack.sh` (not yet run). Until a person syncs it there is still no
+   monitoring.
 4. **Resilience**: Longhorn / Postgres / etcd backups, Velero, one restore drill. Design in
    [phase-4-resilience.md](phase-4-resilience.md); the first pieces run. The backup store is back in git (2026-12-10) as a lean single-node SeaweedFS, manual sync, synced on 2026-12-10. A nightly Longhorn backup (04:30 UTC) of the Jenkins, Keycloak database and Nexus volumes goes into it. The first run, on 2026-12-10, completed for all three (660, 938 and 536 MiB used, in 46, 33 and 18 s, one at a time) but stalled the control plane for about 45 s: etcd's leader fell behind on the shared disk, `/readyz` failed once, and the controller-manager on one node and the scheduler on another exited and were restarted (most likely after failing to renew their leader leases). Everything recovered by itself. The job repeats every night; later runs are incremental and not yet measured. One restore drill (2026-12-11) brought the Nexus backup back into a scratch volume in 59 s and its files matched the live volume; Nexus was not started on it, and the other two volumes were not restored. It is in-cluster, so it is a copy, not disaster recovery, until a copy leaves the cluster. Details: [phase-4-resilience.md](phase-4-resilience.md#7-longhorn-volume-data).
 5. **Hardening and delivery**: Kyverno (or native policy), quotas, Argo CD notifications, CI/CD, an enforcing

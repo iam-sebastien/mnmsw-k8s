@@ -1,0 +1,76 @@
+# Scrape targets for components that do not ship their own ServiceMonitor (or are installed outside this
+# stack). Components installed through Helm here enable theirs in their values instead (cert-manager,
+# Traefik, Keycloak, CloudNativePG, Sealed Secrets, metrics-server). Each selector below was checked against
+# the live Services and Pods on 2026-12-11 (names, labels, port names).
+#
+# Longhorn: the manager exposes volume, node and backup metrics on :9500 (Service longhorn-backend).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: longhorn-manager
+  namespace: longhorn-system
+spec:
+  selector:
+    matchLabels:
+      app: longhorn-manager
+  namespaceSelector:
+    matchNames: [longhorn-system]
+  endpoints:
+    - port: manager
+      interval: 60s
+---
+# Argo CD: the application controller, API server, repo server, applicationset and notifications controllers
+# each have a metrics Service. A service without a port named `metrics` is skipped.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: argocd
+  namespace: gitops-system
+spec:
+  selector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values:
+          - argocd-metrics
+          - argocd-server-metrics
+          - argocd-repo-server
+          - argocd-applicationset-controller
+          - argocd-notifications-controller-metrics
+  namespaceSelector:
+    matchNames: [gitops-system]
+  endpoints:
+    - port: metrics
+      interval: 60s
+---
+# MetalLB: the controller and every speaker serve metrics on the container port `monitoring` (7472).
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: metallb
+  namespace: metallb-system
+spec:
+  selector:
+    matchLabels:
+      app: metallb
+  namespaceSelector:
+    matchNames: [metallb-system]
+  podMetricsEndpoints:
+    - port: monitoring
+      interval: 60s
+---
+# lab-dns (CoreDNS for lab.internal): the `prometheus` plugin listens on :9153.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: lab-dns
+  namespace: dns-system
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: lab-dns
+  namespaceSelector:
+    matchNames: [dns-system]
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 60s

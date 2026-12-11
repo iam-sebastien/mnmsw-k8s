@@ -1,0 +1,243 @@
+# kube-prometheus-stack (chart 94.7.1, operator v0.95.2), the LEAN version: the Prometheus Operator, ONE
+# Prometheus, ONE Alertmanager (to Slack), kube-state-metrics and node-exporter. No Grafana, no Loki, no
+# Tempo, no object store. Consumed by clusters/homelab/platform/kube-prometheus-stack.yaml (manual sync);
+# extra objects (our alert rules, extra scrape targets, the sealed Slack webhook) are in
+# platform/kube-prometheus-stack/extras.
+#
+# WHY LEAN: the control-plane VMs and the workers share one HDD, and the first monitoring stack (2 Prometheus,
+# 2 Alertmanager, Grafana, Loki, Tempo, SeaweedFS, Alloy) made the control plane flap (docs/roadmap.md,
+# "Parked: Phase 3 observability"). The rule for bringing it back was: SSD/NVMe control-plane disks, OR a cut
+# footprint that survives a gated trial. This is the cut footprint. Everything here is sized so that one
+# pod's cold start (image pull + one volume attach) is the biggest single event, and it is brought up one
+# piece at a time under the /readyz stop line (see the comments in the Application).
+
+# --- CRDs --------------------------------------------------------------------------------------
+# Installed by their own Application (prometheus-operator-crds, wave 1): two owners for one CRD would fight.
+crds:
+  enabled: false
+
+# --- what is NOT scraped, on purpose ---------------------------------------------------------
+# kubeadm binds etcd (2381), kube-scheduler (10259), kube-controller-manager (10257) and kube-proxy (10249)
+# metrics to 127.0.0.1, which a pod cannot reach. Fixing that means editing the static-pod manifests on all
+# three control planes, i.e. restarting the very components that stall on this disk. Not worth it here: the
+# apiserver's own etcd_request_duration_seconds and node-exporter's disk and pressure metrics show the same
+# problem from the outside. Switched off together with their default alerts, so nothing sits "down" forever.
+kubeEtcd: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeControllerManager: { enabled: false }
+kubeProxy: { enabled: false }
+
+# --- Grafana: not in this step ---------------------------------------------------------------
+# Comes later, with Keycloak sign-in (the `grafana` client and the sealed secrets in platform/monitoring-config
+# are still around for that).
+grafana:
+  enabled: false
+  defaultDashboardsEnabled: false
+  forceDeployDashboards: false
+  forceDeployDatasources: false
+
+# --- built-in rules: a short list on purpose ----------------------------------------------------
+# An alert nobody acts on trains people to ignore the ones that matter. Kept: Alertmanager's and Prometheus's
+# own health (so a broken delivery or a full disk is noticed), TargetDown/Watchdog, crash loops and stuck
+# rollouts, volumes filling, node and kubelet trouble, API server reachability and certificate expiry,
+# kube-state-metrics, the operator. Everything the dashboards or burn-rate maths would need is off, and the
+# noisy groups (overcommit, throttling, network flapping on Tailscale interfaces, generic node alerts) are off:
+# platform-alerts.yaml has our own, shorter versions of the ones that matter here.
+defaultRules:
+  create: true
+  rules:
+    alertmanager: true
+    configReloaders: true
+    etcd: false
+    general: true
+    k8sContainerCpuUsageSecondsTotal: false
+    k8sContainerMemoryCache: false
+    k8sContainerMemoryRss: false
+    k8sContainerMemorySwap: false
+    k8sContainerResource: false
+    k8sContainerMemoryWorkingSetBytes: false
+    k8sPodOwner: false
+    kubeApiserverAvailability: false
+    kubeApiserverBurnrate: false
+    kubeApiserverHistogram: false
+    kubeApiserverSlos: false
+    kubeControllerManager: false
+    kubelet: true                 # three small recording rules that the kubelet PLEG alert needs
+    kubeProxy: false
+    kubePrometheusGeneral: false
+    kubePrometheusNodeRecording: false
+    kubernetesApps: true
+    kubernetesResources: false
+    kubernetesStorage: true
+    kubernetesSystem: true
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    kubeStateMetrics: true
+    network: false
+    node: false
+    nodeExporterAlerting: false
+    nodeExporterRecording: false
+    prometheus: true
+    prometheusOperator: true
+    windows: false
+
+# --- scrape cost -------------------------------------------------------------------------------
+# One minute everywhere (the chart default is 30 s; 10 s for cAdvisor). Fewer samples, fewer writes to the HDD.
+# The apiserver exposes a very large number of histogram series; we keep only what the alerts use.
+kubeApiServer:
+  serviceMonitor:
+    interval: 60s
+    metricRelabelings:
+      - action: drop
+        sourceLabels: [__name__]
+        regex: 'apiserver_request_duration_seconds_bucket|apiserver_request_slo_duration_seconds_bucket|apiserver_request_sli_duration_seconds_bucket|apiserver_response_sizes_bucket|apiserver_watch_events_sizes_bucket|apiserver_request_body_size_bytes_bucket'
+      # the chart's own default, kept: fewer buckets of the etcd latency histogram
+      - action: drop
+        sourceLabels: [__name__, le]
+        regex: (etcd_request|apiserver_request_slo|apiserver_request_sli|apiserver_request)_duration_seconds_bucket;(0\.15|0\.2|0\.3|0\.35|0\.4|0\.45|0\.6|0\.7|0\.8|0\.9|1\.25|1\.5|1\.75|2|3|3\.5|4|4\.5|6|7|8|9|15|20|40|45|50)(\.0)?
+
+# The kubelet's serving certificate on kubeadm is self-signed (the same reason metrics-server runs with
+# --kubelet-insecure-tls). Same documented trade-off, same eventual fix: serverTLSBootstrap.
+kubelet:
+  serviceMonitor:
+    insecureSkipVerify: true
+    interval: 60s
+    probes: false
+    cAdvisorInterval: 60s
+    # cAdvisor is the biggest producer of series (every container, dozens of metrics). Keep the few that answer
+    # "who uses the CPU, memory, disk and network" and "who gets OOM-killed or throttled".
+    cAdvisorMetricRelabelings:
+      - sourceLabels: [__name__]
+        action: keep
+        regex: 'container_(cpu_usage_seconds_total|cpu_cfs_periods_total|cpu_cfs_throttled_periods_total|memory_working_set_bytes|memory_rss|oom_events_total|network_(receive|transmit)_bytes_total|fs_(reads|writes)_bytes_total)'
+      - sourceLabels: [__name__, interface]
+        action: drop
+        regex: 'container_network_.*;(cali|cilium|cni|lxc|nodelocaldns|tunl).*'
+
+# --- Prometheus Operator ----------------------------------------------------------------------
+prometheusOperator:
+  replicas: 1
+  # No admission webhook: it would need a certificate (cert-manager or a patch Job) before the operator can
+  # even start, and a webhook that is down blocks every PrometheusRule from being created. The operator still
+  # refuses a broken rule when it reconciles (PrometheusOperatorRejectedResources alerts on that). Without the
+  # webhook the operator needs no TLS either.
+  admissionWebhooks:
+    enabled: false
+  tls:
+    enabled: false
+  resources:
+    requests: { cpu: 25m, memory: 96Mi }
+    limits: { memory: 192Mi }
+  prometheusConfigReloader:
+    resources:
+      requests: { cpu: 10m, memory: 25Mi }
+      limits: { memory: 50Mi }
+
+# --- Prometheus: one replica ---------------------------------------------------------------------
+prometheus:
+  prometheusSpec:
+    replicas: 1
+    scrapeInterval: 60s
+    evaluationInterval: 60s
+    # Three days is enough to see "what happened around the last stall"; the cap keeps the volume small.
+    retention: 3d
+    retentionSize: 3GB
+    walCompression: true
+    # Pick up every ServiceMonitor / PodMonitor / PrometheusRule in any namespace, not just those labelled with
+    # this Helm release. Components ship their own (cert-manager, Traefik, Keycloak, CloudNativePG, Sealed
+    # Secrets, metrics-server); this is how they get scraped.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    scrapeConfigSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 200m, memory: 768Mi }
+      limits: { memory: 1536Mi }
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: longhorn-single   # one copy: this is a cache of recent metrics, not a record
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests: { storage: 6Gi }
+    # No external exposure: Prometheus has no authentication. Reach it with
+    #   kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090
+
+# --- Alertmanager: one replica, Slack ------------------------------------------------------------
+# The Slack webhook URL is a credential (anyone with it can post to the channel). It lives in the Secret
+# `alertmanager-slack` (key `webhook-url`, a SealedSecret from scripts/seal-alertmanager-slack.sh) and is
+# mounted as a FILE, so it is never in this file or in the rendered config. Until that Secret exists the
+# Alertmanager pod stays in ContainerCreating, which is harmless.
+# No volume: silences and the notification log are lost if the pod restarts. For one person that is fine, and
+# it is one fewer volume to attach on the shared disk.
+alertmanager:
+  alertmanagerSpec:
+    replicas: 1
+    secrets: [alertmanager-slack]
+    resources:
+      requests: { cpu: 10m, memory: 48Mi }
+      limits: { memory: 128Mi }
+  # Not passed through Helm's template engine (tplConfig is false), so the {{ }} below are Alertmanager's.
+  config:
+    global:
+      resolve_timeout: 5m
+    inhibit_rules:
+      # a critical alert hides the warning of the same name in the same namespace
+      - source_matchers: ['severity = critical']
+        target_matchers: ['severity =~ warning|info']
+        equal: ['namespace', 'alertname']
+      - source_matchers: ['alertname = InfoInhibitor']
+        target_matchers: ['severity = info']
+        equal: ['namespace']
+      - target_matchers: ['alertname = InfoInhibitor']
+    route:
+      receiver: slack
+      group_by: ['alertname', 'namespace']
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 12h
+      routes:
+        # Watchdog fires all the time on purpose (it proves the pipeline works); InfoInhibitor is plumbing;
+        # severity=info is for looking at in the UI, not for waking anyone.
+        - receiver: 'null'
+          matchers: ['alertname =~ "Watchdog|InfoInhibitor"']
+        - receiver: 'null'
+          matchers: ['severity = "info"']
+    receivers:
+      - name: 'null'
+      - name: slack
+        slack_configs:
+          - api_url_file: /etc/alertmanager/secrets/alertmanager-slack/webhook-url
+            send_resolved: true
+            title: '[{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }}'
+            text: |-
+              {{ range .Alerts -}}
+              *{{ .Labels.severity | toUpper }}*  {{ .Annotations.summary }}
+              {{ with .Annotations.description }}{{ . }}{{ end }}
+              {{ end }}
+            color: '{{ if eq .Status "firing" }}{{ if eq .CommonLabels.severity "critical" }}danger{{ else }}warning{{ end }}{{ else }}good{{ end }}'
+    templates:
+      - '/etc/alertmanager/config/*.tmpl'
+
+# --- node-exporter and kube-state-metrics ------------------------------------------------------
+# node-exporter runs on every node, control planes included (the chart tolerates their taint). It is what shows
+# IO pressure and disk latency per node: the numbers the stop line is built on. NOTE the nodes' InternalIP is
+# their Tailscale address (100.x), so Prometheus reaches node-level targets (node-exporter :9100) across the
+# tailnet, like metrics-server already does for the kubelet. If those targets show "down", check the Tailscale
+# ACLs allow pod traffic to :9100 between nodes.
+prometheus-node-exporter:
+  extraArgs:
+    - --collector.pressure          # PSI: node_pressure_io_waiting_seconds_total and friends (on by default; explicit)
+  resources:
+    requests: { cpu: 15m, memory: 24Mi }
+    limits: { memory: 64Mi }
+  prometheus:
+    monitor:
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: nodename
+kube-state-metrics:
+  resources:
+    requests: { cpu: 15m, memory: 64Mi }
+    limits: { memory: 128Mi }

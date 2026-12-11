@@ -1,0 +1,52 @@
+# Lean monitoring and alerting: the Prometheus Operator, ONE Prometheus, ONE Alertmanager (to Slack),
+# kube-state-metrics and node-exporter. No Grafana, no logs, no traces, no object store: see the header of
+# platform/kube-prometheus-stack/values.yaml for why, and docs/roadmap.md ("Parked: Phase 3 observability")
+# for the stack this replaces and the rule for bringing monitoring back.
+#
+# MANUAL SYNC, like jenkins, nexus and sonarqube: merging this file creates the Application object and
+# nothing else. The control-plane VMs and the workers share one HDD, and starting the first monitoring stack
+# made the control plane flap. A person syncs it, stage by stage, with the stop line in force: abort and
+# stop the stage if /readyz fails twice in a row, or control-plane IO pressure (avg10) stays above 30% for
+# about 40 seconds. Wait until the control plane has been calm again before the next stage. Order:
+#   0. before anything: seal the Slack webhook (scripts/seal-alertmanager-slack.sh), merge that, and apply
+#      the monitoring namespace's quota (platform-namespaces),
+#   1. the Prometheus Operator alone (Deployment, ServiceAccount, RBAC, Services): one small image,
+#   2. kube-state-metrics and the node-exporter DaemonSet (7 small pods, one per node),
+#   3. the SealedSecret `alertmanager-slack`, then the Alertmanager object (one small pod, no volume),
+#   4. the Prometheus object last: the biggest event (an image of about 100 MB and one 6 Gi Longhorn volume to
+#      create and attach), then the ServiceMonitors and PrometheusRules (ours are in extras).
+# Each stage is a sync with a `resources` filter (the same way the SealedSecret of the jenkins Application was
+# synced alone). After stage 4: open the Prometheus UI by port-forward, check that Targets are up (the
+# node-exporter ones cross the tailnet, see values.yaml), then send a test alert to Slack.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: 94.7.1        # operator v0.95.2, the same as the CRDs of prometheus-operator-crds 33.0.2
+      helm:
+        valueFiles:
+          - $values/platform/kube-prometheus-stack/values.yaml
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      path: platform/kube-prometheus-stack/extras
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=false                 # owned by platform-namespaces
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true      # safety net only: the CRDs come from prometheus-operator-crds (wave 1)
