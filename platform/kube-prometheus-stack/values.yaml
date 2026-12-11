@@ -1,6 +1,7 @@
 # kube-prometheus-stack (chart 94.7.1, operator v0.95.2), the LEAN version: the Prometheus Operator, ONE
 # Prometheus, ONE Alertmanager (to Slack and an outside heartbeat), ONE Grafana (Keycloak sign-in), kube-state-metrics
-# and node-exporter. Logs are in their own Applications (platform/loki, platform/alloy); no tracing, no object store.
+# and node-exporter. Logs and traces are in their own Applications (platform/loki, platform/alloy, platform/tempo);
+# no object store.
 # Consumed by clusters/homelab/platform/kube-prometheus-stack.yaml (manual sync); extra objects (our alert rules, SLO
 # rules, dashboards, scrape targets, the sealed secrets) are in platform/kube-prometheus-stack/extras.
 #
@@ -93,8 +94,8 @@ grafana:
       searchNamespace: monitoring
       resource: configmap
 
-  # Prometheus and Alertmanager data sources come from the chart; Loki is added here. The uid is what the dashboards
-  # in extras/dashboards refer to.
+  # Prometheus and Alertmanager data sources come from the chart; Loki and Tempo are added here. The uid is what the
+  # dashboards in extras/dashboards refer to.
   additionalDataSources:
     - name: Loki
       uid: loki
@@ -104,6 +105,28 @@ grafana:
       jsonData:
         maxLines: 1000
         timeout: 60
+    # Traces. A span opens the logs of the same pod in Loki (the `pod` label Alloy attaches) within a few minutes of the
+    # span. There is no service graph: that needs Tempo's metrics generator, which is off (platform/tempo/values.yaml).
+    - name: Tempo
+      uid: tempo
+      type: tempo
+      access: proxy
+      url: http://tempo.tracing.svc.cluster.local:3200
+      jsonData:
+        timeout: 60
+        nodeGraph:
+          enabled: true
+        tracesToLogsV2:
+          datasourceUid: loki
+          spanStartTimeShift: -2m
+          spanEndTimeShift: 2m
+          filterByTraceID: false
+          filterBySpanID: false
+          tags:
+            - key: k8s.pod.name
+              value: pod
+            - key: k8s.namespace.name
+              value: namespace
 
   # Front door: Traefik with a certificate from the private CA, like Keycloak, Argo CD and Jenkins. It has a login
   # (Keycloak), so unlike Prometheus and Alertmanager it can be on lab.internal.

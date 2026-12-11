@@ -86,3 +86,16 @@ spec:
             description: >-
               `rate_limited` means one source is logging faster than the limits in platform/loki/values.yaml allow
               (usually a restart loop or a debug flag); `greater_than_max_sample_age` means lines arrived older than 7 days.
+    - name: tracing.pipeline
+      rules:
+        - alert: TempoDiscardingSpans
+          # Tempo refused spans: rate limited, a trace over its size limit, or the live store behind. Traces are being lost.
+          expr: sum by (reason) (rate(tempo_discarded_spans_total[10m])) > 0
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: "Tempo is discarding spans ({{ $labels.reason }})"
+            description: >-
+              Check the Tempo pod (kube-state-metrics: statefulset tempo in namespace tracing) and its volume. Spans
+              discarded now cannot be recovered; `rate_limited` and `trace_too_large` mean one instrumented app sends
+              more than the defaults of Tempo allow.

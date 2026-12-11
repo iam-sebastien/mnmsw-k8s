@@ -23,8 +23,10 @@ The full plan is five phases, each on its own branch and PR (you merge, Argo CD 
    **at that point**.
    **Next, IN GIT BUT NOT SYNCED (the "SRE Observability, 24x7 On-Call & Postmortems" change):** Grafana (Keycloak sign-in,
    three dashboards as code, API-availability objective with burn-rate alerts), ONE Loki (a 10 Gi volume, 7 days) and Alloy
-   (log files, not the API server; staged by a node label). All three are manual-sync; rolling out is staged under the
-   stop line, see [phase-3-observability.md](phase-3-observability.md). Tracing stays out. This note says "in git, not
+   (log files, not the API server; staged by a node label), then ONE Tempo for traces (local 5 Gi volume, 72 hours;
+   nothing sends spans yet). All four are manual-sync; rolling out is staged under the
+   stop line, see [phase-3-observability.md](phase-3-observability.md). On 2026-12-11 Loki and the two sealed Grafana
+   secrets were synced; the rest was not. This note says "in git, not
    synced" until the syncs have happened; update it then.
    `clusters/homelab/platform/kube-prometheus-stack.yaml`, `platform/kube-prometheus-stack/`. etcd, the scheduler
    and the controller-manager are not scraped (kubeadm binds them to localhost; scraping them means restarting
@@ -260,8 +262,9 @@ All three namespaces already exist and are empty.
    Elasticsearch and Kibana were in git for a while (one node, manual-sync, never synced, nothing
    shipped logs into them) and were removed on 2026-12-10 with their Homepage tiles, so ELK would be a
    fresh install under the stop line.
-4. **Tracing** (Tempo or Jaeger) once an app emits traces. Both were removed on 2026-12-09, so this
-   would be a fresh install under the stop line.
+4. **Tracing**: Tempo is back in git (2026-12-11, `platform/tempo`, one pod on a local volume, not on an object store; Jaeger is
+   not coming back), manual-sync like the rest. Still to do: a first span source, Traefik being the candidate (it
+   restarts the ingress, so its own PR), see [phase-3-observability.md](phase-3-observability.md), "Traces".
 
 Then enable the Argo CD `ServiceMonitor`s (examples are in
 `archive/legacy-argocd-wiring/app-ingress/argocd-service/overlays/`; they need fixing, e.g. the

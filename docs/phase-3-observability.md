@@ -1,7 +1,7 @@
 # SRE Observability, 24x7 On-Call & Postmortems
 
 Named after box 5 of the platform architecture diagram. It is the part of the platform that answers four questions:
-**is it healthy** (metrics, service level objectives), **what happened** (logs), **who finds out** (alerts, on-call)
+**is it healthy** (metrics, service level objectives), **what happened** (logs, and traces once something sends them), **who finds out** (alerts, on-call)
 and **what do we change so it does not happen again** (postmortems, toil). It runs on the same seven small VMs and
 the one shared HDD as everything else, so most of this page is about what was left out and why.
 
@@ -19,9 +19,10 @@ the one shared HDD as everything else, so most of this page is about what was le
 | `kube-prometheus-stack` (manual sync) | `monitoring` | The Prometheus Operator, **one** Prometheus (3 days, 60 s scrape, 6 Gi), **one** Alertmanager, kube-state-metrics, node-exporter, and now **one Grafana** (1 Gi volume, Keycloak sign-in) | Grafana: limits 300m CPU + 2 x 100m (sidecars), 512Mi + 2 x 128Mi memory |
 | `loki` (manual sync) | `logging` | **One** Loki pod, single binary, filesystem storage on a 10 Gi `longhorn-single` volume, **7 days** retention | requests 100m / 256Mi, limits 500m / 768Mi |
 | `alloy` (manual sync) | `logging` | A log shipper (Grafana Alloy) per node, **staged by a node label**: workers first, control planes last | per node requests 50m / 96Mi, limits 200m / 256Mi |
+| `tempo` (manual sync) | `tracing` | **One** Tempo pod, single binary, blocks on a 5 Gi `longhorn-single` volume, **72 hours** retention, OTLP in on `tempo.tracing.svc` :4317 (gRPC) and :4318 (HTTP). **Nothing sends spans yet.** | requests 50m / 192Mi, limits 300m / 512Mi |
 
-Not installed, on purpose: tracing (neither architecture diagram has it, and nothing in the cluster emits traces),
-an object store (see below), an Elasticsearch/Kibana stack.
+Not installed, on purpose: an object store (see below), an Elasticsearch/Kibana stack, Tempo's metrics generator
+(service graph and span metrics; see "Traces").
 
 ## How the data flows
 
@@ -29,7 +30,8 @@ an object store (see below), an Elasticsearch/Kibana stack.
  metrics   every component  <--scrape (60 s)--  Prometheus  --rules-->  Alertmanager --> Slack  and  --> outside heartbeat
  logs      pod stdout --> container log FILES on the node (/var/log/pods)
                              <--tail-- Alloy (one per labelled node) --push--> Loki (one pod, a volume)
- you       browser --> grafana.lab.internal (Traefik, private CA) --> Grafana --reads--> Prometheus / Alertmanager / Loki
+ traces    app --OTLP :4317/:4318--> Tempo (one pod, a volume)            (no app sends yet, see "Traces")
+ you       browser --> grafana.lab.internal (Traefik, private CA) --> Grafana --reads--> Prometheus / Alertmanager / Loki / Tempo
                        login: Grafana --> keycloak.lab.internal (group -> role)
 ```
 
@@ -45,6 +47,12 @@ an object store (see below), an Elasticsearch/Kibana stack.
   The cost is honest: one replica means logs are unavailable while the pod restarts and are lost if the volume is,
   and `longhorn-single` keeps one copy. Logs are for diagnosis, not an audit trail; the day they must be kept, Loki
   moves to object storage (the chart supports it) and gets a backup.
+- **Tempo on a plain volume too, and not wired to anything yet.** The first attempt put Tempo on the in-cluster S3
+  store, and starting that store was the event that pushed control-plane IO from 15 % to 51 %. Tempo's own local
+  storage on one `longhorn-single` volume needs no store, and 72 hours of traces is what a debugging session looks
+  back over. Same cost as Loki, said the same way: one replica, so traces are unavailable while the pod restarts and
+  gone if the volume is. It is deployed before anything sends spans because the backend, the volume, the Grafana data
+  source and the cold start are the parts that can fail, and they should be proven on their own.
 - **Alloy reads log files, not the API server.** The earlier design had Alloy tail logs through the API server, which
   puts every log byte through the control plane on the shared disk. Reading `/var/log/pods` on the node it runs on
   does not touch the control plane at all. It also happens to be the only thing that works here: the API server on
@@ -106,22 +114,48 @@ objective when a service has users who would notice.
   sealing scripts and the dashboards-as-code exist because each was once a manual step that went wrong or took an
   hour.
 
+## Traces
+
+Tempo is a trace *store*; traces exist only when something is **instrumented** (an SDK, or a proxy that emits spans).
+Nothing in the cluster is yet, so Grafana's Tempo data source will answer and show no traces. The first source worth
+wiring, and why it is a separate decision and not part of deploying Tempo:
+
+- **Traefik** (the ingress) sees every request to Argo CD, Grafana, Jenkins and Keycloak, so a span per request shows
+  where a slow page spent its time. It speaks OTLP natively (`tracing.otlp` in its static configuration, with a sample
+  rate), but changing static configuration **restarts the ingress controller**, the front door of everything, so it is
+  its own PR and its own go-ahead.
+- Keycloak (`tracing-enabled`) and the Jenkins OpenTelemetry plugin are the other two candidates; both restart a
+  service people sign in through.
+
+Left out on purpose: **Tempo's metrics generator** (service graph and span metrics). It writes to Prometheus over
+remote write, which needs `enableRemoteWriteReceiver`, i.e. restarting Prometheus and its 3-day volume on the shared
+disk, to draw a service map of nothing. Add it together with the first span source. The Grafana data source already
+links a span to the logs of the same pod in Loki (`pod` and `namespace` labels, a few minutes either side).
+
 ## Rolling it out (nothing here is live until a person syncs it)
 
-Merging the PR changes **nothing in the cluster** except the `logging` namespace's quota and limit range
-(`platform-namespaces` applies on refresh) and the homepage tile. All three Applications are manual-sync, in stages,
+**Status on 2026-12-11:** `loki` is synced and Ready (its first start tripped the `/readyz` stop line for about three
+seconds, then everything was calm for minutes), and the two sealed Grafana secrets are synced and decrypted. Nothing
+else is: no Grafana pod or volume, no Tempo, no Alloy pod. Update this line when the next stage has happened.
+
+Merging the PRs changes **nothing in the cluster** except the `logging` and `tracing` namespaces' quotas and limit ranges
+(`platform-namespaces` applies on refresh) and the homepage tiles. All four Applications are manual-sync, in stages,
 under the stop line: **abort a stage if `/readyz` fails twice in a row, or control-plane IO pressure (avg10) stays
 above 30 % for about 40 seconds; wait until it has been calm again before the next stage.**
 
 1. `loki`: one StatefulSet, one 10 Gi volume to create and attach. Wait for Ready, then check the Service answers.
 2. The two sealed Grafana secrets (`grafana-oidc`, `grafana-admin`) alone, with a `resources` filter, and check
    they decrypt (the controller's logs; `kubeseal --validate` before merge already proved the ciphertext).
-3. Grafana: the rest of `kube-prometheus-stack` (the Deployment `Recreate`s, a minute of downtime, no one is looking at it yet).
-4. The `alloy` Application: **zero pods** (the node selector matches nothing).
-5. `kubectl label node <worker> lab.internal/log-shipper=true`, one worker at a time. After each: the pod Ready, lines
+3. Grafana's pieces that start nothing (ConfigMaps, dashboards, Role and RoleBinding, Service, ServiceMonitor, Ingress, the alert
+   rules): no pod, no volume.
+4. `tempo`: one StatefulSet, one 5 Gi volume. Wait for Ready, check `/ready` and that a test span sent to :4318 can be read back.
+5. Grafana's volume (1 Gi) and Deployment: the cold start (three images, one volume). After Tempo, so two cold starts never overlap.
+   The Deployment `Recreate`s later on, a minute of downtime.
+6. The `alloy` Application: **zero pods** (the node selector matches nothing).
+7. `kubectl label node <worker> lab.internal/log-shipper=true`, one worker at a time. After each: the pod Ready, lines
    arriving in Loki, the stop-line numbers calm for a few minutes. Control planes last, one at a time.
-6. Check it from Grafana: the three dashboards load, the Loki data source answers, an error line you create shows in
-   **SRE: logs**.
+8. Check it from Grafana: the three dashboards load, the Loki and Tempo data sources answer, an error line you create shows in
+   **SRE: logs**, the homepage's Tempo tile opens Explore on the Tempo data source.
 
 ## What was checked, and what was not
 
@@ -130,7 +164,14 @@ run** against the live API server (admission, quota and policies included); ever
 dashboards and alerts was run against the live Prometheus and returned data (or, for alerts, correctly nothing);
 the moved sealed secrets still decrypt (`kubeseal --validate`); `./scripts/validate.sh`.
 
-**Not** checked, because nothing is running yet: any LogQL query (the Loki panels and the log pipeline's
+Tempo, added in a second PR, got the same checks (chart render, server-side dry run of the StatefulSet, Service and
+quota, `./scripts/validate.sh`, its alert expression against the live Prometheus), and the rendered Grafana objects
+differ from the first PR's by exactly one thing, the Tempo data source.
+
+**Not** checked, because nothing is running yet: that Tempo 3.1 starts as a single binary on local storage with this
+chart (the chart's defaults say so; the first sync is the proof), an OTLP span going in and coming back out, the metric
+name `tempo_discarded_spans_total` behind `TempoDiscardingSpans` (an alert on a name that does not exist stays silent
+forever; check it against Tempo's `/metrics`), the Explore link on the homepage's Tempo tile, any LogQL query (the Loki panels and the log pipeline's
 alerts), whether Alloy's file discovery matches the real pod directories, the Keycloak login end to end (the
 `grafana` client and its groups exist; the user must be in `grafana-admins`), `promtool` / `amtool` (not installed here), and how the shared disk reacts to the
 cold starts. The first sync is the test; that is why it is staged.

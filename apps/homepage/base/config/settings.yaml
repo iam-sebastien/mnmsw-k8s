@@ -33,11 +33,7 @@ layout:
     header: true
     style: row
     columns: 4
-  Monitoring:
-    header: true
-    style: row
-    columns: 4
-  Tracing:
+  "SRE Observability, 24/7 On-Call & Postmortems":
     header: true
     style: row
     columns: 4

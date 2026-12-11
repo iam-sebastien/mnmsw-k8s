@@ -28,6 +28,7 @@ resources:
   - ns-storage-system.yaml
   - ns-tailscale.yaml
   - ns-tracing.yaml
+  - tracing-guardrails.yaml
   - ns-traefik.yaml
 
 # Pod Security Admission for workload namespaces (type=application). Nothing runs in them yet,
