@@ -9,3 +9,4 @@ kind: Kustomization
 resources:
   - jenkins-admin.sealed.yaml
   - jenkins-sso.sealed.yaml
+  - nexus-deployer.sealed.yaml
