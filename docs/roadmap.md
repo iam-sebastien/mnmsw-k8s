@@ -12,14 +12,20 @@ The full plan is five phases, each on its own branch and PR (you merge, Argo CD 
    trust-manager pod is crash-looping and has not been investigated yet.
 2. **Identity**: CloudNativePG (single-instance Postgres since 2026-12-09), Keycloak with the realm as code, SSO for Argo CD
    and Grafana: **live for Argo CD** (SSO and the local `admin` fallback both verified). Grafana's
-   side waits for Phase 3. See [phase-2-identity.md](phase-2-identity.md).
+   side is in git with the observability change (item 3) and goes live when Grafana is synced. See [phase-2-identity.md](phase-2-identity.md).
 3. **Observability**: **kube-prometheus-stack (Prometheus, Alertmanager, Grafana) and Loki were
    removed on 2026-12-09**, along with Jaeger. SeaweedFS, Tempo and Alloy were removed too, so none of the parked stack is left in git (see
    [Parked: Phase 3 observability](#parked-phase-3-observability)).
    See [phase-3-observability.md](phase-3-observability.md).
    **A lean replacement is LIVE since 2026-12-11** (in git the same day, then manual sync, stage by stage under the
    `/readyz` stop line, 11:16 to 11:29 UTC): the Prometheus Operator, ONE Prometheus (3 days, one minute scrape, a 6 Gi volume),
-   ONE Alertmanager that posts to Slack (critical alerts to their own channel and ping the owning team, everything else to a quieter one), kube-state-metrics and node-exporter; no Grafana, logs or traces.
+   ONE Alertmanager that posts to Slack (critical alerts to their own channel and ping the owning team, everything else to a quieter one), kube-state-metrics and node-exporter; no Grafana, logs or traces
+   **at that point**.
+   **Next, IN GIT BUT NOT SYNCED (the "SRE Observability, 24x7 On-Call & Postmortems" change):** Grafana (Keycloak sign-in,
+   three dashboards as code, API-availability objective with burn-rate alerts), ONE Loki (a 10 Gi volume, 7 days) and Alloy
+   (log files, not the API server; staged by a node label). All three are manual-sync; rolling out is staged under the
+   stop line, see [phase-3-observability.md](phase-3-observability.md). Tracing stays out. This note says "in git, not
+   synced" until the syncs have happened; update it then.
    `clusters/homelab/platform/kube-prometheus-stack.yaml`, `platform/kube-prometheus-stack/`. etcd, the scheduler
    and the controller-manager are not scraped (kubeadm binds them to localhost; scraping them means restarting
    the components that stall), so control-plane trouble is seen through the API server's etcd latency, restarts

@@ -48,8 +48,13 @@
         href: https://www.ansible.com
         description: automation
 
-- Monitoring:
-    # Both UIs are on Tailscale links only (no login; see apps/homepage/overlays/prod/homepage.env).
+- SRE Observability:
+    # Grafana is the front door (Keycloak sign-in, dashboards, logs). Prometheus and Alertmanager have no login, so
+    # they stay on Tailscale links only (see apps/homepage/overlays/prod/homepage.env).
+    - Grafana:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/grafana/default.svg
+        href: "{{HOMEPAGE_VAR_GRAFANA_URL}}"
+        description: dashboards, SLOs and logs
     - Prometheus:
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/prometheus/default.svg
         href: "{{HOMEPAGE_VAR_PROMETHEUS_URL}}"

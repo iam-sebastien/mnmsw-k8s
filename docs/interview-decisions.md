@@ -170,7 +170,7 @@ move to Kyverno only if I need mutation or reporting. I have not tried either on
   `admin.enabled: "false"` is the switch if I decide the trade has changed. The docs say to disable it
   "only if you accept that".
 - **Other break-glass paths:** `docs/rbac.md` refers to the original admin kubeconfig as the way in if the
-  tailnet grants are missing. Grafana's local admin password is sealed too, but Grafana is parked.
+  tailnet grants are missing. Grafana's local admin password is sealed too (`platform/kube-prometheus-stack/extras/grafana-admin.sealed.yaml`); Grafana itself is in git but not synced yet.
 - **Caveat:** the repo does not record where the admin password is kept or whether the temporary Keycloak
   admin (`temp-admin`) was deleted after I created my own admin (**UNVERIFIED**; the runbook says to).
 
@@ -285,6 +285,10 @@ Tell these plainly. They are the strongest part of the project.
   makes the stop durable and visible, and is reversible.
 - **Cost.** There is currently no metrics, log or trace storage and no alerting. Resource metrics from
   metrics-server and the Argo CD UI are what I have. That is awkward for a platform, and I say so.
+- **Update, 2026-12-11.** Metrics and alerting came back as a lean stack, brought up one filtered sync at a time under that
+  stop line. Dashboards, logs and the SLO come back the same way, with one of each thing, no object store, a log
+  shipper that reads files instead of the API server, and the shipper staged by a node label
+  ([phase-3-observability.md](phase-3-observability.md)). The lesson was applied, not just written down.
 - **Lesson.** A deploy order that is correct on paper still needs a measured gate. The limit here is the
   disk, not the YAML, and the way to find it is to watch the control plane, not to trust the plan.
 

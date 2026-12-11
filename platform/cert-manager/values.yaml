@@ -77,7 +77,7 @@ cainjector:
 
 # Metrics endpoint plus the ServiceMonitor (the Prometheus Operator CRDs arrive with
 # kube-prometheus-stack; the Application skips the dry-run for a missing CRD so the first sync
-# can land in either order). Alerts on certificate expiry live in platform/monitoring-config.
+# can land in either order). Alerts on certificate expiry live in platform/kube-prometheus-stack/extras (platform-alerts.yaml).
 prometheus:
   enabled: true
   servicemonitor:

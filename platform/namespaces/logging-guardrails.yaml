@@ -1,0 +1,43 @@
+# Quota and limits for the `logging` namespace: Loki and Alloy (platform/loki, platform/alloy). Namespace-scoped;
+# they change nothing about pods that already run (none do). Sizing, from what is declared:
+#   Loki          1 pod    requests 100m / 256Mi    limits 500m / 768Mi    + a 10 Gi Longhorn volume
+#   Alloy         7 pods   requests 55m / 112Mi     limits 250m / 288Mi    one per node (control planes too), two containers each
+#                          (alloy 50m / 96Mi, limits 200m / 256Mi, plus the config-reloader 5m / 16Mi, limits 50m / 32Mi)
+# That is 8 pods, about 0.5 CPU and 1 GiB requested, 2.25 CPU and 2.7 GiB of limits.
+# CPU LIMITS ARE THE TRAP (docs/roadmap.md): the quota adds up LIMITS, and a container without a CPU limit gets
+# the LimitRange default below, which is then counted. Every container of Loki and Alloy states its own limit, so
+# nothing here depends on the default; the default is only the net under a container someone forgets.
+# This is a separate namespace from `monitoring` on purpose: a log flood (or a mistake in the log pipeline) can
+# fill THIS quota, but cannot stop Prometheus or Alertmanager from rolling out.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: logging
+  namespace: logging
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  hard:
+    pods: "12"                       # 8 steady, room for a rolling update and a second Loki pod during a restore
+    requests.cpu: "1"
+    requests.memory: 2Gi
+    limits.cpu: "4"                  # 2.25 steady
+    limits.memory: 4Gi               # about 2.7 GiB steady
+    persistentvolumeclaims: "2"
+    requests.storage: 15Gi           # Loki's 10 Gi, with room to grow it to the LimitRange maximum
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: logging
+  namespace: logging
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  limits:
+    - type: Container
+      defaultRequest: { cpu: 10m, memory: 32Mi }
+      default: { cpu: 200m, memory: 256Mi }
+      max: { cpu: "1", memory: 1Gi }
+    - type: PersistentVolumeClaim
+      max: { storage: 12Gi }

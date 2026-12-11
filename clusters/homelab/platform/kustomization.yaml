@@ -6,8 +6,8 @@ kind: Kustomization
 #   metrics-server / cnpg-operator / keycloak-operator
 #   -> 3 cert-manager-config / traefik / lab-dns / lab-ingress / storage-classes / tailscale-subnet-router
 #   -> 4 identity (Keycloak + PostgreSQL) / seaweedfs (manual: backup store + its credentials)
-#   -> 5 identity-realm (manual) / jenkins (manual) / nexus (manual) / sonarqube (manual) / kube-prometheus-stack (manual)
-#   -> 6 argocd-config (manual)
+#   -> 5 identity-realm (manual) / jenkins (manual) / nexus (manual) / sonarqube (manual) / kube-prometheus-stack (manual) / loki (manual)
+#   -> 6 argocd-config (manual) / alloy (manual)
 #   -> 7 admission-policies (manual)
 # Waves order the creation of the Application objects; each Application then syncs on its own and
 # retries until what it depends on exists (see docs/bootstrap.md, "Ordering").
@@ -38,4 +38,6 @@ resources:
   - nexus.yaml
   - sonarqube.yaml
   - kube-prometheus-stack.yaml
+  - loki.yaml
+  - alloy.yaml
   - admission-policies.yaml

@@ -1,0 +1,88 @@
+# The SRE side of the alerts: the API server's service level objective (SLO) with burn-rate alerts, and the health of the
+# log pipeline. Alerts for the platform's own failure modes are in platform-alerts.yaml; generic Kubernetes alerts come
+# from the chart's built-in rules (values.yaml). Keep this list SHORT: an alert nobody acts on trains people to ignore
+# the ones that matter.
+#
+# THE OBJECTIVE: 99.5 % of the Kubernetes API server's requests (WATCH and CONNECT excluded, they are long-lived) are
+# answered with something other than a 5xx. That leaves an ERROR BUDGET of 0.5 %. A BURN RATE of 1 spends it exactly as
+# fast as the window allows; 14.4 spends 2 % of a 30-day budget in one hour, the textbook "wake someone up" threshold.
+# The window the dashboards show is 3 days, because Prometheus keeps 3 days (a 30-day objective cannot be computed from
+# 3 days of data), but the alerts only look back as far as 6 hours, so retention does not matter to them.
+# Why two alerts: a FAST burn (a real outage) must interrupt someone now, a SLOW burn (a steady trickle of errors) only
+# needs looking at in working hours. Each requires BOTH a long and a short window above the threshold, so a spike that
+# already ended does not page, and a slow leak is not missed.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: observability-alerts
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  groups:
+    - name: slo.apiserver
+      interval: 1m
+      rules:
+        - record: slo:apiserver_error_ratio:rate5m
+          expr: |
+            sum(rate(apiserver_request_total{verb!~"WATCH|CONNECT",code=~"5.."}[5m]))
+              / sum(rate(apiserver_request_total{verb!~"WATCH|CONNECT"}[5m]))
+        - record: slo:apiserver_error_ratio:rate30m
+          expr: |
+            sum(rate(apiserver_request_total{verb!~"WATCH|CONNECT",code=~"5.."}[30m]))
+              / sum(rate(apiserver_request_total{verb!~"WATCH|CONNECT"}[30m]))
+        - record: slo:apiserver_error_ratio:rate1h
+          expr: |
+            sum(rate(apiserver_request_total{verb!~"WATCH|CONNECT",code=~"5.."}[1h]))
+              / sum(rate(apiserver_request_total{verb!~"WATCH|CONNECT"}[1h]))
+        - record: slo:apiserver_error_ratio:rate6h
+          expr: |
+            sum(rate(apiserver_request_total{verb!~"WATCH|CONNECT",code=~"5.."}[6h]))
+              / sum(rate(apiserver_request_total{verb!~"WATCH|CONNECT"}[6h]))
+        - alert: APIServerErrorBudgetFastBurn
+          # 14.4 x the 0.5 % budget = 7.2 % of requests failing, over the last hour and still over the last 5 minutes.
+          expr: |
+            slo:apiserver_error_ratio:rate1h > (14.4 * 0.005)
+              and slo:apiserver_error_ratio:rate5m > (14.4 * 0.005)
+          for: 2m
+          labels: { severity: critical }
+          annotations:
+            summary: "The API server is failing {{ $value | humanizePercentage }} of its requests"
+            description: >-
+              This spends the API server's error budget at more than 14 times the allowed pace. On this cluster the usual
+              cause is etcd stalling on the shared disk (see the "SRE: service levels" dashboard, etcd latency and disk
+              pressure) or a control-plane node restarting. Do not start a sync, a backup or an upgrade.
+        - alert: APIServerErrorBudgetSlowBurn
+          # 6 x the budget = 3 % of requests failing, over 6 hours and still over the last 30 minutes.
+          expr: |
+            slo:apiserver_error_ratio:rate6h > (6 * 0.005)
+              and slo:apiserver_error_ratio:rate30m > (6 * 0.005)
+          for: 15m
+          labels: { severity: warning }
+          annotations:
+            summary: "The API server has been failing {{ $value | humanizePercentage }} of its requests for hours"
+            description: >-
+              A steady trickle of 5xx answers that does not look like an outage, but would use up the error budget in
+              well under a day. Look at which verbs and resources fail (apiserver_request_total by code, verb, resource).
+    - name: logging.pipeline
+      rules:
+        - alert: LogPipelineDroppingLines
+          # Alloy gave up on lines (Loki refused them or was unreachable for too long). Logs are being lost.
+          expr: sum(rate(loki_write_dropped_entries_total[10m])) > 0
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: "Alloy is dropping log lines instead of delivering them to Loki"
+            description: >-
+              Check the Loki pod (kube-state-metrics: statefulset loki in namespace logging), its volume, and the
+              "SRE: logs" dashboard (lines sent and dropped per node). Lines dropped now cannot be recovered.
+        - alert: LokiDiscardingLines
+          # Loki refused lines: rate limited, too old, or a stream over its limit (platform/loki/values.yaml).
+          expr: sum by (reason) (rate(loki_discarded_samples_total[10m])) > 0
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: "Loki is discarding log lines ({{ $labels.reason }})"
+            description: >-
+              `rate_limited` means one source is logging faster than the limits in platform/loki/values.yaml allow
+              (usually a restart loop or a debug flag); `greater_than_max_sample_age` means lines arrived older than 7 days.

@@ -1,0 +1,32 @@
+# What Grafana's two sidecars may ask the API server: the ConfigMaps of THIS namespace, to find dashboards and data
+# sources (label grafana_dashboard / grafana_datasource). Nothing else, and in particular no Secrets: this namespace
+# also holds the Slack webhooks, the heartbeat URL and Grafana's own admin password. The chart's Role grants
+# `configmaps` and `secrets` together whenever a sidecar is on, so grafana.rbac.create is false in values.yaml and
+# this replaces it.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: grafana-sidecar
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: grafana-sidecar
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: grafana-sidecar
+subjects:
+  - kind: ServiceAccount
+    name: kube-prometheus-stack-grafana     # created by the chart (release kube-prometheus-stack)
+    namespace: monitoring

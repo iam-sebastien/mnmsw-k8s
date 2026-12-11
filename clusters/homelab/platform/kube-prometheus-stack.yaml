@@ -1,7 +1,8 @@
-# Lean monitoring and alerting: the Prometheus Operator, ONE Prometheus, ONE Alertmanager (to Slack),
-# kube-state-metrics and node-exporter. No Grafana, no logs, no traces, no object store: see the header of
-# platform/kube-prometheus-stack/values.yaml for why, and docs/roadmap.md ("Parked: Phase 3 observability")
-# for the stack this replaces and the rule for bringing monitoring back.
+# Lean monitoring and alerting: the Prometheus Operator, ONE Prometheus, ONE Alertmanager (to Slack and an outside
+# heartbeat), ONE Grafana (Keycloak sign-in, our dashboards as code), kube-state-metrics and node-exporter. Logs are the
+# Applications `loki` and `alloy`; no traces, no object store. See docs/phase-3-observability.md ("SRE Observability,
+# 24x7 On-Call & Postmortems") for the whole design and docs/roadmap.md for the stack this replaced and the rule for
+# bringing it back. Grafana is the LAST stage below: it needs a 1 Gi Longhorn volume and two sealed secrets.
 #
 # MANUAL SYNC, like jenkins, nexus and sonarqube: merging this file creates the Application object and
 # nothing else. The control-plane VMs and the workers share one HDD, and starting the first monitoring stack

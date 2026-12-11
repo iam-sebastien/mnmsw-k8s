@@ -1,8 +1,8 @@
 # kube-prometheus-stack (chart 94.7.1, operator v0.95.2), the LEAN version: the Prometheus Operator, ONE
-# Prometheus, ONE Alertmanager (to Slack), kube-state-metrics and node-exporter. No Grafana, no Loki, no
-# Tempo, no object store. Consumed by clusters/homelab/platform/kube-prometheus-stack.yaml (manual sync);
-# extra objects (our alert rules, extra scrape targets, the sealed Slack webhooks) are in
-# platform/kube-prometheus-stack/extras.
+# Prometheus, ONE Alertmanager (to Slack and an outside heartbeat), ONE Grafana (Keycloak sign-in), kube-state-metrics
+# and node-exporter. Logs are in their own Applications (platform/loki, platform/alloy); no tracing, no object store.
+# Consumed by clusters/homelab/platform/kube-prometheus-stack.yaml (manual sync); extra objects (our alert rules, SLO
+# rules, dashboards, scrape targets, the sealed secrets) are in platform/kube-prometheus-stack/extras.
 #
 # WHY LEAN: the control-plane VMs and the workers share one HDD, and the first monitoring stack (2 Prometheus,
 # 2 Alertmanager, Grafana, Loki, Tempo, SeaweedFS, Alloy) made the control plane flap (docs/roadmap.md,
@@ -27,14 +27,147 @@ kubeScheduler: { enabled: false }
 kubeControllerManager: { enabled: false }
 kubeProxy: { enabled: false }
 
-# --- Grafana: not in this step ---------------------------------------------------------------
-# Comes later, with Keycloak sign-in (the `grafana` client and the sealed secrets in platform/monitoring-config
-# are still around for that).
+# --- Grafana: the place to look ---------------------------------------------------------------------------
+# ONE replica (SQLite on a volume: two replicas would need a shared database), sign-in through Keycloak, the three
+# data sources (Prometheus and Alertmanager from the chart, Loki below), and OUR dashboards (extras/dashboards).
+#
+# NOT the chart's default dashboards (defaultDashboardsEnabled: false), on purpose. They are written for a full
+# kube-prometheus-stack and assume what this lean one dropped: the recording rules switched off under defaultRules
+# below, the apiserver latency buckets and most cAdvisor series dropped under "scrape cost". Enabled, about thirty
+# dashboards would open with empty panels, and a dashboard that is quietly empty is worse than none. The dashboards in
+# extras/dashboards use only metrics this cluster really collects, and each query was run against the live
+# Prometheus before it was committed.
 grafana:
-  enabled: false
+  enabled: true
   defaultDashboardsEnabled: false
   forceDeployDashboards: false
   forceDeployDatasources: false
+  replicas: 1                    # SQLite on a volume; two replicas would need a shared database
+  # A ReadWriteOnce volume cannot be attached to two nodes: a rolling update would start the new pod first and it
+  # would wait for a volume the old pod still holds. Stop the old one, then start the new one (about a minute).
+  deploymentStrategy:
+    type: Recreate
+  testFramework:
+    enabled: false
+  # Break-glass local login (the form at the bottom of the login page; day to day you sign in through Keycloak).
+  # The credentials come from the Secret `grafana-admin` (SealedSecret in extras). NOT left to the chart: it
+  # generates a random password at render time, and because Argo CD re-renders constantly the password would change
+  # on every sync.
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  persistence:
+    enabled: true
+    size: 1Gi                    # the SQLite database only (preferences, annotations); dashboards are code
+    storageClassName: longhorn-single
+  # The volume is made writable for the Grafana user by the pod's fsGroup, so the chart's extra root init container
+  # that chowns it is not needed.
+  initChownData:
+    enabled: false
+  # EVERY container states a CPU limit: the monitoring namespace's quota sums limits, and a container without one gets
+  # the LimitRange's 500m (docs/roadmap.md, "CPU limits are the trap").
+  resources:
+    requests: { cpu: 100m, memory: 192Mi }
+    limits: { cpu: 300m, memory: 512Mi }
+
+  # The sidecars that load dashboards and data sources from ConfigMaps. The chart's own Role grants `configmaps` AND
+  # `secrets` whenever a sidecar is on, whatever `resource:` says below, and this namespace holds the Slack webhooks
+  # and the heartbeat URL. So the chart's RBAC is off and extras/grafana-rbac.yaml grants ConfigMaps only.
+  rbac:
+    create: false
+  sidecar:
+    resources:
+      requests: { cpu: 10m, memory: 48Mi }
+      limits: { cpu: 100m, memory: 128Mi }
+    dashboards:
+      enabled: true
+      searchNamespace: monitoring
+      resource: configmap
+      folderAnnotation: grafana_folder
+      provider:
+        foldersFromFilesStructure: true      # needed for the folder annotation (grafana_folder) to create a folder
+        allowUiUpdates: false
+    datasources:
+      enabled: true
+      searchNamespace: monitoring
+      resource: configmap
+
+  # Prometheus and Alertmanager data sources come from the chart; Loki is added here. The uid is what the dashboards
+  # in extras/dashboards refer to.
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki.logging.svc.cluster.local:3100
+      jsonData:
+        maxLines: 1000
+        timeout: 60
+
+  # Front door: Traefik with a certificate from the private CA, like Keycloak, Argo CD and Jenkins. It has a login
+  # (Keycloak), so unlike Prometheus and Alertmanager it can be on lab.internal.
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    annotations:
+      cert-manager.io/cluster-issuer: lab-ca
+      traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    hosts: [grafana.lab.internal]
+    path: /
+    tls:
+      - secretName: grafana-lab-tls
+        hosts: [grafana.lab.internal]
+
+  # The OIDC client secret comes from the Secret `grafana-oidc` (SealedSecret in extras), injected as an environment
+  # variable: never written into the ConfigMap that holds grafana.ini.
+  envValueFrom:
+    GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET:
+      secretKeyRef: { name: grafana-oidc, key: client-secret }
+
+  # trust-manager publishes the private CA as ConfigMap `lab-ca` in this namespace (it is labelled
+  # trust.lab.internal/inject=true); mount it so Grafana can verify keycloak.lab.internal.
+  extraConfigmapMounts:
+    - name: lab-ca
+      mountPath: /etc/grafana/lab-ca
+      configMap: lab-ca
+      readOnly: true
+
+  grafana.ini:
+    server:
+      root_url: https://grafana.lab.internal
+    analytics:
+      reporting_enabled: false
+      check_for_updates: false
+      check_for_plugin_updates: false
+    security:
+      cookie_secure: true
+      cookie_samesite: lax
+      disable_gravatar: true
+    users:
+      auto_assign_org_role: Viewer
+    auth:
+      oauth_allow_insecure_email_lookup: false
+    auth.generic_oauth:
+      enabled: true
+      name: Keycloak
+      allow_sign_up: true
+      client_id: grafana
+      scopes: openid email profile
+      auth_url: https://keycloak.lab.internal/realms/homelab/protocol/openid-connect/auth
+      token_url: https://keycloak.lab.internal/realms/homelab/protocol/openid-connect/token
+      api_url: https://keycloak.lab.internal/realms/homelab/protocol/openid-connect/userinfo
+      signout_redirect_url: https://keycloak.lab.internal/realms/homelab/protocol/openid-connect/logout?post_logout_redirect_uri=https%3A%2F%2Fgrafana.lab.internal%2Flogin
+      login_attribute_path: preferred_username
+      name_attribute_path: name
+      # The `groups` claim (added by a mapper on the client) decides the role. role_attribute_strict means a user in
+      # none of these groups is REFUSED, not silently given Viewer.
+      groups_attribute_path: groups
+      role_attribute_path: "contains(groups[*], 'grafana-admins') && 'GrafanaAdmin' || contains(groups[*], 'grafana-editors') && 'Editor' || contains(groups[*], 'grafana-viewers') && 'Viewer'"
+      role_attribute_strict: true
+      allow_assign_grafana_admin: true
+      use_pkce: true
+      tls_client_ca: /etc/grafana/lab-ca/ca.crt
 
 # --- built-in rules: a short list on purpose ----------------------------------------------------
 # An alert nobody acts on trains people to ignore the ones that matter. Kept: Alertmanager's and Prometheus's

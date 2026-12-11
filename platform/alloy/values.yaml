@@ -1,0 +1,173 @@
+# Grafana Alloy (chart 1.16.1, Alloy v1.22.1): the log collector. One pod per opted-in node reads the container log
+# FILES of the pods on THAT node and pushes them to Loki (platform/loki). Replaces Promtail (end of life).
+#
+# FILES, not the API server. The first Phase 3 read logs through the Kubernetes API (loki.source.kubernetes).
+# Not any more, for three reasons that all showed up in practice:
+#   1. The API server proxies log requests to the kubelet, and the apiserver on k8s-cp2 is refused by its kubelets
+#      (`Forbidden: user=kube-apiserver-kubelet-client get nodes/proxy`; cp1 and cp3 work). Alloy reaches the API
+#      through one Service that picks an apiserver per connection, so about a third of the streams would fail and retry.
+#   2. Logs are what you read when the control plane is sick. A collector that needs the API server to read them goes
+#      blind exactly then. Reading the files does not.
+#   3. One watch per node (a pod list filtered to that node) replaces one streaming connection per container.
+# The cost is a read-only hostPath mount of /var/log/pods (not /var/log): the `logging` namespace is on the
+# admission policies' exempt list already, next to the other node agents (docs/phase-3-observability.md).
+#
+# STAGED ON PURPOSE. The nodeSelector below matches no node until a node is labelled, so syncing this Application
+# starts NOTHING. The 7 nodes share one HDD, and pulling an image on all of them at once is the kind of cold start
+# that took control-plane IO from 15% to 51% in 70 s the last time (docs/roadmap.md, "Parked: Phase 3
+# observability"). A person labels one node, waits until the control plane is calm, then the next:
+#   kubectl label node <name> lab.internal/log-shipper=true
+# Workers first, control planes last. A node that is rebuilt has to be labelled again; once all seven are done a PR
+# can drop the nodeSelector so new nodes ship logs by default.
+controller:
+  type: daemonset
+  nodeSelector:
+    lab.internal/log-shipper: "true"
+  # The control planes are tainted. Without this the DaemonSet skips them and the logs you want during an
+  # incident (kube-apiserver, etcd, scheduler, controller-manager) would never reach Loki.
+  tolerations:
+    - key: node-role.kubernetes.io/control-plane
+      operator: Exists
+      effect: NoSchedule
+  # Only the pod directory of the node, read-only. Not /var/log (the chart's `varlog` mount): that would also
+  # expose auth logs and the like to a pod that only needs container output.
+  volumes:
+    extra:
+      - name: pods
+        hostPath:
+          path: /var/log/pods
+          type: Directory
+      # Alloy's state (which byte of each file it has read up to) lives in /tmp/alloy; the root filesystem is
+      # read-only, so it needs a writable place. An emptyDir: after a pod restart Alloy re-reads the files still on
+      # the node (at most 5 x 10 MiB per container, and Loki drops lines it already has).
+      - name: data
+        emptyDir: {}
+
+alloy:
+  enableReporting: false          # no usage statistics to Grafana Labs
+  extraEnv:
+    # The node name, so each Alloy only discovers the pods scheduled on its own node.
+    - name: NODE_NAME
+      valueFrom:
+        fieldRef:
+          fieldPath: spec.nodeName
+  mounts:
+    extra:
+      - name: pods
+        mountPath: /var/log/pods
+        readOnly: true
+      - name: data
+        mountPath: /tmp/alloy
+  # Root INSIDE the container, nothing else: the log files are root:root 0640. No capabilities, no privilege
+  # escalation, a read-only root filesystem (Alloy keeps its state in an emptyDir at /tmp/alloy).
+  securityContext:
+    runAsUser: 0
+    runAsGroup: 0
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: [ALL]
+    seccompProfile:
+      type: RuntimeDefault
+  # Explicit CPU limits on both containers: the logging namespace's quota sums LIMITS, and a container without one
+  # gets the LimitRange default (docs/roadmap.md, "CPU limits are the trap").
+  resources:
+    requests: { cpu: 50m, memory: 96Mi }
+    limits: { cpu: 200m, memory: 256Mi }
+  configMap:
+    create: true
+    content: |
+      // Which pods to read: only those scheduled on this node.
+      discovery.kubernetes "pods" {
+        role = "pod"
+        selectors {
+          role  = "pod"
+          field = "spec.nodeName=" + sys.env("NODE_NAME")
+        }
+      }
+
+      // Labels worth querying by. Kept few on purpose: every distinct combination is a separate stream in Loki,
+      // and labels with many values (pod UIDs, request ids) are what make it slow. Everything else is searched in
+      // the log line itself.
+      discovery.relabel "pod_logs" {
+        targets = discovery.kubernetes.pods.targets
+
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label  = "pod"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label  = "container"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+          target_label  = "app"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_namespace", "__meta_kubernetes_pod_container_name"]
+          separator     = "/"
+          target_label  = "job"
+        }
+
+        // Where the kubelet writes this container's log: /var/log/pods/<ns>_<pod>_<uid>/<container>/<n>.log
+        rule {
+          source_labels = ["__meta_kubernetes_pod_uid", "__meta_kubernetes_pod_container_name"]
+          separator     = "/"
+          replacement   = "/var/log/pods/*$1/*.log"
+          target_label  = "__path__"
+        }
+        // Static pods (kube-apiserver, etcd, scheduler, controller-manager) have an API "mirror" pod whose UID is
+        // not the one in the directory name; their directory carries the config hash instead.
+        rule {
+          source_labels = ["__meta_kubernetes_pod_annotationpresent_kubernetes_io_config_hash", "__meta_kubernetes_pod_annotation_kubernetes_io_config_hash", "__meta_kubernetes_pod_container_name"]
+          separator     = "/"
+          regex         = "true/(.*)"
+          replacement   = "/var/log/pods/*$1/*.log"
+          target_label  = "__path__"
+        }
+      }
+
+      local.file_match "pod_logs" {
+        path_targets = discovery.relabel.pod_logs.output
+      }
+
+      loki.source.file "pods" {
+        targets    = local.file_match.pod_logs.targets
+        forward_to = [loki.process.pods.receiver]
+      }
+
+      // containerd writes each line as `<timestamp> <stream> <flags> <message>`; this stage strips that and uses
+      // the timestamp, so Loki stores the line as the application wrote it.
+      loki.process "pods" {
+        stage.cri {}
+        forward_to = [loki.write.default.receiver]
+      }
+
+      loki.write "default" {
+        endpoint {
+          url = "http://loki.logging.svc.cluster.local:3100/loki/api/v1/push"
+        }
+        external_labels = {
+          cluster = "homelab",
+        }
+      }
+
+# The chart's own ClusterRole lets Alloy read EVERY Secret and ConfigMap in the cluster (for components this
+# config does not use), and this pod runs as root with a host mount. So the chart's RBAC is off and
+# platform/alloy/extras/rbac.yaml grants the one thing the config needs: list and watch pods.
+rbac:
+  create: false
+
+configReloader:
+  resources:
+    requests: { cpu: 5m, memory: 16Mi }
+    limits: { cpu: 50m, memory: 32Mi }
+
+# Alloy's own metrics (lines sent, dropped, push errors) into Prometheus.
+serviceMonitor:
+  enabled: true

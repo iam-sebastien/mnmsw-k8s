@@ -1,0 +1,28 @@
+# What Alloy may ask the API server: which pods exist (discovery.kubernetes, role "pod", filtered to its own node).
+# Nothing else. The chart's default ClusterRole also reads every Secret and ConfigMap in the cluster, for Alloy
+# components this stack does not use; with rbac.create=false in values.yaml this replaces it.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: alloy-pod-discovery
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: alloy-pod-discovery
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: alloy-pod-discovery
+subjects:
+  - kind: ServiceAccount
+    name: alloy              # created by the chart (release name alloy, namespace logging)
+    namespace: logging
