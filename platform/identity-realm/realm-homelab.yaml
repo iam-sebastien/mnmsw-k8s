@@ -1,5 +1,5 @@
-# The `homelab` realm, as code: realm hardening, the groups that drive authorisation, and the OIDC
-# clients for Argo CD, Grafana and Jenkins.
+# The `homelab` realm, as code: realm hardening, the groups that drive authorisation, the OIDC
+# clients for Argo CD, Grafana and Jenkins, and the SAML client for SonarQube.
 #
 # READ THIS BEFORE EDITING: KeycloakRealmImport only CREATES a realm. If `homelab` already exists
 # the import is skipped, so changing this file later does NOT change a running realm. For day-2
@@ -65,6 +65,7 @@ spec:
       - name: grafana-viewers
       - name: jenkins-admins
       - name: jenkins-readonly
+      - name: sonarqube-admins
 
     clients:
       # Argo CD web UI: confidential client, authorization-code flow only.
@@ -165,3 +166,66 @@ spec:
           post.logout.redirect.uris: https://jenkins.lab.internal/
         defaultClientScopes: [web-origins, acr, profile, roles, basic, email]
         protocolMappers: *groupsMapper
+
+      # SonarQube Community Build: SAML, because that edition has no OpenID Connect login. The browser
+      # does the talking (SonarQube is sent to Keycloak and back), so no client secret exists and SonarQube
+      # does not need to trust the private CA. SonarQube's own side is set in its UI, see the steps in
+      # clusters/homelab/platform/sonarqube.yaml. Settings follow SonarSource's Keycloak guide: the client
+      # signature check is off ("Client signature required"), the assertion carries `login`, `name`, `email`
+      # and `groups`. The guide only asks for the client signature check to be off: the other signature,
+      # name ID and POST binding values are what I believe the admin console sets for a new SAML client
+      # (NOT verified; without the keys, Keycloak's code treats absent signature settings as off). Mapper
+      # and attribute key names were checked against Keycloak's source, but this block has NOT been
+      # imported anywhere yet (the realm exists, so the import would skip it): the live client is made by
+      # hand, and if its settings differ from these, fix this file to match what works.
+      - clientId: sonarqube
+        name: SonarQube
+        enabled: true
+        protocol: saml
+        rootUrl: https://sonarqube.lab.internal
+        baseUrl: /
+        redirectUris:
+          - https://sonarqube.lab.internal/oauth2/callback/saml
+        attributes:
+          saml.server.signature: "true"        # "Sign documents"
+          saml.assertion.signature: "false"    # "Sign assertions"
+          saml.client.signature: "false"       # "Client signature required": off, as the SonarSource guide says
+          saml_name_id_format: username
+          saml.force.post.binding: "true"
+        protocolMappers:
+          - name: login
+            protocol: saml
+            protocolMapper: saml-user-property-mapper
+            consentRequired: false
+            config:
+              user.attribute: username
+              attribute.name: login          # no special characters except . - _ @ (SonarSource's rule)
+              friendly.name: login
+              attribute.nameformat: Basic
+          - name: name
+            protocol: saml
+            protocolMapper: saml-user-property-mapper
+            consentRequired: false
+            config:
+              user.attribute: username
+              attribute.name: name
+              friendly.name: name
+              attribute.nameformat: Basic
+          - name: email
+            protocol: saml
+            protocolMapper: saml-user-property-mapper
+            consentRequired: false
+            config:
+              user.attribute: email
+              attribute.name: email
+              friendly.name: email
+              attribute.nameformat: Basic
+          - name: groups
+            protocol: saml
+            protocolMapper: saml-group-membership-mapper
+            consentRequired: false
+            config:
+              attribute.name: groups
+              attribute.nameformat: Basic
+              single: "true"                 # one attribute holding all groups
+              full.path: "false"             # "sonarqube-admins", not "/sonarqube-admins"
