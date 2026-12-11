@@ -323,7 +323,7 @@ The nodes then hold credentials to the share, so protect it on the NAS side too.
 
 DECLARED (2026-12-10, `platform/longhorn/extras`): the backup target is the `longhorn-backups` bucket of the
 in-cluster store, and one opt-in job, `nightly-backup` (04:30 UTC, keep 7, one volume at a time), backs up the
-Jenkins and Keycloak database volumes and the Nexus volume (Nexus was synced on 2026-12-10; its StatefulSet
+Jenkins and Keycloak database volumes and the Nexus volume (and, once SonarQube is synced, its database volume, labelled in the same way; Nexus was synced on 2026-12-10; its StatefulSet
 template carries the labels, so the volume was born opted in). Volumes opt in by PVC label, never through the `default` group, which
 would also back up SeaweedFS's own volumes into itself. The first run and one restore have happened; both results follow.
 

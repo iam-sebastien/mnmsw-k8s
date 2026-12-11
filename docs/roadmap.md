@@ -131,7 +131,7 @@ on it. There is **no MinIO in the cluster** (checked 2026-12-05; an earlier draf
 said otherwise, which was wrong), so first choose an **off-cluster S3 target**: backups that live
 in the failure domain they protect are not backups. Then:
 - Longhorn's **backup target** and a nightly backup job are **declared** (2026-12-10, `platform/longhorn/extras`),
-  pointing at the in-cluster SeaweedFS, for the Jenkins, Keycloak and Nexus volumes. Still to do: watch
+  pointing at the in-cluster SeaweedFS, for the Jenkins, Keycloak and Nexus volumes (and SonarQube's database, once synced). Still to do: watch
   the first backups, one restore, and a copy that leaves the cluster.
 - The **Jenkins and Nexus volumes** are on the default Longhorn class, whose reclaim policy is `Delete`
   (Keycloak's database is on `longhorn-db`, `Retain`). On 2026-12-10 both persistent volumes were patched
@@ -254,6 +254,26 @@ script. To switch it on you need:
   for Nexus (every branch of the script, and that the password never reaches a `bash -x` trace); the first
   run against the real Nexus is the first build after the Secret exists. Anonymous read access was still on
   when this was written.
+  **SonarQube Community Build** (code quality, asked for on 2026-12-10) is in git and **not synced**:
+  `platform/sonarqube`, `clusters/homelab/platform/sonarqube.yaml` (manual sync), its own namespace `sonarqube`
+  with a quota and limits. Chart `sonarqube/sonarqube` 2026.5.1008 with the build pinned to 26.12.0.136340, no
+  licence to accept. Its database is a PostgreSQL 17 of its own (CloudNativePG, `longhorn-db` so `Retain`, in the
+  nightly backup): since Community Build 26.2 the chart brings no PostgreSQL, and the H2 it falls back to is for
+  tests. With persistence off, that database holds ALL its state; the search index is rebuilt from it at start.
+  **It needs a person first.** Its Elasticsearch refuses to start unless the node has `vm.max_map_count` of
+  at least 524288, and every worker has 65530 (read from `/proc` on 2026-12-10). The chart's own fix is a
+  privileged root init container; it is switched off, because Pod Security `baseline` rejects it and it
+  changes a setting of the whole node from inside a pod, and SonarSource calls running without the
+  prerequisite unsupported. Instead, on ONE worker, over SSH: write `vm.max_map_count=524288` to
+  `/etc/sysctl.d/99-sonarqube.conf`, run `sudo sysctl --system`, then
+  `kubectl label node <worker> lab.internal/sonarqube-ready=true`. The pod can only run on a labelled node, so
+  until then it stays Pending, which is harmless. Then sync `sonarqube` by hand, with the same stop line as
+  Nexus (three JVMs and a database starting on the shared HDD: `/readyz` failing twice in a row means scale the
+  StatefulSet to 0). The pod asks for 4 Gi and may use 6 Gi: SonarSource asks for 4 GB to start and 8 GB for
+  production, and 26.10 raised the default heaps by an amount that was not on the pages read, so the first
+  start is also the check that 6 Gi is enough. Not done yet: a scanner stage in the Jenkinsfile (the tools image
+  has no Java or scanner), Keycloak SSO, a Homepage tile, and a look at what the Community Build covers
+  (branch and pull-request analysis, which of this repository's languages).
 
 Enable `clusters/homelab/services` one environment at a time, dev first.
 

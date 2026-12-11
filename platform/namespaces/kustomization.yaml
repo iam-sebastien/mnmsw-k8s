@@ -21,6 +21,8 @@ resources:
   - ns-monitoring.yaml
   - ns-platform.yaml
   - ns-security-system.yaml
+  - ns-sonarqube.yaml
+  - sonarqube-guardrails.yaml
   - ns-storage-system.yaml
   - ns-tailscale.yaml
   - ns-tracing.yaml

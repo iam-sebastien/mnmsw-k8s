@@ -1,0 +1,16 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: sonarqube-monitoring
+  namespace: sonarqube
+spec:
+  encryptedData:
+    passcode: AgCWsOQ2gTaVlWMLYXA+XSUINTC4vsIQ4Lt2Cm24ZvvxNkZwy/QtgfJwM5boP1vnmnbR4OFRW4iGB6Mnq87rsKm2/NalKb8bpMj81WfTtLuUE9Q+D4F6HnYxukF6DjaDLYllZvipLb5KKZLfSshXfRWriZKkCGt7ruuWMePuBo4xclp7y083Un9uj5l/SZ/dpcZn1LU9rh0hEwKvyjseJ9yCX4ZSD+7g85CqtFZoXKhrn9c1oDJtCOdcAaUqTrsgjdBExNdD6wCMRnArN7e/CJQtuFjN/yJ7hv00crh3yz+NSTi2oAPyp5WvHPP3h8xE81EcWrSfdQMNWwS0TzGqisn2qN3OTcAPx9F3BgjVIrSOLjy1vfOQz/OXWIOjF4jMdsZIVbkvwjApd8oWkmYZ8Ygiku2o4oMM+p7i1vccBnhi3gABA6VouXbGhoB0gE+YbOna3Z3UDQdCc2IQeCzykd9z+pKxvoxA4X0fa1DjSHq++Qzu9pOVRDXCVdcNjfHtYENKanWo5wXKrFlJCWK9XU7YklflmaE8H4yAXSmbcPHGcZ4fxyJDcbEDLqqysvF5GQBsDUpXHq0cEFKx4l0jF14OnFOsB4IDKapXquwSjUaUHw4uZOjIlFvR2HTbReFfXlYID3tBLWk5h9S+G595fYh5VuEbufhRWiHHhVkglvvChae/6F4IscaDiEbkPoA7vWoCTi7aav8GRtzr1EtFrnveSUwzgfJWRW/UDFLbfbr4OOwXB3tKn86T5wzMWno+OfM=
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: kubernetes-platform
+      name: sonarqube-monitoring
+      namespace: sonarqube
+    type: Opaque

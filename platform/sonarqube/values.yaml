@@ -1,0 +1,73 @@
+# SonarQube Community Build, from SonarSource's chart (sonarqube/sonarqube, pinned in
+# clusters/homelab/platform/sonarqube.yaml). Reached at https://sonarqube.lab.internal.
+#
+# Edition: Community Build, the free one (LGPL, no licence to accept, no key). The same chart installs the paid
+# editions; `community.enabled` is what selects this one. The build is pinned here and not left at the chart's
+# default, so a chart bump cannot change the application underneath it.
+community:
+  enabled: true
+  buildNumber: "26.12.0.136340"
+
+# The chart refuses to render without a monitoring passcode. It comes from the SealedSecret made by
+# scripts/seal-sonarqube-secrets.sh (platform/sonarqube/extras), never from this file.
+monitoringPasscodeSecretName: sonarqube-monitoring
+monitoringPasscodeSecretKey: passcode
+
+# DATABASE: the CloudNativePG cluster in platform/sonarqube/extras/sonarqube-db.yaml. Since Community Build 26.2
+# the chart no longer brings a PostgreSQL; the embedded H2 database it falls back to is for tests, not production.
+# The user is the one CNPG creates; its password is read from CNPG's own Secret, so nothing sensitive is here.
+jdbcOverwrite:
+  enabled: true
+  jdbcUrl: jdbc:postgresql://sonarqube-db-rw:5432/sonarqube   # CNPG's always-the-primary Service
+  jdbcUsername: sonarqube
+  jdbcSecretName: sonarqube-db-app
+  jdbcSecretPasswordKey: password
+
+# KERNEL SETTING, the one thing this chart cannot do on its own here. SonarQube runs Elasticsearch, which refuses
+# to start unless the NODE has vm.max_map_count >= 524288 and fs.file-max >= 131072. Every worker has 65530 (read
+# from /proc on 2026-12-10). The chart's way is a privileged root init container that sets it from inside the pod
+# (initSysctl, on by default), which Pod Security `baseline` rejects and which changes a setting of the whole node
+# from a pod. SonarSource states that running where the Elasticsearch prerequisites are not met is unsupported, so
+# there is no bootstrap-check bypass here either. Instead: the setting is made on ONE worker by a person
+# (sysctl.d, survives a reboot), that worker is labelled, and the pod may only run there. Until then the pod stays
+# Pending, which is harmless. Steps: docs/roadmap.md, "SonarQube". initFs would chown a persistent volume as root;
+# there is none (persistence is off), so it goes too, and the pod needs no root anywhere.
+initSysctl:
+  enabled: false
+initFs:
+  enabled: false
+nodeSelector:
+  lab.internal/sonarqube-ready: "true"
+
+# Persistence stays off: the only thing it would keep is the Elasticsearch index, which SonarQube rebuilds from
+# PostgreSQL at start, and SonarSource warns that persisting it risks a corrupted index. All state is in the
+# database. The index then lives in an emptyDir, bounded by the ephemeral-storage limit below.
+
+# Memory: web 1 GB + compute engine 1.5 GB + search 0.5 GB of heap by default, and SonarSource asks for 4 GB of RAM
+# to start and 8 GB for production. 4 Gi requested, 6 Gi limit on a 10-15 Gi worker. 26.10 raised the defaults of
+# the web and compute-engine heaps (the new figures were not on the pages read), so the first start is also the
+# check that 6 Gi is enough. The compute engine runs one analysis at a time, so 2 CPUs is a ceiling, not a need.
+resources:
+  requests: { cpu: 500m, memory: 4Gi, ephemeral-storage: 1Gi }
+  limits: { cpu: "2", memory: 6Gi, ephemeral-storage: 8Gi }
+
+# The first start creates the schema and builds the index on a disk shared with etcd, which can take minutes.
+# The chart's default allows 30 s + 24 x 10 s; this allows 60 s + 90 x 10 s, like Nexus.
+startupProbe:
+  initialDelaySeconds: 60
+  periodSeconds: 10
+  failureThreshold: 90
+  timeoutSeconds: 3
+
+ingress:
+  enabled: true
+  ingressClassName: traefik
+  hosts:
+    - name: sonarqube.lab.internal
+      path: /
+  annotations:
+    cert-manager.io/cluster-issuer: lab-ca
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+  tls:
+    - secretName: sonarqube-lab-tls
+      hosts: [sonarqube.lab.internal]

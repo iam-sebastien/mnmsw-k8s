@@ -1,0 +1,17 @@
+# Code quality: SonarQube Community Build (platform/sonarqube) and its PostgreSQL. Its own namespace for the same
+# reason as `artifacts`: a long-lived service with a 4 Gi memory request that would not fit the `ci` quota (sized
+# for Jenkins and its short-lived agent pods). Labelled `type: platform` like the others, with Pod Security
+# `baseline` enforced and `restricted` as warn/audit. The SonarQube pod meets restricted ONLY because the chart's
+# privileged `init-sysctl` and root `init-fs` containers are switched off (platform/sonarqube/values.yaml); the
+# kernel setting Elasticsearch needs is prepared on the node instead (docs/roadmap.md, "SonarQube").
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sonarqube
+  labels:
+    type: platform
+    app.kubernetes.io/name: sonarqube
+    app.kubernetes.io/part-of: kubernetes-platform
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
