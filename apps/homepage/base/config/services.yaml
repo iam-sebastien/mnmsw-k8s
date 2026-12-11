@@ -48,6 +48,17 @@
         href: https://www.ansible.com
         description: automation
 
+- Monitoring:
+    # Both UIs are on Tailscale links only (no login; see apps/homepage/overlays/prod/homepage.env).
+    - Prometheus:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/prometheus/default.svg
+        href: "{{HOMEPAGE_VAR_PROMETHEUS_URL}}"
+        description: metrics and alert rules
+    - Alertmanager:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/alertmanager/default.svg
+        href: "{{HOMEPAGE_VAR_ALERTMANAGER_URL}}"
+        description: alerts and silences
+
 - Artifact Repository:
     # The thesvg icon set has no Nexus logo, so this one comes from dashboard-icons.
     - Nexus:

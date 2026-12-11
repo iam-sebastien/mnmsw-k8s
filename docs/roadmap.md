@@ -50,6 +50,10 @@ The full plan is five phases, each on its own branch and PR (you merge, Argo CD 
    **One cosmetic leftover, fixed in this change:** Argo CD showed the node-exporter ServiceMonitor as OutOfSync
    because the CRD fills in `action: replace` on a relabeling and Argo compares the list as a whole; the values now
    state it.
+   **The two UIs have no address yet:** Prometheus and Alertmanager are reachable only by port-forward. Tailscale
+   Ingresses for them (`platform/kube-prometheus-stack/extras/tailscale-ui.yaml`) and a "Monitoring" group of
+   homepage tiles are in git and NOT synced; they stay off `lab.internal` because neither UI has a login and
+   Alertmanager's lets anyone silence alerts. The tile links carry the tailnet name, as the Longhorn link already does.
    **Slack, four channels, one webhook each** (all in git and sealed, all LIVE since 2026-12-11: Argo CD and
    Jenkins first, Alertmanager when monitoring was synced): alerts-critical and alerts
    (Alertmanager; every alert carries a `team` label, which picks who is pinged: `@here` until a Slack user group
