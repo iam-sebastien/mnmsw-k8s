@@ -183,15 +183,20 @@ Every piece is independent and additive.
 
 ## Still manual / deferred
 
-- `ingress-nginx` and its `ts-ingress-nginx-controller` Tailscale proxy are still running; retire
-  them once the first service is served through Traefik. **Free `10.10.10.200` before syncing
-  `metallb-config`:** the live `ingress-nginx` Service has `spec.loadBalancerIP: 10.10.10.200`
-  hard-coded, and an explicit request is not stopped by `autoAssign: false`, so it takes Traefik's
-  address as soon as the pool exists. Nothing uses ingress-nginx (every Ingress is class `tailscale`),
-  so make it a plain ClusterIP Service, which releases the address:
-  `kubectl -n ingress-nginx patch svc ingress-nginx-controller -p '{"spec":{"type":"ClusterIP"}}'`.
-  Merely deleting `spec.loadBalancerIP` is not enough: MetalLB keeps an allocation a Service
-  already holds.
+- **`ingress-nginx` (v1.14.0, hand-applied, retired upstream) and its `ts-ingress-nginx-controller`
+  Tailscale proxy: retire them; nothing uses them.** Checked 2026-12-11: of 14 Ingresses 9 are class
+  `traefik` and 5 are `tailscale`, none `nginx`, and the controller log shows no HTTP request in two
+  hours. **Order matters:** its ValidatingWebhookConfiguration `ingress-nginx-admission` has
+  `failurePolicy: Fail` on every Ingress, so until it is gone every Ingress create or update in the
+  cluster (Argo CD, the Tailscale operator, cert-manager, the Keycloak operator) depends on that one
+  controller pod being up. Delete that webhook FIRST, then the namespace, then the cluster-scoped
+  leftovers (IngressClass `nginx`, ClusterRoles and ClusterRoleBindings `ingress-nginx` and
+  `ingress-nginx-admission`). Deleting the Service removes the proxy pod, but the Tailscale device
+  stays in the admin console until it is removed there. The namespace manifest and the admission-policy
+  exemption are gone from git; the live objects are not pruned (prune is off), so they stay until deleted
+  by hand. (The old worry here, that its Service hard-coded `10.10.10.200` and would take Traefik's
+  address, is over: that Service is now a plain NodePort with no `loadBalancerIP`, and Traefik holds
+  `.200`.)
 - **MetalLB annotation prefix:** the installed MetalLB is v0.14.5, which only understands
   `metallb.universe.tf/loadBalancerIPs`. The newer `metallb.io/` prefix is ignored by it, and the
   Service then falls into automatic allocation and fails with `no available IPs` in the controller log.
