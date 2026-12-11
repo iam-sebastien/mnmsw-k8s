@@ -19,6 +19,7 @@ resources:
   - ns-logging.yaml
   - ns-metallb-system.yaml
   - ns-monitoring.yaml
+  - monitoring-guardrails.yaml
   - ns-platform.yaml
   - ns-security-system.yaml
   - ns-sonarqube.yaml

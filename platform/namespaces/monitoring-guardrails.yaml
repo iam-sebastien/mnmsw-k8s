@@ -1,0 +1,43 @@
+# Quota and limits for the `monitoring` namespace: the lean monitoring stack (platform/kube-prometheus-stack).
+# Namespace-scoped; they change nothing about pods that already run (none do). Sizing, from what is declared:
+#   operator                1 pod    requests 25m / 96Mi      limit 192Mi
+#   Prometheus              1 pod    requests 200m / 768Mi    limit 1536Mi   + a 6 Gi volume, + a config-reloader (10m / 25Mi)
+#   Alertmanager            1 pod    requests 10m / 48Mi      limit 128Mi                          + a config-reloader
+#   kube-state-metrics      1 pod    requests 15m / 64Mi      limit 128Mi
+#   node-exporter           7 pods   requests 15m / 24Mi each limit 64Mi each (one per node, control planes too)
+# That is 11 pods, about 0.5 CPU and 1.3 GiB requested, about 2.6 GiB of limits. The quota leaves room for a
+# rolling update (one more pod of the biggest kind) and for Grafana later, not for a second stack.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: monitoring
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  hard:
+    pods: "16"
+    requests.cpu: "2"
+    requests.memory: 3Gi
+    limits.cpu: "4"
+    limits.memory: 5Gi
+    persistentvolumeclaims: "3"
+    requests.storage: 12Gi
+---
+# Defaults for containers that state nothing (the quota above refuses pods without limits, and policy
+# `require-requests-limits` reports them), and a ceiling per container and per volume.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: monitoring
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  limits:
+    - type: Container
+      defaultRequest: { cpu: 10m, memory: 32Mi }
+      default: { cpu: 500m, memory: 256Mi }
+      max: { cpu: "2", memory: 2Gi }
+    - type: PersistentVolumeClaim
+      max: { storage: 10Gi }
