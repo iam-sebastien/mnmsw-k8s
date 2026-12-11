@@ -435,17 +435,51 @@ script. To switch it on you need:
      Nothing here has run: the Jenkinsfile cannot be linted offline, Trivy's flags were checked against its own
      docs for the pinned release, and the first run is the test. Then: a nightly trigger, `TRIVY_EXIT_CODE=1` with a
      `.trivyignore`, a quality gate the repository can meet, Slack on failure.
-  2. Build, image scan, SBOM and Cosign for the services in `mnmsw-api-spec` (a rootless builder in the agent pod,
-     a Cosign key sealed in git: there is no OIDC here for keyless signing). **Registry: Nexus** (decided
-     2026-12-11, over ghcr). IN GIT, NOT SYNCED: the `registry` port on the Nexus Service and the Ingress
-     `registry.lab.internal` (`platform/nexus`); neither restarts Nexus. By hand in Nexus: a Docker hosted
-     repository with an HTTP connector on port 5000, the Docker Bearer Token realm, a push user for CI and a
-     read-only user for pulls. Pods already resolve `lab.internal` and trust the lab CA, so building, scanning and
-     pushing from the cluster needs nothing more. **Deploying needs the nodes:** a kubelet resolves names and trusts
-     CAs through its own host, not the cluster's, so each of the 7 nodes needs the registry name, the CA file and a
-     containerd `hosts.toml` (and each app namespace a pull secret for the read-only user) before step 3. That is
-     not written yet. Cost of choosing Nexus: it becomes a runtime dependency (one pod on the shared HDD, a cold
-     start of minutes; cached images still run while it is down), and its 20 Gi volume needs a cleanup policy.
+  2. Build, image scan, SBOM and Cosign. **The source is `mnmsw-sample-app`** (public,
+     `github.com/iam-sebastien/mnmsw-sample-app`, created 2026-12-11): `mnmsw-api-spec` is not visible to this
+     account, and the deployed `sebastine/*` images have no source here, so there was nothing to build. It is a small
+     standard-library Python service with 11 unit tests and a Dockerfile pinned by digest. **Registry: Nexus** (decided
+     2026-12-11, over ghcr). SYNCED 2026-12-11 18:53 UTC, only the `registry` port of the Nexus Service and the Ingress
+     `registry.lab.internal`, `/readyz` ok throughout, Nexus not restarted; from this Mac `GET /v2/` answers 401 from
+     Nexus with the lab certificate. **The pipeline is IN GIT, NOT RUN:** the sample app's `Jenkinsfile` (pull request in
+     that repository) and the Jenkins job `mnmsw-sample-app` (`platform/jenkins/values.yaml`, manual, no trigger). One
+     pod per stage, and the parameter `UP_TO` (test, build, scan, sign) stops a run early so each tool image is pulled
+     alone: python (43 MB), Kaniko `v1.29.3-debug` (25 MB), Trivy (already pinned for the repository scan), Cosign
+     `v3.1.6-dev`. All pinned by tag and digest. Two optional Secrets switch the later stages on, like the Nexus and Slack
+     ones: `ci/registry-push` (a Docker `config.json`; `scripts/seal-registry-push.sh`; without it the image is built and
+     not pushed) and `ci/cosign-key` (`scripts/seal-cosign-key.sh`, needs `cosign` on the laptop; the public key is
+     committed as `platform/jenkins/cosign.pub`). By hand in Nexus first: a Docker hosted repository with an HTTP connector
+     on port 5000, the Docker Bearer Token realm, a CI user whose role has the privilege
+     `nx-repository-view-docker-<repository>-*`, and later a read-only user for pulls.
+     **Decisions and risks written down:**
+     * **The builder is Kaniko, and it runs as root inside its container** (it unpacks the base image into its own
+       filesystem). It is not privileged and has only the default capabilities, so the `ci` namespace's Pod Security
+       level (baseline) admits it, and the run-as-non-root policy, which only warns, warns. The original Kaniko
+       (`GoogleContainerTools`) is archived and gets no security patches; the images are from the community fork
+       `osscontainertools/kaniko`, which publishes them (Chainguard's fork does not). A rootless builder would need user
+       namespaces or an unconfined seccomp profile, which baseline refuses: not attempted. It builds only this
+       repository's own `main`.
+     * **Signing is key-based, with no public transparency log.** There is no OIDC identity here for keyless signing, and
+       the registry is private, so a log entry would only leak image names. Cosign 3.1.6 needs three deprecated flags for
+       that (`--use-signing-config=false --tlog-upload=false --new-bundle-format=false`; read in its source, removed in
+       Cosign 4) and verification needs `--insecure-ignore-tlog`. The old signature format is used because it is a plain
+       tag any registry stores; the new one needs the OCI referrers API, which Nexus Community Edition may lack (not
+       checked).
+     * **Scan comes after the push, and the signature is the "passed" mark.** Trivy reads the pushed image by digest, so an
+       unscanned image exists in the registry; nothing signs it unless the scan stage passed. The scan is report-only
+       now (`TRIVY_EXIT_CODE=0`); setting it to 1 makes a finding stop the run before the signature.
+     * **Not checked, because nothing has run:** the Jenkinsfile cannot be linted offline (the four pod specs passed a
+       server-side dry-run, the Kaniko one with the expected root and run-as-non-root warnings); whether Nexus accepts
+       Cosign's tags; whether Traefik's default timeouts pass the layer uploads (small here); Trivy's flags were
+       read from its current documentation, not the 0.77 one; Kaniko, Cosign and Trivy flags were read from their
+       source or docs, not run.
+     **Deploying needs the nodes:** a kubelet resolves names and trusts CAs through its own host, not the cluster's, so
+     each of the 7 nodes needs the registry name, the CA file and a containerd `hosts.toml` (and each app namespace a pull
+     secret for the read-only user) before step 3. That is not written yet. Cost of choosing Nexus: it becomes a runtime
+     dependency (one pod on the shared HDD, a cold start of minutes; cached images still run while it is down), and its
+     20 Gi volume needs a cleanup policy. The order of the first runs: `UP_TO=test`, then `build` (without the login, to
+     prove the Dockerfile), then the login is sealed and `build` again, then `scan`, then the key is sealed and `sign`;
+     one at a time, with the control plane calm for ten minutes in between.
   3. Staging deploy (`services/envs/staging`) and OWASP ZAP against it.
   4. An approval step, then promotion to `prod` with `scripts/gitops.py`.
   Every new tool image is a cold pull on the shared HDD, so each is introduced alone, after the previous one has

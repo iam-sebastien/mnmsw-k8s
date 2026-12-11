@@ -212,6 +212,27 @@ controller:
                   }
                 }
               }
+      sample-app-job: |
+        jobs:
+          - script: |
+              pipelineJob('mnmsw-sample-app') {
+                description('CI/CD of the sample service (github.com/iam-sebastien/mnmsw-sample-app): tests, Kaniko build and push to the Nexus registry, Trivy scan and SBOM, Cosign signature. The pipeline is the Jenkinsfile in that repository. MANUAL only: "Build with Parameters", UP_TO one stage further per run, because each stage pulls its own tool image onto the shared HDD.')
+                logRotator { numToKeep(20) }
+                // No trigger on purpose, same as mnmsw-k8s-security. A poll or a nightly cron is added once all four
+                // stages have run clean by hand and the Trivy gate has been decided.
+                definition {
+                  cpsScm {
+                    scm {
+                      git {
+                        remote { url('https://github.com/iam-sebastien/mnmsw-sample-app.git') }
+                        branch('*/main')
+                      }
+                    }
+                    scriptPath('Jenkinsfile')
+                    lightweight(true)
+                  }
+                }
+              }
 
   # Jenkins calls keycloak.lab.internal over TLS signed by the private CA, which the JDK does not know.
   # trust-manager puts that CA in ConfigMap `lab-ca` (the `ci` namespace carries the inject label). This
