@@ -243,8 +243,9 @@ alertmanager:
       routes:
         # The first route that matches wins, so the "nowhere" routes come first.
         # Watchdog always fires while Prometheus and Alertmanager work. It is the outside heartbeat: pinged to a
-        # dead-man's-switch service that alerts a person when the pings STOP (scripts/seal-heartbeat.sh). Pings about
-        # every 2 minutes (group_interval 1m, repeat_interval 2m), so make the check's period 5 minutes or more.
+        # dead-man's-switch service that alerts a person when the pings STOP (scripts/seal-heartbeat.sh). Pings land
+        # about every 3 minutes (repeat_interval 2m is tested on 1m ticks and just misses the 2 minute mark), so keep
+        # the check's period at 5 minutes or more.
         # Sync order: the SealedSecret first (it adds the key `heartbeat-url`), this config second; until the key
         # exists every ping fails with a line in Alertmanager's log, nothing else.
         - receiver: heartbeat

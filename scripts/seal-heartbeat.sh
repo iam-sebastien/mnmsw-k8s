@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Seal the ping URL of the OUTSIDE HEARTBEAT: a dead-man's-switch check that lives outside the cluster and alerts a
 # person when its pings STOP. Alertmanager sends it the `Watchdog` alert (always firing while Prometheus and
-# Alertmanager work) about every 2 minutes, so silence means one of them, the node they run on, the network, or the
+# Alertmanager work) about every 3 minutes, so silence means one of them, the node they run on, the network, or the
 # whole cluster is down: the one failure no in-cluster alert can report.
 #
 # The URL goes in as one more key, `heartbeat-url`, of the SealedSecret Alertmanager already mounts
@@ -18,7 +18,7 @@
 #     Under Integrations connect where you want to be told (email, or its Slack integration into a channel).
 #     Copy the check's ping URL (https://hc-ping.com/<uuid>).
 #   * Others work the same if they accept an HTTP POST on an https URL without a query string (Dead Man's Snitch,
-#     Cronitor, Better Stack heartbeats). The period must be longer than the ~2 minute ping interval.
+#     Cronitor, Better Stack heartbeats). The period must be longer than the ~3 minute ping interval (the config asks for 2, Alertmanager lands on 3).
 # Then run this script and paste the URL (nothing is echoed). Non-interactive (for testing): HEARTBEAT_URL set in the
 # environment. Safe to re-run: a key that exists is kept; `--rotate` replaces it (make a new check or reset the URL
 # at the service first).

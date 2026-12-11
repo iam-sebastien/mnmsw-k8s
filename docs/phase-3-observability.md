@@ -105,7 +105,7 @@ Longhorn, MetalLB, lab-dns) and a short list of alerts of our own.
 - **Alerts have a pipeline, even without a destination.** Alertmanager runs as a pair with a
   `Watchdog` alert that always fires; if the pair or Prometheus dies, that alert disappears, which is
   what a dead-man's switch is for. A switch only works if something *outside* watches for the silence:
-  the `heartbeat` receiver sends `Watchdog` about every 2 minutes to a check at an external service,
+  the `heartbeat` receiver sends `Watchdog` about every 3 minutes to a check at an external service,
   which alerts a person when the pings stop (`scripts/seal-heartbeat.sh` seals the ping URL; see the
   roadmap for what is still to do by hand).
 
