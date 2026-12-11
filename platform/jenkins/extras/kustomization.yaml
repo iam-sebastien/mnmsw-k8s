@@ -10,6 +10,9 @@ kind: Kustomization
 # webhook for build results. Pods read it when they start, so syncing it needs no controller restart.
 # sonarqube-scanner.sealed.yaml (made by scripts/seal-sonarqube-scanner.sh, and listed below by it) is the third optional
 # one: the SonarQube analysis token, mounted only into the SonarQube scan pod of Jenkinsfile.security.
+# registry-push.sealed.yaml (scripts/seal-registry-push.sh) and cosign-key.sealed.yaml (scripts/seal-cosign-key.sh) are
+# the fourth and fifth: the Nexus registry login and the image-signing key, mounted only into the build, scan and signing
+# pods of the sample app's Jenkinsfile. Both are optional; a stage without its Secret says so and skips.
 resources:
   - jenkins-admin.sealed.yaml
   - jenkins-sso.sealed.yaml
