@@ -46,7 +46,12 @@ The full plan is five phases, each on its own branch and PR (you merge, Argo CD 
    "above 30% for 40 s" line cannot be resolved from it, only a sustained breach. Etcd request time (p99) is
    about 1 s on all three API servers, so `ControlPlaneEtcdRequestsSlow` is the first alert that is true or close
    to it: a real finding about the shared disk, not noise. **Gap that remains:** `Watchdog` goes to `null`, so
-   if Alertmanager or Prometheus dies nothing says so; an outside heartbeat is the fix.
+   if Alertmanager or Prometheus dies nothing says so; an outside heartbeat is the fix. **The fix is in git and
+   NOT live:** Alertmanager has a `heartbeat` receiver that sends `Watchdog` (about every 2 minutes) to a
+   dead-man's-switch check outside the cluster, which alerts a person when the pings stop. It needs one thing only
+   you can make: a check at a service such as healthchecks.io (period 5 minutes, grace 5 minutes, told where to
+   reach you), its ping URL sealed with `scripts/seal-heartbeat.sh`, then two filtered syncs (the SealedSecret, then
+   the Alertmanager config). Until then Watchdog still goes to `null`.
    **One cosmetic leftover, fixed in this change:** Argo CD showed the node-exporter ServiceMonitor as OutOfSync
    because the CRD fills in `action: replace` on a relabeling and Argo compares the list as a whole; the values now
    state it.
