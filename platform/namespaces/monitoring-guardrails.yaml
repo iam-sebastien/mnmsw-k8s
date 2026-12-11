@@ -6,7 +6,7 @@
 #   kube-state-metrics      1 pod    requests 15m / 64Mi      limit 128Mi
 #   node-exporter           7 pods   requests 15m / 24Mi each limit 64Mi each (one per node, control planes too)
 #   Grafana                 1 pod    requests 120m / 288Mi    limits 300m + 2 x 100m CPU, 512Mi + 2 x 128Mi   + a 1 Gi volume
-# That is 12 pods, about 0.5 CPU and 1.5 GiB requested, about 3.3 GiB of limits. The quota leaves room for a
+# That is 12 pods, about 0.5 CPU and 1.5 GiB requested, about 3.2 GiB of limits. The quota leaves room for a
 # rolling update (one more pod of the biggest kind), not for a second stack. Grafana states its CPU limits (see the
 # trap below), so it adds 0.5 CPU of limits, not three times the 500m default.
 # CPU LIMITS ARE THE TRAP: none of the containers above states a CPU limit (a limit would throttle them), so the
