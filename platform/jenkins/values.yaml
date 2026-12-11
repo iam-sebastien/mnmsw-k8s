@@ -191,6 +191,27 @@ controller:
                   }
                 }
               }
+      repo-security-job: |
+        jobs:
+          - script: |
+              pipelineJob('mnmsw-k8s-security') {
+                description('Security scans of this repository: Trivy (dependencies, misconfigurations, licences) and SonarQube (static analysis). The pipeline is Jenkinsfile.security. MANUAL only, report-only for now; pick the scanner with "Build with Parameters", one at a time the first time (each pulls its own big image).')
+                logRotator { numToKeep(20) }
+                // No trigger on purpose. The scanners' images are big and the 7 nodes share one HDD, so the first
+                // runs are started by a person, one scanner at a time. A nightly cron is added once they are proven.
+                definition {
+                  cpsScm {
+                    scm {
+                      git {
+                        remote { url('https://github.com/iam-sebastien/mnmsw-k8s.git') }
+                        branch('*/main')
+                      }
+                    }
+                    scriptPath('Jenkinsfile.security')
+                    lightweight(true)
+                  }
+                }
+              }
 
   # Jenkins calls keycloak.lab.internal over TLS signed by the private CA, which the JDK does not know.
   # trust-manager puts that CA in ConfigMap `lab-ca` (the `ci` namespace carries the inject label). This

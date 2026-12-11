@@ -1,0 +1,196 @@
+// Security scans for THIS repository, run by the in-cluster Jenkins as the job `mnmsw-k8s-security` (defined as
+// code in platform/jenkins/values.yaml). It is the first step of the DevSecOps pipeline in docs/roadmap.md:
+//   Trivy      dependencies (SCA), misconfigurations in the manifests, licences
+//   SonarQube  static analysis (SAST), at https://sonarqube.lab.internal
+// on the repository itself. The application stages (image build, image scan, SBOM and signature, staging, ZAP,
+// approval, promotion) come later, for the services built from mnmsw-api-spec.
+//
+// A SEPARATE job from the Jenkinsfile on purpose:
+//   * Its images are big (the SonarScanner image is about 400 MB). The 7 nodes share one HDD, and pulling a big
+//     image is what stalled the control plane during the Phase 3 rollout. Keeping them out of the every-commit
+//     pipeline means merging this file starts nothing: the job runs only when someone starts it.
+//   * One pod per scanner, started only if that scanner is asked for (parameter SCANNERS), so the two big pulls
+//     can be done one at a time, with the control plane calm in between. Run `trivy` first, then `sonarqube`.
+//   * A scanner finding or a SonarQube outage cannot turn the fast checks (manifests, charts, secrets) red.
+//
+// REPORT-ONLY for now. Trivy exits 0 whatever it finds (TRIVY_EXIT_CODE below) and SonarQube does not wait for
+// its quality gate: nobody has seen what either tool says about this repository yet, and a gate that is red on
+// the first run teaches nothing. After the first findings are triaged, set TRIVY_EXIT_CODE to 1 (with a
+// .trivyignore for what is accepted) and enable `sonar.qualitygate.wait` once the gate has a condition this
+// repository can meet (the default "Sonar way" gate asks for 80% coverage on new code, and this repository has no
+// coverage reports to give).
+//
+// Every container runs as uid 1000 with no privileges and states requests and limits, which the cluster's
+// admission policies and the `ci` quota ask for. Images are pinned by tag AND digest.
+
+// Which scanners this run starts. A run started by a trigger (none yet) or the very first one, before Jenkins
+// knows the parameter, gets the default: trivy.
+def wants(String tool) {
+  def chosen = params.SCANNERS ?: 'trivy'
+  return chosen == tool || chosen == 'both'
+}
+
+pipeline {
+  agent none
+
+  parameters {
+    choice(name: 'SCANNERS', choices: ['trivy', 'sonarqube', 'both'],
+           description: 'Which scanners to run. Each one starts its own pod and pulls its own image: run them one at a time the first time.')
+  }
+
+  options {
+    timeout(time: 30, unit: 'MINUTES')
+    disableConcurrentBuilds()
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+  }
+
+  // 0 = report only. 1 = fail the stage when Trivy finds a HIGH or CRITICAL issue that has a fix.
+  environment {
+    TRIVY_EXIT_CODE = '0'
+  }
+
+  stages {
+    stage('Trivy: dependencies, misconfigurations, licences') {
+      when {
+        beforeAgent true
+        expression { wants('trivy') }
+      }
+      agent {
+        kubernetes {
+          yaml '''
+apiVersion: v1
+kind: Pod
+spec:
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile: { type: RuntimeDefault }
+  volumes:
+    - name: tmp
+      emptyDir: {}
+  containers:
+    - name: jnlp
+      image: docker.io/jenkins/inbound-agent:3396.ve02b_5cde31b_2-5-jdk25
+      resources:
+        requests: { cpu: 100m, memory: 256Mi }
+        limits: { cpu: 500m, memory: 512Mi }
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: { drop: [ALL] }
+    - name: trivy
+      image: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+      command: ["sleep"]
+      args: ["3600"]
+      env:
+        - { name: HOME, value: /tmp }
+        - { name: TRIVY_CACHE_DIR, value: /tmp/trivy-cache }
+      resources:
+        requests: { cpu: 250m, memory: 512Mi }
+        limits: { cpu: "1", memory: 2Gi }
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: { drop: [ALL] }
+      volumeMounts:
+        - { name: tmp, mountPath: /tmp }
+'''
+        }
+      }
+      steps {
+        checkout scm
+        sh 'git log -1 --format="%h %an: %s"'
+        container('trivy') {
+          // vuln: dependencies with a known fix (scripts/requirements.txt and the like). misconfig: the manifests,
+          // charts and Dockerfiles. license: the licences of those dependencies. Secrets are Gitleaks' job (the
+          // other pipeline), so the secret scanner is off here. `.git` and the build output are not scanned.
+          sh '''
+            trivy --version
+            trivy fs --no-progress \
+              --scanners vuln,misconfig,license \
+              --severity HIGH,CRITICAL --ignore-unfixed \
+              --skip-dirs .git,dist \
+              --exit-code "$TRIVY_EXIT_CODE" \
+              .
+          '''
+        }
+      }
+    }
+
+    stage('SonarQube: static analysis') {
+      when {
+        beforeAgent true
+        expression { wants('sonarqube') }
+      }
+      agent {
+        kubernetes {
+          yaml '''
+apiVersion: v1
+kind: Pod
+spec:
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile: { type: RuntimeDefault }
+  volumes:
+    - name: tmp
+      emptyDir: {}
+    - name: sonarqube-scanner
+      secret:
+        secretName: sonarqube-scanner
+        optional: true
+        defaultMode: 0440
+  containers:
+    - name: jnlp
+      image: docker.io/jenkins/inbound-agent:3396.ve02b_5cde31b_2-5-jdk25
+      resources:
+        requests: { cpu: 100m, memory: 256Mi }
+        limits: { cpu: 500m, memory: 512Mi }
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: { drop: [ALL] }
+    - name: sonar
+      image: docker.io/sonarsource/sonar-scanner-cli:12.5.0.4351_8.5.0@sha256:8bb84373f00346f9a579adb7ccb2999f8cd050ab7167fa9ae08a16069de03c84
+      command: ["sleep"]
+      args: ["3600"]
+      env:
+        - { name: HOME, value: /tmp }
+        - { name: SONAR_USER_HOME, value: /tmp/.sonar }
+        - { name: SONAR_HOST_URL, value: "http://sonarqube-sonarqube.sonarqube.svc.cluster.local:9000" }
+        - { name: SONAR_SCANNER_JAVA_OPTS, value: "-Xmx1g" }
+      resources:
+        requests: { cpu: 250m, memory: 768Mi }
+        limits: { cpu: "1", memory: 2Gi }
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: { drop: [ALL] }
+      volumeMounts:
+        - { name: tmp, mountPath: /tmp }
+        - { name: sonarqube-scanner, mountPath: /run/sonarqube-scanner, readOnly: true }
+'''
+        }
+      }
+      steps {
+        checkout scm
+        container('sonar') {
+          script {
+            // The token is the Secret `sonarqube-scanner`, OPTIONAL like the Nexus one: until it exists this stage
+            // says it skips (scripts/seal-sonarqube-scanner.sh). It is not a Jenkins credential, so the controller
+            // needs no change. The shebang has no -x: with the shell's default trace the token would be printed.
+            if (sh(returnStatus: true, script: 'test -r /run/sonarqube-scanner/token') == 0) {
+              sh '''#!/bin/sh -e
+                SONAR_TOKEN="$(cat /run/sonarqube-scanner/token)"
+                export SONAR_TOKEN
+                sonar-scanner -Dsonar.projectBaseDir="$PWD"
+              '''
+            } else {
+              echo 'SKIPPED: no Secret ci/sonarqube-scanner, so nothing is analysed. See scripts/seal-sonarqube-scanner.sh.'
+            }
+          }
+        }
+      }
+    }
+  }
+}
