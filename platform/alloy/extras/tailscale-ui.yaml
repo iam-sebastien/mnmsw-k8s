@@ -1,0 +1,36 @@
+# Private access to Alloy's built-in web page over the tailnet (Tailscale operator, IngressClass `tailscale`), for the
+# homepage tile "Alloy". The page shows the component graph and health of the pipelines that ship logs to Loki.
+#
+# Two things to know about it. It has no login, so it follows the same rule as Prometheus and Alertmanager (a Tailscale
+# link, not lab.internal, which is open to the whole LAN; the Tailscale ACL decides who may open it). And Alloy runs as one
+# pod per node, so this Service forwards each connection to ONE of them: the page shows that pod's pipelines (all pods run
+# the same config, but each tails its own node's logs). Reload to land on another pod.
+#
+# `tls.hosts[0]` sets the MagicDNS name (https://alloy.<tailnet>.ts.net). Each Ingress starts one small proxy pod in the
+# `tailscale` namespace.
+#
+# Part of the manual-sync Application `alloy`: sync this one object (a filtered sync) before the tile is relied on. The
+# live homepage app auto-syncs, so the tile appears as soon as this is merged and answers once this is synced.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: alloy
+  namespace: logging
+  labels:
+    app.kubernetes.io/name: alloy
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts:
+        - alloy
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: alloy
+                port:
+                  number: 12345
