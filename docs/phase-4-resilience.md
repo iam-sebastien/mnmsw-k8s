@@ -323,7 +323,7 @@ The nodes then hold credentials to the share, so protect it on the NAS side too.
 
 DECLARED (2026-12-10, `platform/longhorn/extras`): the backup target is the `longhorn-backups` bucket of the
 in-cluster store, and one opt-in job, `nightly-backup` (04:30 UTC, keep 7, one volume at a time), backs up the
-Jenkins and Keycloak database volumes and the Nexus volume (and, once SonarQube is synced, its database volume, labelled in the same way; Nexus was synced on 2026-12-10; its StatefulSet
+Jenkins and Keycloak database volumes and the Nexus volume (and, since SonarQube was synced on 2026-12-11, its database volume, labelled in the same way; Nexus was synced on 2026-12-10; its StatefulSet
 template carries the labels, so the volume was born opted in). Volumes opt in by PVC label, never through the `default` group, which
 would also back up SeaweedFS's own volumes into itself. The first run and one restore have happened; both results follow.
 
@@ -337,7 +337,8 @@ code 1) and were restarted by the kubelet, most likely after failing to renew th
 one volume at a time was not enough. The same two components also restarted at 00:48 and 02:40 that night,
 before any backup, so this disk does this on other heavy events too. A sampler that checked every 20 to 45 s
 missed the stall; the logs caught it. The job runs every night at 04:30; later runs are incremental and have
-not been measured, and every volume added to the job adds to it.
+not been measured, and every volume added to the job adds to it. SonarQube's database (the fourth) joined on
+2026-12-11; its first run is the 04:30 UTC run that night, not yet observed.
 
 RESULT, restore drill (2026-12-11): the Nexus backup (the 04:31 snapshot, 536 MiB used) was restored into a
 scratch one-replica volume in 59 s, and a throwaway busybox pod mounted it read-only 34 s later. The layout,
