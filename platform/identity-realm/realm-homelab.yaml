@@ -171,13 +171,13 @@ spec:
       # does the talking (SonarQube is sent to Keycloak and back), so no client secret exists and SonarQube
       # does not need to trust the private CA. SonarQube's own side is set in its UI, see the steps in
       # clusters/homelab/platform/sonarqube.yaml. Settings follow SonarSource's Keycloak guide: the client
-      # signature check is off ("Client signature required"), the assertion carries `login`, `name`, `email`
-      # and `groups`. The guide only asks for the client signature check to be off: the other signature,
-      # name ID and POST binding values are what I believe the admin console sets for a new SAML client
-      # (NOT verified; without the keys, Keycloak's code treats absent signature settings as off). Mapper
-      # and attribute key names were checked against Keycloak's source, but this block has NOT been
-      # imported anywhere yet (the realm exists, so the import would skip it): the live client is made by
-      # hand, and if its settings differ from these, fix this file to match what works.
+      # signature check is off ("Client signature required"), the assertion carries `login`, `username`, `email`
+      # and `groups`. Working live since 2026-12-11. The four mappers below were read back from Keycloak's
+      # database after a person built the live client by hand, and they match: same types, same property and
+      # attribute names, same group settings. NOT compared: the client's own attributes (the signature, name ID
+      # and POST binding values), which are what I believe the admin console sets for a new SAML client; without
+      # the keys, Keycloak's code treats absent signature settings as off. This block has still NOT been
+      # imported anywhere (the realm exists, so the import would skip it).
       - clientId: sonarqube
         name: SonarQube
         enabled: true
@@ -200,16 +200,14 @@ spec:
             config:
               user.attribute: username
               attribute.name: login          # no special characters except . - _ @ (SonarSource's rule)
-              friendly.name: login
               attribute.nameformat: Basic
-          - name: name
+          - name: username
             protocol: saml
             protocolMapper: saml-user-property-mapper
             consentRequired: false
             config:
               user.attribute: username
-              attribute.name: name
-              friendly.name: name
+              attribute.name: username       # SonarQube's "user name attribute"; shows as the display name
               attribute.nameformat: Basic
           - name: email
             protocol: saml
@@ -218,7 +216,6 @@ spec:
             config:
               user.attribute: email
               attribute.name: email
-              friendly.name: email
               attribute.nameformat: Basic
           - name: groups
             protocol: saml
