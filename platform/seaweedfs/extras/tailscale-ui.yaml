@@ -1,8 +1,9 @@
 # Private access to the SeaweedFS web pages over the tailnet (Tailscale operator, IngressClass `tailscale`), for the
-# homepage tiles "SeaweedFS" (the filer: browse the buckets, so the Longhorn backups) and "SeaweedFS Master" (cluster and
-# volume status). The S3 gateway (:8333) is an API, not a page, and has no tile.
+# homepage tiles "SeaweedFS" (the filer: browse the buckets, so the Longhorn backups), "SeaweedFS Master" (cluster and
+# volume status) and "SeaweedFS Volume" (the volume server: disk and volume detail). The S3 gateway (:8333) is an API,
+# not a page, and has no tile.
 #
-# Why the tailnet and not lab.internal: neither page has a login (checked by fetching both through the API server
+# Why the tailnet and not lab.internal: none of the pages has a login (checked by fetching them through the API server
 # without credentials), and the filer page has an upload area, so whoever opens it can add and delete files. lab.internal
 # (10.10.10.200) is open to the whole LAN, so these follow the rule Alertmanager and Longhorn follow: a Tailscale link,
 # and the Tailscale ACL decides who on the tailnet may open it. If anything authenticates in front of them later
@@ -11,13 +12,13 @@
 # DO NOT delete or upload anything in the filer page. The Longhorn backups in bucket `longhorn-backups` are Longhorn's
 # own block files; removing one makes the backups that need it unrestorable.
 #
-# The chart's own Services for the filer and master are headless (clusterIP: None). These two are plain ClusterIP
-# Services onto the same pods, so the operator's proxy has an ordinary Service to forward to and nothing in the chart's
+# The chart's own Services for the filer, master and volume server are headless (clusterIP: None). These three are
+# plain ClusterIP Services onto the same pods, so the operator's proxy has an ordinary Service to forward to and nothing in the chart's
 # objects changes. `tls.hosts[0]` sets the MagicDNS name (https://seaweedfs-filer.<tailnet>.ts.net); the
 # `tailscale.com/hostname` annotation has no effect on an Ingress. Each Ingress starts one small proxy pod in the
 # `tailscale` namespace.
 #
-# Part of the manual-sync Application `seaweedfs`: sync these four objects (a filtered sync) before the tiles are relied
+# Part of the manual-sync Application `seaweedfs`: sync these six objects (a filtered sync) before the tiles are relied
 # on. The live homepage app auto-syncs, so the tiles appear as soon as this is merged and answer once these are synced.
 apiVersion: v1
 kind: Service
@@ -104,3 +105,46 @@ spec:
                 name: seaweedfs-master-ui
                 port:
                   number: 9333
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: seaweedfs-volume-ui
+  namespace: storage-system
+  labels:
+    app.kubernetes.io/name: seaweedfs-volume-ui
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: seaweedfs
+    app.kubernetes.io/instance: seaweedfs
+    app.kubernetes.io/component: volume
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: seaweedfs-volume
+  namespace: storage-system
+  labels:
+    app.kubernetes.io/name: seaweedfs-volume
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts:
+        - seaweedfs-volume
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: seaweedfs-volume-ui
+                port:
+                  number: 8080
