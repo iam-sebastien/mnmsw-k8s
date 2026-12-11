@@ -1,0 +1,41 @@
+# Tempo: the trace store of the SRE observability stack. ONE pod, the blocks on ONE 5 Gi Longhorn volume, 72 hours
+# kept. Why it is this small, and what that costs, is in the header of platform/tempo/values.yaml.
+#
+# MANUAL SYNC, like loki and kube-prometheus-stack: merging this file creates the Application object and nothing else.
+# The control-plane VMs and the workers share one HDD. Syncing this Application is ONE event, the same shape as Loki's
+# was: an image of about 100 MB and one Longhorn volume to create and attach (Loki's first start tripped the /readyz
+# stop line once, for about three seconds). Do it with the stop line in force: abort if /readyz fails twice in a row,
+# or control-plane IO pressure (avg10) stays above 30% for about 40 seconds.
+# Order: (1) merge the PR that carries platform-namespaces' `tracing` quota and refresh platform-namespaces (it is
+# automated), (2) sync this Application, (3) wait until the pod is Ready and the control plane has been calm for a few
+# samples, (4) only then Grafana's pod, so its Tempo data source has something to talk to and two cold starts do
+# not overlap.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tempo
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://grafana-community.github.io/helm-charts
+      chart: tempo
+      targetRevision: 3.2.2           # Tempo 3.1.2
+      helm:
+        valueFiles:
+          - $values/platform/tempo/values.yaml
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: tracing
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=false                 # owned by platform-namespaces
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true      # the ServiceMonitor CRD comes from prometheus-operator-crds (wave 1)

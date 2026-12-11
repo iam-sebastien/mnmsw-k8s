@@ -1,0 +1,40 @@
+# Quota and limits for the `tracing` namespace: Tempo (platform/tempo). Namespace-scoped; they change nothing
+# about pods that already run (none do). Sizing, from what is declared:
+#   Tempo         1 pod    requests 50m / 192Mi     limits 300m / 512Mi    + a 5 Gi Longhorn volume
+# CPU LIMITS ARE THE TRAP (docs/roadmap.md): the quota adds up LIMITS, and a container without a CPU limit gets the
+# LimitRange default below, which is then counted. Tempo states its own limit, so nothing here depends on the default;
+# the default is only the net under a container someone forgets.
+# This is a separate namespace from `monitoring` and `logging` on purpose: a flood of spans (or a mistake in an
+# instrumented app) can fill THIS quota, but cannot stop Prometheus, Alertmanager or Loki from rolling out.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: tracing
+  namespace: tracing
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  hard:
+    pods: "3"                        # 1 steady, room for a rolling update
+    requests.cpu: 500m
+    requests.memory: 1Gi
+    limits.cpu: "1"                  # 0.3 steady
+    limits.memory: 2Gi               # 512 MiB steady
+    persistentvolumeclaims: "2"
+    requests.storage: 10Gi           # Tempo's 5 Gi, with room to grow it to the LimitRange maximum
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: tracing
+  namespace: tracing
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  limits:
+    - type: Container
+      defaultRequest: { cpu: 10m, memory: 32Mi }
+      default: { cpu: 200m, memory: 256Mi }
+      max: { cpu: "1", memory: 1Gi }
+    - type: PersistentVolumeClaim
+      max: { storage: 8Gi }

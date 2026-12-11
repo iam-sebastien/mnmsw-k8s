@@ -1,0 +1,49 @@
+# Tempo (grafana-community chart 3.2.2, Tempo 3.1.2): the trace store of the SRE observability stack, the third
+# signal next to metrics (kube-prometheus-stack) and logs (Loki). Applications send OTLP (gRPC :4317 or HTTP
+# :4318) to tempo.tracing.svc; Grafana's `Tempo` data source (platform/kube-prometheus-stack/values.yaml) reads
+# it on :3200 and links a span to the logs of the same pod in Loki.
+#
+# Why it is this small, and what that costs:
+#   * ONE pod, single-binary mode. This chart has no replicated write path, so a restart loses at most the few
+#     seconds of spans not yet flushed. Traces are the least critical of the three signals; nobody gets paged
+#     because a trace is missing.
+#   * Blocks on LOCAL disk: one 5 Gi Longhorn volume (`longhorn-single`, one replica, like Prometheus and Loki).
+#     The first Phase 3 put Tempo on an in-cluster S3 store, and starting that store (three masters, three volume
+#     servers) pushed control-plane IO from 15% to 51% (docs/roadmap.md). The lean SeaweedFS that exists now is a
+#     BACKUP target; it is not on the hot path of anything observable, and traces do not need it.
+#   * 72 hours kept. Traces are looked at while debugging, right after something went wrong; a month of them is
+#     disk nobody opens. Raise `retention` and `persistence.size` together (the LimitRange in
+#     platform/namespaces/tracing-guardrails.yaml caps the volume at 8 Gi).
+#   * No metrics generator (service graph, span metrics). It would need Prometheus to accept remote write, which
+#     means restarting Prometheus and its 3-day retention volume on the shared disk, to draw a graph of services
+#     that do not send spans yet. Add it when something instruments (docs/phase-3-observability.md).
+#   * The chart's receivers stay as they are: OTLP (what OpenTelemetry SDKs and Traefik speak) and Jaeger. Dropping
+#     Jaeger through values does not work, the chart's Service template reads those keys unconditionally; the ports
+#     are ClusterIP only and nothing outside the cluster can reach them.
+#
+# NOTHING SENDS SPANS YET. The backend, the volume and the Grafana wiring are what this proves. The first source
+# worth wiring is Traefik (it sees every request to Argo CD, Grafana and Jenkins), see docs/phase-3-observability.md.
+replicas: 1
+
+tempo:
+  reportingEnabled: false          # no anonymous usage reporting
+  retention: 72h
+  # An explicit CPU limit, because the quota of the `tracing` namespace adds up LIMITS and a container
+  # without one is charged the LimitRange default (docs/roadmap.md, "the quota trap").
+  resources:
+    requests: { cpu: 50m, memory: 192Mi }
+    limits: { cpu: 300m, memory: 512Mi }
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: [ALL]
+    seccompProfile:
+      type: RuntimeDefault
+
+persistence:
+  enabled: true
+  size: 5Gi
+  storageClassName: longhorn-single
+
+serviceMonitor:
+  enabled: true

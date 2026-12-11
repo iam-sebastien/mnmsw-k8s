@@ -48,13 +48,21 @@
         href: https://www.ansible.com
         description: automation
 
-- SRE Observability:
+- "SRE Observability, 24/7 On-Call & Postmortems":
+    # The group name must match the key under `layout` in settings.yaml character for character, or the group is
+    # left out of the layout (no header, no columns) and renders differently from the others.
     # Grafana is the front door (Keycloak sign-in, dashboards, logs). Prometheus and Alertmanager have no login, so
     # they stay on Tailscale links only (see apps/homepage/overlays/prod/homepage.env).
     - Grafana:
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/grafana/default.svg
         href: "{{HOMEPAGE_VAR_GRAFANA_URL}}"
         description: dashboards, SLOs and logs
+    # Tempo has no web UI of its own: its tile opens Grafana's Explore view on the Tempo data source.
+    # The thesvg icon set has no Tempo logo, so this one comes from dashboard-icons (like Nexus).
+    - Tempo:
+        icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/tempo.svg
+        href: "{{HOMEPAGE_VAR_TEMPO_URL}}"
+        description: distributed traces
     - Prometheus:
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/prometheus/default.svg
         href: "{{HOMEPAGE_VAR_PROMETHEUS_URL}}"
