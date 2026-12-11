@@ -1,0 +1,45 @@
+# Alloy: one log collector per node that reads the container log files and pushes them to Loki. Why files and not the
+# API server, why root inside the container, and why the RBAC is replaced: the header of platform/alloy/values.yaml.
+#
+# MANUAL SYNC, and it STARTS NOTHING: the DaemonSet's nodeSelector matches no node until a node is labelled
+# (`kubectl label node <name> lab.internal/log-shipper=true`). Pulling an image on all 7 nodes at once is the cold
+# start that took control-plane IO from 15% to 51% in 70 s (docs/roadmap.md, "Parked: Phase 3 observability").
+# Order, with the stop line in force (abort if /readyz fails twice in a row, or control-plane IO pressure avg10 stays
+# above 30% for about 40 s), AFTER Loki is Ready:
+#   1. sync this Application (the DaemonSet with 0 pods, its ConfigMap, Service, ServiceMonitor, and the ClusterRole
+#      in extras that can only read pods),
+#   2. label ONE worker, wait for its pod to be Ready and the control plane calm, check that its lines arrive in Loki,
+#   3. the other three workers, one at a time,
+#   4. the control planes last, one at a time (their static pods' logs are the ones you want in an incident).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: alloy
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: alloy
+      targetRevision: 1.16.1          # Alloy v1.22.1
+      helm:
+        valueFiles:
+          - $values/platform/alloy/values.yaml
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      path: platform/alloy/extras
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: logging
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=false                 # owned by platform-namespaces
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true      # the ServiceMonitor CRD comes from prometheus-operator-crds (wave 1)

@@ -7,8 +7,8 @@
 #
 #   identity/keycloak-client-secrets   -> platform/identity-realm/keycloak-client-secrets.sealed.yaml
 #   gitops-system/argocd-oidc-keycloak -> platform/argocd-config/argocd-oidc-keycloak.sealed.yaml
-#   monitoring/grafana-oidc            -> platform/monitoring-config/grafana-oidc.sealed.yaml
-#   monitoring/grafana-admin           -> platform/monitoring-config/grafana-admin.sealed.yaml
+#   monitoring/grafana-oidc            -> platform/kube-prometheus-stack/extras/grafana-oidc.sealed.yaml
+#   monitoring/grafana-admin           -> platform/kube-prometheus-stack/extras/grafana-admin.sealed.yaml
 #                                         (Grafana's break-glass local login, not an OIDC secret)
 #
 # Safe to re-run, in any order of the phases:
@@ -33,8 +33,8 @@ require_tools kubeseal openssl python3
 
 OUT_REALM=platform/identity-realm/keycloak-client-secrets.sealed.yaml
 OUT_ARGO=platform/argocd-config/argocd-oidc-keycloak.sealed.yaml
-OUT_GRAFANA=platform/monitoring-config/grafana-oidc.sealed.yaml
-OUT_GRAFANA_ADMIN=platform/monitoring-config/grafana-admin.sealed.yaml
+OUT_GRAFANA=platform/kube-prometheus-stack/extras/grafana-oidc.sealed.yaml
+OUT_GRAFANA_ADMIN=platform/kube-prometheus-stack/extras/grafana-admin.sealed.yaml
 
 # The OIDC trio must stay consistent with each other and with the imported realm: all or nothing.
 n_oidc=0
@@ -82,8 +82,8 @@ fi
 # this also repairs a tree where the Phase 2 run left a file the Phase 3 kustomization doesn't list).
 add_resource platform/identity-realm keycloak-client-secrets.sealed.yaml
 add_resource platform/argocd-config argocd-oidc-keycloak.sealed.yaml
-add_resource platform/monitoring-config grafana-oidc.sealed.yaml
-add_resource platform/monitoring-config grafana-admin.sealed.yaml
+add_resource platform/kube-prometheus-stack/extras grafana-oidc.sealed.yaml
+add_resource platform/kube-prometheus-stack/extras grafana-admin.sealed.yaml
 
 echo
 echo "done. Review with: git status && git diff, run ./scripts/validate.sh, then commit the sealed files."

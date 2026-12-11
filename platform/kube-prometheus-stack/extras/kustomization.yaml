@@ -1,11 +1,37 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# Extra objects of the kube-prometheus-stack Application: our alert rules and scrape targets, and (after
-# scripts/seal-slack-webhooks.sh has been run) the sealed Slack webhooks that Alertmanager mounts. The
-# script adds its file to this list; until then the Alertmanager pod waits for its Secret.
+# Extra objects of the kube-prometheus-stack Application: our alert rules and scrape targets, the Tailscale links, the
+# sealed secrets (the Slack webhooks and heartbeat URL that Alertmanager mounts, Grafana's Keycloak client secret and
+# its break-glass admin login), what Grafana's sidecars may read, and the dashboards.
 resources:
   - platform-alerts.yaml
+  - observability-alerts.yaml
   - scrape-targets.yaml
   - alertmanager-slack.sealed.yaml
+  - grafana-oidc.sealed.yaml
+  - grafana-admin.sealed.yaml
+  - grafana-rbac.yaml
   - tailscale-ui.yaml
+
+# The dashboards are CODE: JSON files in dashboards/, turned into ConfigMaps that carry the label Grafana's sidecar
+# looks for (grafana_dashboard) and the annotation that names the folder they appear in. No name hash: Grafana finds
+# them by label, and a changing name would make Argo CD prune-and-recreate on every edit. They only use metrics this
+# cluster really collects (see the Grafana block in values.yaml for why the chart's defaults are off).
+configMapGenerator:
+  - name: dashboard-sre-slo
+    namespace: monitoring
+    files: [sre-slo.json=dashboards/sre-slo.json]
+  - name: dashboard-sre-nodes
+    namespace: monitoring
+    files: [sre-nodes.json=dashboards/sre-nodes.json]
+  - name: dashboard-sre-logs
+    namespace: monitoring
+    files: [sre-logs.json=dashboards/sre-logs.json]
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/part-of: kubernetes-platform
+  annotations:
+    grafana_folder: "SRE Observability"

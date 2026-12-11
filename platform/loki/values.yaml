@@ -1,0 +1,86 @@
+# Loki (grafana-community chart 22.0.1, Loki 3.7): the log store of the SRE observability stack. LEAN on purpose.
+#
+# What the first Phase 3 had (3 replicas on an S3 store, a gateway, SeaweedFS behind it) could not run beside the
+# control plane: it shares one HDD with every worker, and starting it pushed etcd past its limit. This is the
+# smallest Loki that is still honest: ONE pod, the log chunks and the index on ONE Longhorn volume, 7 days kept.
+# No object store, no gateway, no caches, no canary. Alloy (platform/alloy) and Grafana (kube-prometheus-stack)
+# talk to the Service `loki` on port 3100 directly.
+#
+#   * One replica means logs are unavailable while the pod restarts (about a minute) and are lost if the volume is.
+#     Acceptable: logs here explain an incident after the fact; they are not the record of anything. The `longhorn-single`
+#     class keeps one copy, like Prometheus' volume. A second replica would need an object store, which is the
+#     weight that was removed.
+#   * Retention is enforced by Loki's compactor (retention_period below), not by the volume size: when the volume
+#     fills before 7 days are up, KubePersistentVolumeFillingUp (default rules) fires first. 10Gi is about
+#     20 times what this cluster's logs need for 7 days; see docs/phase-3-observability.md for the measurement.
+#   * Only a handful of labels are indexed (see platform/alloy/values.yaml): the classic way to make Loki slow is
+#     a label with many values.
+deploymentMode: Monolithic
+
+loki:
+  auth_enabled: false            # one tenant: the cluster
+  commonConfig:
+    replication_factor: 1
+  schemaConfig:
+    configs:
+      - from: "2024-04-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h
+  storage:
+    type: filesystem
+  limits_config:
+    retention_period: 168h       # 7 days: long enough to write a postmortem a few days after an incident
+    allow_structured_metadata: true
+    volume_enabled: true
+    # A log flood from one broken pod must not be able to fill the volume or starve the others.
+    ingestion_rate_mb: 4
+    ingestion_burst_size_mb: 8
+    per_stream_rate_limit: 2MB
+    per_stream_rate_limit_burst: 6MB
+    max_query_lookback: 168h
+  compactor:
+    retention_enabled: true
+    delete_request_store: filesystem
+  # Grafana's Explore and dashboards are the only readers; no query frontend or scheduler is needed.
+
+singleBinary:
+  replicas: 1
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: longhorn-single
+  # EVERY container needs an explicit CPU limit: the logging namespace's LimitRange would otherwise give it the
+  # default, and the quota sums limits (the trap that blocked node-exporter in monitoring, docs/roadmap.md).
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 768Mi }
+
+write: { replicas: 0 }
+read: { replicas: 0 }
+backend: { replicas: 0 }
+
+gateway:
+  enabled: false
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+lokiCanary:
+  enabled: false
+test:
+  enabled: false
+
+# The rules sidecar (a second container per pod that watches ConfigMaps for alerting rules) is not needed:
+# alerts are Prometheus' job here, so Loki's ruler stays off.
+sidecar:
+  rules:
+    enabled: false
+
+# Loki's own metrics (ingestion, failed pushes, compactor) into Prometheus.
+monitoring:
+  serviceMonitor:
+    enabled: true

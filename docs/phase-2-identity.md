@@ -106,7 +106,7 @@ Two consequences shape the whole design:
    ```
    It writes three SealedSecrets (realm import, Argo CD, Grafana) from one random value per client and
    registers them in their kustomizations. It is safe to re-run: existing client secrets are kept (they
-   must match the imported realm). Phase 3 adds Grafana's local admin password to the same run.
+   must match the imported realm). Grafana's local admin password is in the same run (its sealed files now live in `platform/kube-prometheus-stack/extras/`).
 4. Export the CA into Argo CD's OIDC config (reads only the public certificate):
    ```bash
    ./scripts/export-lab-ca.sh

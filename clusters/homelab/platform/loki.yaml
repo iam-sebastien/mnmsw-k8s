@@ -1,0 +1,40 @@
+# Loki: the log store of the SRE observability stack. ONE pod, the chunks and index on ONE 10 Gi Longhorn
+# volume, 7 days kept. Why it is this small, and what that costs, is in the header of platform/loki/values.yaml.
+#
+# MANUAL SYNC, like kube-prometheus-stack: merging this file creates the Application object and nothing else.
+# The control-plane VMs and the workers share one HDD, and the first Phase 3 (a 3-replica Loki on an object store)
+# helped make the control plane flap. Syncing this Application is ONE event, the same size as Prometheus' was: an
+# image of about 90 MB and one 10 Gi Longhorn volume to create and attach. Do it with the stop line in force:
+# abort if /readyz fails twice in a row, or control-plane IO pressure (avg10) stays above 30% for about 40 seconds.
+# Order: (1) merge the PR that carries platform-namespaces' `logging` quota and refresh platform-namespaces (it is
+# automated), (2) sync this Application, (3) wait until the pod is Ready and the control plane has been calm for a few
+# samples, (4) only then Alloy (it does nothing until nodes are labelled, see its header).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: loki
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://grafana-community.github.io/helm-charts
+      chart: loki
+      targetRevision: 22.0.1          # Loki 3.7.11
+      helm:
+        valueFiles:
+          - $values/platform/loki/values.yaml
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: logging
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=false                 # owned by platform-namespaces
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true      # the ServiceMonitor CRD comes from prometheus-operator-crds (wave 1)
