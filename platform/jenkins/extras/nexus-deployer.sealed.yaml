@@ -1,0 +1,16 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: nexus-deployer
+  namespace: ci
+spec:
+  encryptedData:
+    netrc: AgAALc62acKAAm1BhEyotvxcbhCfMgh069DuFX1Q5wOpKTDg5qdtgiINsR6z+PX/9EuVmI8ySouLc4q9QwVCUxMP1bnvq+ujIpBgqRmeEm0D6kKDDjzvcpYGZrKF+ESq3x9yzVrYCmvOS4ZubJ07aOKWO/th+qn1j+Xa40nE5EDShaYPmuQcpP6qLwlI2DDbUStu2iDPkDK96Altp3+WXjhR3D3I1KQ3+UBJHE4xOv0FkcoLdUMgf6C+0z0fLRQr0MmZRrFU5X+bS0Vh+5UBLQC33nimQCszAbD08OvUHk2c1e0oPoCbGOqobmOVVpmZR5WtoivTjjSH9bZPBIIPKxQUAliAOXk1Io3KZmNODuQ4jOH2XbIjaAWpVlqnscUzxmILyM4JvavVh+kAQ2D0cMSucrmIkeB57CKYxI9h1EodES/E8wm4tB3xQ4CGEdOwOIhg0EGl4g0b7qD27GSJC3yPexbc+jNPeXWEXv9DLxjWPyRHKOg/FM5XYSr+E78STqy1DdV06QqthY7HJzYumvl/mJ4/FmYB0XxKTuvJpNHj0Mr9IS3XSpXF5iutTOdF/Dnz6Fhtt9cuXRojUJzbut17nJf46RFUlI+NE1Yz6yFnThCLfX0ljU/xUzKN/z2Rvtykt1YNcssObBeYIUOSHS4kafq4LPARDxSj62VW1AOfGE/nDI7fRds3kUnwEz8t+pSVIpwycUWoCwUFF+ncC4fKiR1tcUWjXQOqG2R/M6yPC7zHbuYp9vo9bDoEiOvfkggsfuSWTAJejCx+XxhWCoQAYxRjbO6CYNHqzt2I0rc+mA==
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: kubernetes-platform
+      name: nexus-deployer
+      namespace: ci
+    type: Opaque
