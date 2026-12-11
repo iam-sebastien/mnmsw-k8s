@@ -1,0 +1,16 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: slack-ci
+  namespace: ci
+spec:
+  encryptedData:
+    curlrc: AgBxh28z1a9xeagwYfFPcGNKSTXXAbe7JxiBL4xbWa4kxyaWz6M+ybFcAAKH99CayNfESjPawbefoERKhhsL8yWQ92eNA1tEYkTwM2cNKuax6SwHA/QcBbZckkE77jFx7D2uxfvFdARe8NYJkh00aVTbSZBumrqKcf629euwDq/B9NSk1BAWBp0zGVC6w9AYGlQgJXVJdgcc+1c7EoPz83AauzEBZTb2fe7jCbesmszgUMUXZI4y6jdDvCcBgzdgHCm16Iv4vV4rCueyU6KnaIh6Gm73yW+kWQLEyPJlKscSRIGTIemo9fhSfZ/Srwmjip5F36iIw91z7gXsCRNs6Gpk6Uh4qzOXjQg6idjP4bb3tMLLIl2fcxFlpQjRaCp+iQbzADGCALYaGwW8bbZVTKtxjRYv/CAt/X5XTGPHWm7ocp4Su5k51VMeQIs7WRfTRIxnGlEGZhnw9eiFv4Rg5065VSTouPiySZcHKgeKYluepikPtuNkPmvnDMEd9FxaHgPfhK7ZbhRNeKKWiykIGCYNdzm8oq1afov9XWJ86A19U/s4UrSSl8UaMhJ/Pp7zDv8B+HUFy/hDw6G/POMKML5hxccayRc3LQObfkIn/6NFd/VL5ImeG6O5MAgcGCgt42WerzTKgi/BD8X7wYaInvyaPTPrpHy5a0gCpE9ti+WqMjmjaPQk/vZULmF/hWW1e/+ncC8eWm9cn3E/H/zjYGmE/siqJgm5MRNIB+C7VnEy3zLEzwA+l5ZcHnZ73hFqHusqeP/8CbZszCBwRJbncnn4hNEyK+AlExDlZnDln3rU5JO7FXSZGBPmRQ==
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: kubernetes-platform
+      name: slack-ci
+      namespace: ci
+    type: Opaque
