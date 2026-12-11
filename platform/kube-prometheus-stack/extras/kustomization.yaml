@@ -7,3 +7,4 @@ kind: Kustomization
 resources:
   - platform-alerts.yaml
   - scrape-targets.yaml
+  - alertmanager-slack.sealed.yaml

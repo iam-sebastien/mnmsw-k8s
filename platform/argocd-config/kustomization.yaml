@@ -76,3 +76,4 @@ resources:
   # made it, empty), so it needs the one `kubectl annotate` described in that script before the first sync, or
   # the Sealed Secrets controller refuses to touch it. Until the file exists nothing is sent and nothing breaks.
   - argocd-oidc-keycloak.sealed.yaml
+  - argocd-notifications-secret.sealed.yaml
