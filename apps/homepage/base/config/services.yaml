@@ -33,6 +33,10 @@
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/jenkins/default.svg
         href: "{{HOMEPAGE_VAR_JENKINS_URL}}"
         description: continuous integration
+    - SonarQube:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/sonarqube/default.svg
+        href: "{{HOMEPAGE_VAR_SONARQUBE_URL}}"
+        description: code quality
 
 - Continuous Deployment:
     - ArgoCD:
