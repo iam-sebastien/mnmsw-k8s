@@ -1,0 +1,36 @@
+# The Docker registry's front door: https://registry.lab.internal, on its own host name because a Docker client
+# talks to the root of a host (`/v2/`), not to a path under nexus.lab.internal. Same pattern as the Nexus UI:
+# Traefik on websecure, a certificate for this host from the private CA (cert-manager's ingress-shim reads the
+# annotation), and `*.lab.internal` already resolves for pods and laptops (lab-dns).
+#
+# Nothing answers until a Docker repository with an HTTP connector on port 5000 exists in Nexus (created by hand in
+# its UI; see docs/roadmap.md, "DevSecOps pipeline"). Pods push and pull through this host; the NODES cannot yet:
+# their kubelets neither resolve lab.internal nor trust the lab CA, so deploying a pushed image needs the per-node
+# containerd setup that is still to be written.
+#
+# NOT checked: Traefik's default read timeout against a large layer upload (a slow layer could be cut at 60 s;
+# if it is, the fix is on the websecure entry point in platform/traefik/values.yaml).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: nexus-registry
+  labels:
+    app.kubernetes.io/name: nexus
+  annotations:
+    cert-manager.io/cluster-issuer: lab-ca
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [registry.lab.internal]
+      secretName: registry-lab-tls
+  rules:
+    - host: registry.lab.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: nexus
+                port: { name: registry }
