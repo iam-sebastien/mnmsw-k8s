@@ -1,0 +1,3 @@
+- description: The application's health became Degraded (sent when it changes to Degraded, not repeatedly).
+  when: app.status.health.status == 'Degraded'
+  send: [app-health-degraded]

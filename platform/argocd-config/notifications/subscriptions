@@ -1,0 +1,6 @@
+- recipients:
+    - slack-deploys
+  triggers:
+    - on-deployed
+    - on-sync-failed
+    - on-health-degraded

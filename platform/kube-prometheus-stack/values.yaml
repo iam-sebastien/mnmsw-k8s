@@ -1,7 +1,7 @@
 # kube-prometheus-stack (chart 94.7.1, operator v0.95.2), the LEAN version: the Prometheus Operator, ONE
 # Prometheus, ONE Alertmanager (to Slack), kube-state-metrics and node-exporter. No Grafana, no Loki, no
 # Tempo, no object store. Consumed by clusters/homelab/platform/kube-prometheus-stack.yaml (manual sync);
-# extra objects (our alert rules, extra scrape targets, the sealed Slack webhook) are in
+# extra objects (our alert rules, extra scrape targets, the sealed Slack webhooks) are in
 # platform/kube-prometheus-stack/extras.
 #
 # WHY LEAN: the control-plane VMs and the workers share one HDD, and the first monitoring stack (2 Prometheus,
@@ -139,6 +139,12 @@ prometheus:
     replicas: 1
     scrapeInterval: 60s
     evaluationInterval: 60s
+    # Added to every alert on its way to Alertmanager unless the rule already sets the label. `team` is who
+    # owns the alert: Alertmanager uses it to choose who to ping. Every rule here belongs to the one team that
+    # exists, so it is set once here; a rule of another team sets its own `team:` label and wins.
+    externalLabels:
+      cluster: homelab
+      team: devops
     # Three days is enough to see "what happened around the last stall"; the cap keeps the volume small.
     retention: 3d
     retentionSize: 3GB
@@ -164,11 +170,24 @@ prometheus:
     # No external exposure: Prometheus has no authentication. Reach it with
     #   kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090
 
-# --- Alertmanager: one replica, Slack ------------------------------------------------------------
-# The Slack webhook URL is a credential (anyone with it can post to the channel). It lives in the Secret
-# `alertmanager-slack` (key `webhook-url`, a SealedSecret from scripts/seal-alertmanager-slack.sh) and is
-# mounted as a FILE, so it is never in this file or in the rendered config. Until that Secret exists the
-# Alertmanager pod stays in ContainerCreating, which is harmless.
+# --- Alertmanager: one replica, Slack in two channels --------------------------------------------
+# Laid out the way a production team does it: critical alerts go to their own channel, fast, and ping the team
+# that owns them; everything else goes to a quieter channel. One message template is shared by both. A person
+# who mutes the quiet channel still gets the critical one. (Build results and deploy results have their own
+# channels and do not come through here: Jenkins posts the first, Argo CD the second.)
+#   critical -> slack-critical: waits 10 s to group, repeats every 4 hours, pings the team while firing
+#   warning  -> slack-warning (the default route): waits 30 s, repeats every 12 hours
+#   Watchdog, InfoInhibitor and severity=info -> nowhere (Watchdog fires all the time on purpose, to prove the
+#   pipeline works: it belongs on an outside heartbeat, see docs/roadmap.md)
+# Who is pinged: the alert's `team` label (set once, in prometheusSpec.externalLabels above) picks a
+# `slack.mention.<team>` below. To ping a Slack user group put its ID there, `<!subteam^S0123456789>` (Slack
+# user groups need a paid workspace plan; on a free one use a person, `<@U0123456789>`). An ID is an identifier,
+# not a credential, so it is in git. Until then it is `<!here>`. Alerts with no team, or an unknown one, ping @here.
+# To add a team: give its rules a `team:` label, define `slack.mention.<team>`, add one branch to `slack.mention`.
+# The two webhook URLs are credentials (anyone with one can post to that channel). They live in the Secret
+# `alertmanager-slack` (keys `webhook-critical` and `webhook-warning`, a SealedSecret from
+# scripts/seal-slack-webhooks.sh) and are mounted as FILES, so they are never in this file or in the rendered
+# config. Until that Secret exists the Alertmanager pod stays in ContainerCreating, which is harmless.
 # No volume: silences and the notification log are lost if the pod restarts. For one person that is fine, and
 # it is one fewer volume to attach on the shared disk.
 alertmanager:
@@ -178,7 +197,31 @@ alertmanager:
     resources:
       requests: { cpu: 10m, memory: 48Mi }
       limits: { memory: 128Mi }
-  # Not passed through Helm's template engine (tplConfig is false), so the {{ }} below are Alertmanager's.
+  # Not passed through Helm's template engine (tplConfig is false), so every {{ }} below is Alertmanager's.
+  # Shared by both receivers; loaded because `config.templates` below names /etc/alertmanager/config/*.tmpl.
+  templateFiles:
+    slack.tmpl: |-
+      {{ define "slack.title" -}}
+      {{ if eq .Status "firing" }}{{ if eq .CommonLabels.severity "critical" }}:rotating_light:{{ else }}:warning:{{ end }}{{ else }}:white_check_mark:{{ end }} [{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }}
+      {{- end }}
+
+      {{ define "slack.mention.devops" }}<!here>{{ end }}
+      {{ define "slack.mention" -}}
+      {{ if eq .CommonLabels.team "devops" }}{{ template "slack.mention.devops" . }}{{ else }}<!here>{{ end }}
+      {{- end }}
+
+      {{ define "slack.text" -}}
+      {{ range .Alerts -}}
+      {{ with .Labels.nodename }}node `{{ . }}`  {{ end }}{{ with .Labels.namespace }}namespace `{{ . }}`{{ end }}
+      *{{ .Annotations.summary }}*
+      {{ with .Annotations.description }}{{ . }}{{ end }}
+      {{ with .Annotations.runbook_url }}<{{ . }}|Runbook>{{ end }}
+      {{ end }}
+      {{- end }}
+
+      {{ define "slack.color" -}}
+      {{ if eq .Status "firing" }}{{ if eq .CommonLabels.severity "critical" }}danger{{ else }}warning{{ end }}{{ else }}good{{ end }}
+      {{- end }}
   config:
     global:
       resolve_timeout: 5m
@@ -192,31 +235,38 @@ alertmanager:
         equal: ['namespace']
       - target_matchers: ['alertname = InfoInhibitor']
     route:
-      receiver: slack
+      receiver: slack-warning
       group_by: ['alertname', 'namespace']
       group_wait: 30s
       group_interval: 5m
       repeat_interval: 12h
       routes:
-        # Watchdog fires all the time on purpose (it proves the pipeline works); InfoInhibitor is plumbing;
-        # severity=info is for looking at in the UI, not for waking anyone.
+        # The first route that matches wins, so the "nowhere" routes come first.
         - receiver: 'null'
           matchers: ['alertname =~ "Watchdog|InfoInhibitor"']
         - receiver: 'null'
           matchers: ['severity = "info"']
+        - receiver: slack-critical
+          matchers: ['severity = "critical"']
+          group_wait: 10s
+          group_interval: 2m
+          repeat_interval: 4h
     receivers:
       - name: 'null'
-      - name: slack
+      - name: slack-critical
         slack_configs:
-          - api_url_file: /etc/alertmanager/secrets/alertmanager-slack/webhook-url
+          - api_url_file: /etc/alertmanager/secrets/alertmanager-slack/webhook-critical
             send_resolved: true
-            title: '[{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }}'
-            text: |-
-              {{ range .Alerts -}}
-              *{{ .Labels.severity | toUpper }}*  {{ .Annotations.summary }}
-              {{ with .Annotations.description }}{{ . }}{{ end }}
-              {{ end }}
-            color: '{{ if eq .Status "firing" }}{{ if eq .CommonLabels.severity "critical" }}danger{{ else }}warning{{ end }}{{ else }}good{{ end }}'
+            title: '{{ template "slack.title" . }}'
+            text: '{{ if eq .Status "firing" }}{{ template "slack.mention" . }} {{ end }}{{ template "slack.text" . }}'
+            color: '{{ template "slack.color" . }}'
+      - name: slack-warning
+        slack_configs:
+          - api_url_file: /etc/alertmanager/secrets/alertmanager-slack/webhook-warning
+            send_resolved: true
+            title: '{{ template "slack.title" . }}'
+            text: '{{ template "slack.text" . }}'
+            color: '{{ template "slack.color" . }}'
     templates:
       - '/etc/alertmanager/config/*.tmpl'
 

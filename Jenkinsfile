@@ -13,6 +13,20 @@
 // Nexus (scripts/publish-to-nexus.sh). The credential is the Secret `nexus-deployer`, mounted as a file into
 // the `tools` container only, and OPTIONAL: without it the pod still starts and the publish stage says it
 // skips. It is not a Jenkins credential, so it is not in the Jenkins home and the controller needs no change.
+//
+// Every run ends with a message in the CI channel on Slack (scripts/notify-slack.sh): failed (with the stage it
+// stopped in), green again after a red one, passed, unstable or aborted. Same pattern as the Nexus credential: the
+// webhook is the Secret `slack-ci`, mounted as a file, OPTIONAL, read only by curl, and a Slack problem never
+// changes the build result. No Jenkins plugin is involved, so the controller image and its restart are untouched.
+
+// Runs in the `post` section, on the agent. The shell step only exists in the checked-out repository, so a build
+// that fails before the checkout finishes posts nothing (the script says so in the log if it is missing).
+def notifySlack(String result) {
+  withEnv(["SLACK_RESULT=${result}", "SLACK_DURATION=${currentBuild.durationString.replace(' and counting', '')}"]) {
+    sh 'if [ -x ./scripts/notify-slack.sh ]; then ./scripts/notify-slack.sh; else echo "Slack: no repository checked out, nothing posted."; fi'
+  }
+}
+
 pipeline {
   agent {
     kubernetes {
@@ -33,6 +47,11 @@ spec:
         secretName: nexus-deployer
         optional: true
         defaultMode: 0440
+    - name: slack-ci
+      secret:
+        secretName: slack-ci
+        optional: true
+        defaultMode: 0440
   containers:
     - name: jnlp
       image: docker.io/jenkins/inbound-agent:3396.ve02b_5cde31b_2-5-jdk25
@@ -51,6 +70,7 @@ spec:
         capabilities: { drop: [ALL] }
       volumeMounts:
         - { name: nexus-deployer, mountPath: /run/nexus-deployer, readOnly: true }
+        - { name: slack-ci, mountPath: /run/slack-ci, readOnly: true }
 '''
     }
   }
@@ -92,5 +112,15 @@ spec:
         }
       }
     }
+  }
+
+  // Order of the conditions is Jenkins' own: `fixed` runs before `success`, so `success` can tell that the
+  // "back to normal" message has been sent already and not send a second one.
+  post {
+    fixed    { script { env.SLACK_SENT = 'true'; notifySlack('FIXED') } }
+    failure  { script { env.SLACK_SENT = 'true'; notifySlack('FAILURE') } }
+    unstable { script { env.SLACK_SENT = 'true'; notifySlack('UNSTABLE') } }
+    aborted  { script { env.SLACK_SENT = 'true'; notifySlack('ABORTED') } }
+    success  { script { if (env.SLACK_SENT != 'true') { notifySlack('SUCCESS') } } }
   }
 }

@@ -1,0 +1,15 @@
+webhook:
+  slack-deploys:
+    method: POST
+    body: |
+      {
+        "attachments": [
+          {
+            "color": "#e01e5a",
+            "title": {{ toJson (printf ":x: Sync FAILED: %s" .app.metadata.name) }},
+            "title_link": {{ toJson (printf "%s/applications/%s/%s" .context.argocdUrl .app.metadata.namespace .app.metadata.name) }},
+            "text": {{ toJson (printf "Operation %s, revision `%s`.\n%s" .app.status.operationState.phase (.app.status.sync.revision | default (.app.status.sync.revisions | default list | last) | default "n/a" | toString | trunc 7) (.app.status.operationState.message | default "no message" | trunc 400)) }},
+            "footer": "Argo CD"
+          }
+        ]
+      }

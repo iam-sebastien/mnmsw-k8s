@@ -2,7 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 # Extra objects of the kube-prometheus-stack Application: our alert rules and scrape targets, and (after
-# scripts/seal-alertmanager-slack.sh has been run) the sealed Slack webhook that Alertmanager mounts. The
+# scripts/seal-slack-webhooks.sh has been run) the sealed Slack webhooks that Alertmanager mounts. The
 # script adds its file to this list; until then the Alertmanager pod waits for its Secret.
 resources:
   - platform-alerts.yaml

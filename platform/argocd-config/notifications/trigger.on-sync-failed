@@ -1,0 +1,4 @@
+- description: The sync operation failed or errored.
+  when: app.status.operationState != nil and app.status.operationState.phase in ['Error', 'Failed']
+  oncePer: app.status.operationState.finishedAt
+  send: [app-sync-failed]
