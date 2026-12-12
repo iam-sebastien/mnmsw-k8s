@@ -159,9 +159,9 @@ resource (as I understand it, not measured here): more etcd traffic. What they a
 not: mutation (default security contexts), image signature verification, generate and cleanup rules.
 Revisit after SSD, if a concrete need exists. The webhook surface is already large enough.
 
-**Update 2026-12-12: asked for by name, so declared, not synced.** The install is the small one that answers the paragraph
+**Update 2026-12-12: asked for by name, then synced.** The install is the small one that answers the paragraph
 above: one controller, no report objects, every policy fails open, and an alert for the silent case. What it does, what it
-cannot do and what was not checked: [policy.md](policy.md#kyverno-alongside-the-native-policies-declared-2026-12-12-not-synced).
+cannot do and what was not checked: [policy.md](policy.md#kyverno-alongside-the-native-policies-synced-2026-12-12).
 
 **Value:** high (policy as code, admission control, the webhook-versus-in-process trade-off).
 **etcd:** small. **Webhook:** none for (a) to (c). **Now:** (a), (b) in warn mode, (c). **Wait:** (d).
@@ -404,17 +404,17 @@ change and every default-deny, until SSD and after items 3, 4 and 5 are done.
 | In-cluster scanners | A live CVE view | Image-pulling Jobs and large reports in etcd (item 2) |
 | Runtime security (Falco, Tetragon) | Detection of odd behaviour | Privileged DaemonSets and eBPF on a loaded control plane |
 | ~~Vault~~, External Secrets Operator | Central secrets, automatic rotation | **Vault synced 2026-12-12, sealed and not yet initialised** ([security.md](security.md#5-vault)): one pod, no injector, sealed after every restart. The operator that would make something USE it is still parked |
-| ~~Service mesh~~ | mTLS between pods | **Decided and declared: Linkerd, section 10a. Not synced yet.** |
+| ~~Service mesh~~ | mTLS between pods | **Linkerd synced 2026-12-12, section 10a.** In one demo namespace only; the namespaces that would benefit cannot join yet |
 
 Each needs a stated problem it solves that nothing above solves, and the SSD.
 
-## 10a. Service mesh: Linkerd (declared in git, not synced)
+## 10a. Service mesh: Linkerd (synced 2026-12-12, demo namespace only)
 
 The table above parked a mesh for good reasons (a proxy on every pod, on this disk). It was then asked for by name,
 for what a mesh actually gives: **mTLS, service identity and authorization.** So it is declared, in a form that costs
 nothing until a namespace opts in. `platform/linkerd` and the three Applications `linkerd-crds`, `linkerd` and
-`linkerd-demo` (all manual). Nothing has been synced, measured or run: the numbers below are requests set in
-`platform/linkerd/values.yaml`, not observations.
+`linkerd-demo` (all manual) are synced and healthy. What was measured and what was not is in "What the first sync
+showed" below.
 
 **What it gives, one line each.** *mTLS*: every connection between two meshed pods is mutually authenticated and
 encrypted by the proxies, with no change to the application. *Identity*: each meshed pod gets a 24 hour certificate
@@ -452,9 +452,29 @@ it is not in this change. Until then the mesh runs in the demo namespace only.
 UI, and it would be a second metrics store), multicluster, the CNI plugin, and the Gateway API CRDs. Metrics from the proxies
 are not scraped yet.
 
-**To bring it up** (each step on its own go-ahead, under the usual stop line; the order is in
-`clusters/homelab/platform/linkerd.yaml`): namespaces, then the trust chain only (check the issuer Secret and the trust
-ConfigMap exist), then the CRDs, then the control plane, then the demo.
+**What the first sync showed (2026-12-12).** Order: trust chain only (five certificates Ready), the 10 CRDs, everything
+that is not a Deployment, the three Deployments one at a time, the three webhook configurations last, then the demo.
+Each stage waited for `/readyz` and disk wait to settle and was watched under the stop line, which never tripped.
+- **One bug, found by the first start.** The `policy` container of `linkerd-destination` crash-looped with `failed to
+  read TLS key: could not load private key`: cert-manager writes ECDSA keys as SEC1 (`BEGIN EC PRIVATE KEY`), the Rust
+  policy controller wants PKCS8. Linkerd's own page on webhook credentials sets `encoding: PKCS8` on that one
+  certificate (the Go webhooks take either). Fixed in #98; the existing Secret was not re-issued by the change and was
+  deleted once to come back as `BEGIN PRIVATE KEY`.
+- **The demo does what it says, by identity.** `allowed-client` gets 200. `denied-client`, a valid mesh identity that is
+  not in the policy, gets 403, and the echo proxy's log names who it authenticated
+  (`denied-client.mesh-demo.serviceaccount.identity.linkerd.cluster.local`). `unmeshed-client` gets 403 too, logged as
+  `client.tls=None(NoClientHello)`: no identity, no entry.
+- **Cost, from `kubectl top`:** the three control-plane pods together about 11m CPU and 70Mi; each meshed pod's proxy
+  about 2m CPU and 2 to 3Mi. Webhooks fail open; a server-side dry-run pod create took 0.3 to 0.7 s (three tries).
+- **Cost to the control plane:** the etcd 99th percentile seen from the API servers (calm baseline 0.98 to 1.0 s, right at
+  the alert's 1 s threshold) rose to 2 to 4.7 s during the last three stages (new pods, image pulls, webhooks).
+  `ControlPlaneEtcdRequestsSlow` fired on two API servers and was pending on the third; it was back at baseline within
+  ten minutes. That is the cost of starting pods on a shared disk, not of Linkerd as such.
+- **An alert I got wrong, now fixed:** `CertificateExpiringSoon` (under 14 days) would fire for the 48 hour identity
+  issuer for its whole life. It is excluded there and has its own rule, `LinkerdIdentityIssuerNotRenewing` (under 12
+  hours left; it renews with 25 hours left). Live once the `kube-prometheus-stack` extras are synced.
+- **Not verified:** the first issuer renewal (2026-12-13 01:15:30 UTC; check that `linkerd-identity` picks up the new
+  issuer without a restart), meshed pods while the control plane is down, the proxies' metrics (not scraped), root rotation.
 
 ## Carried over from earlier phases
 
