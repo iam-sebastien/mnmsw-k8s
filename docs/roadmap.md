@@ -445,8 +445,12 @@ script. To switch it on you need:
      that repository) and the Jenkins job `mnmsw-sample-app` (`platform/jenkins/values.yaml`, manual, no trigger). One
      pod per stage, and the parameter `UP_TO` (test, build, scan, sign) stops a run early so each tool image is pulled
      alone: python (43 MB), Kaniko `v1.29.3-debug` (25 MB), Trivy (already pinned for the repository scan), Cosign
-     `v3.1.6-dev`. All pinned by tag and digest. Two optional Secrets switch the later stages on, like the Nexus and Slack
-     ones: `ci/registry-push` (a Docker `config.json`; `scripts/seal-registry-push.sh`; without it the image is built and
+     `v3.1.6-dev`. All pinned by tag and digest. **Source checks in front of it (own pull request in the sample app, IN GIT, NOT
+     RUN):** Gitleaks (fails the run), Trivy on the dependencies, Dockerfile and licences, and SonarQube (both
+     report-only), switched by the parameter `SOURCE_CHECKS`. SonarQube runs after the tests, not before as listed
+     above, because it reads the coverage report the tests write. It needs its own Project Analysis Token (one project
+     per token), sealed with `scripts/seal-sonarqube-scanner.sh --project mnmsw-sample-app`. Two more optional Secrets
+     switch the later stages on, like the Nexus and Slack ones: `ci/registry-push` (a Docker `config.json`; `scripts/seal-registry-push.sh`; without it the image is built and
      not pushed) and `ci/cosign-key` (`scripts/seal-cosign-key.sh`, needs `cosign` on the laptop; the public key is
      committed as `platform/jenkins/cosign.pub`). By hand in Nexus first: a Docker hosted repository with an HTTP connector
      on port 5000, the Docker Bearer Token realm, a CI user whose role has the privilege
