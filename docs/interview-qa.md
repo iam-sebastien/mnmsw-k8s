@@ -266,9 +266,10 @@ install is only noted as not adopted), and none are reproducible from git alone.
 ### Judgement and honesty
 
 **Q44. Kyverno or native admission policy?**
-D7. I have not decided, and nothing is enforced by a policy engine yet. My lean is native
-`ValidatingAdmissionPolicy` for a few simple rules, because it adds no webhook and no pods to a control
-plane that is IO-limited, and Kyverno later if I need mutation or reporting.
+D7. Both, and each does what the other cannot. Native `ValidatingAdmissionPolicy` for the six simple rules (it adds
+no webhook and no pods to a control plane that is IO-limited), and Kyverno declared next to it for mutation and the checks
+native cannot do, installed small: one controller, no report objects, every policy fails open, an alert for the silent
+case. Declared in git, not synced yet.
 
 **Q45. What would you do differently?**
 Check etcd fsync before adding any load, and roll Phases 1 to 3 out one at a time with a measured gate

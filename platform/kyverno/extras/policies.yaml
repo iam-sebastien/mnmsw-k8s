@@ -1,0 +1,124 @@
+# Three policies, chosen because native admission policy CANNOT do them or does them badly. None repeats the six in
+# platform/admission-policies (latest tag, limits, non-root, privileged, hostPath, host namespaces).
+#
+# They use Kyverno's CEL policy types (apiGroup policies.kyverno.io, v1): a ValidatingPolicy is the same idea as the native
+# ValidatingAdmissionPolicy, with the action and the match in ONE object instead of a policy plus a binding. ClusterPolicy (the
+# older kind) is still served but is the legacy API.
+#
+# SCOPE: pods in the three application namespaces only (app-dev, app-staging, app-prod). Nothing runs there yet, so merging
+# this changes nothing today, and no platform namespace is in reach of any of the three.
+# ACTION: the two validating policies WARN (the client prints it) and AUDIT (an Event and a metric). Neither denies. The
+# mutating one changes a pod; it only fills a field that is empty, so a workload that sets it keeps what it set.
+# CEL IS CHECKED BY KYVERNO WHEN THE POLICY IS ADMITTED, not by the cluster before: this is why the policies sync last, on
+# their own go-ahead, with the status read straight after (`kubectl get validatingpolicy,mutatingpolicy`).
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-app-labels
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true   # the CRD arrives with the Kyverno chart
+    policies.kyverno.io/title: Application pods carry app.kubernetes.io/name
+    policies.kyverno.io/description: >-
+      A pod in an application namespace without the label app.kubernetes.io/name cannot be found by the dashboards, the
+      alerts or a kubectl selector. The label is the one every chart in this repo already sets.
+spec:
+  validationActions: [Warn, Audit]
+  failurePolicy: Ignore
+  evaluation:
+    background:
+      enabled: false     # there is no background controller to run it
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - { key: kubernetes.io/metadata.name, operator: In, values: [app-dev, app-staging, app-prod] }
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  validations:
+    - expression: "has(object.metadata.labels) && 'app.kubernetes.io/name' in object.metadata.labels"
+      message: "Pods in app-* namespaces need the label app.kubernetes.io/name (what dashboards and alerts select on)."
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: restrict-image-registry
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    policies.kyverno.io/title: Application images come from the lab registry
+    policies.kyverno.io/description: >-
+      Only registry.lab.internal, the Nexus registry the Jenkins pipeline pushes to, scans with Trivy and signs with
+      Cosign. An image pulled straight from a public registry has been through none of that.
+spec:
+  validationActions: [Warn, Audit]
+  failurePolicy: Ignore
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - { key: kubernetes.io/metadata.name, operator: In, values: [app-dev, app-staging, app-prod] }
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  variables:
+    - name: images
+      expression: >-
+        object.spec.containers.map(c, c.image) +
+        (has(object.spec.initContainers) ? object.spec.initContainers.map(c, c.image) : [])
+  validations:
+    - expression: "variables.images.all(i, i.startsWith('registry.lab.internal/'))"
+      message: "Images in app-* namespaces must come from registry.lab.internal (built, scanned and signed by the pipeline)."
+---
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: default-seccomp-runtime-default
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    policies.kyverno.io/title: Application pods get the RuntimeDefault seccomp profile
+    policies.kyverno.io/description: >-
+      The app-* namespaces warn at the `restricted` Pod Security level, which wants a seccomp profile. This fills it in when
+      the pod sets none, so the common workload passes without every chart repeating three lines. A pod that sets its own
+      profile (even Unconfined) is left exactly as written: the condition below skips it.
+spec:
+  failurePolicy: Ignore
+  reinvocationPolicy: Never
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - { key: kubernetes.io/metadata.name, operator: In, values: [app-dev, app-staging, app-prod] }
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+  matchConditions:
+    - name: no-seccomp-profile-set
+      expression: "!has(object.spec.securityContext) || !has(object.spec.securityContext.seccompProfile)"
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: >-
+          Object{
+            spec: Object.spec{
+              securityContext: Object.spec.securityContext{
+                seccompProfile: Object.spec.securityContext.seccompProfile{
+                  type: "RuntimeDefault"
+                }
+              }
+            }
+          }

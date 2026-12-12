@@ -5,9 +5,9 @@ kind: Kustomization
 #   0 namespaces -> 1 rbac / prometheus-operator-crds -> 2 metallb / tailscale / longhorn / sealed-secrets / cert-manager /
 #   metrics-server / cnpg-operator / keycloak-operator
 #   -> 3 cert-manager-config / traefik / lab-dns / lab-ingress / storage-classes / tailscale-subnet-router / snapshot-controller (manual)
-#   -> 4 identity (Keycloak + PostgreSQL) / seaweedfs (manual: backup store + its credentials)
-#   -> 5 identity-realm (manual) / jenkins (manual) / nexus (manual) / sonarqube (manual) / kube-prometheus-stack (manual) / loki (manual) / tempo (manual) / velero (manual)
-#   -> 6 argocd-config (manual) / alloy (manual) / velero-ui (manual)
+#   -> 4 identity (Keycloak + PostgreSQL) / seaweedfs (manual: backup store + its credentials) / linkerd-crds (manual)
+#   -> 5 identity-realm (manual) / jenkins (manual) / nexus (manual) / sonarqube (manual) / kube-prometheus-stack (manual) / loki (manual) / tempo (manual) / velero (manual) / linkerd (manual: mesh control plane) / vault (manual: secrets store, sealed at every start)
+#   -> 6 argocd-config (manual) / alloy (manual) / velero-ui (manual) / linkerd-demo (manual) / kyverno (manual) / opentelemetry (manual)
 #   -> 7 admission-policies (manual)
 # Waves order the creation of the Application objects; each Application then syncs on its own and
 # retries until what it depends on exists (see docs/bootstrap.md, "Ordering").
@@ -47,4 +47,7 @@ resources:
   - linkerd-crds.yaml
   - linkerd.yaml
   - linkerd-demo.yaml
+  - kyverno.yaml
+  - vault.yaml
+  - opentelemetry.yaml
   - admission-policies.yaml

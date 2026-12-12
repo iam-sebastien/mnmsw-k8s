@@ -1,0 +1,12 @@
+# Kyverno's admission controller. Its pods meet the `restricted` Pod Security level, so this namespace WARNS and AUDITS at
+# `restricted` and does not enforce it: a refused pod here would be a refused sync of the policy engine itself.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kyverno
+  labels:
+    type: platform
+    app.kubernetes.io/name: kyverno
+    app.kubernetes.io/part-of: kubernetes-platform
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

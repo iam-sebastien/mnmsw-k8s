@@ -1,0 +1,13 @@
+# Vault's server and its Raft volume. Same Pod Security stance as the other platform namespaces that can meet it: warn and
+# audit at `restricted`, enforce nothing, because a refused Vault pod after a node restart is the wrong moment to find out
+# a label was too strict. No injection and no Linkerd label: nothing here talks to a proxy yet.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vault
+  labels:
+    type: platform
+    app.kubernetes.io/name: vault
+    app.kubernetes.io/part-of: kubernetes-platform
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

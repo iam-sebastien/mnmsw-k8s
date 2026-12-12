@@ -1,0 +1,41 @@
+# HashiCorp Vault (wave 5): one server, integrated Raft storage, no injector, UI over the tailnet. What it is for, what it is
+# NOT for, and the facts to know before the first sync (sealed at every start, no auto-unseal): platform/vault/values.yaml.
+#
+# MANUAL sync, in order, each on its own go-ahead:
+#   1. platform-namespaces            creates `vault` (and `kyverno`).
+#   2. vault                          a StatefulSet pod, a 2 Gi Longhorn volume, Services, a Tailscale proxy pod for the UI. The pod
+#      is Running but NOT READY-for-use: it is uninitialised and sealed. That is correct.
+#   3. YOU, once:                     `vault operator init`, unseal, and keep the key shares offline (docs/security.md, "Vault").
+#      I do not run init: its output is the keys to every secret that will ever be in it.
+# Chart 0.35.0 = Vault 2.2.2.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: vault
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://helm.releases.hashicorp.com
+      chart: vault
+      targetRevision: 0.35.0
+      helm:
+        releaseName: vault
+        valueFiles:
+          - $values/platform/vault/values.yaml
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      path: platform/vault/extras
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: vault
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true

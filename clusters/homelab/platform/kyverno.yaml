@@ -1,0 +1,44 @@
+# Kyverno (wave 6): the admission controller only, failing open, no reports, plus three policies for the application namespaces
+# and one alert for "Kyverno is down". What it is for, what it costs and why it is this small: platform/kyverno/values.yaml.
+#
+# MANUAL sync, in three steps, each on its own go-ahead (nothing here touches an existing workload; the policies reach only
+# app-dev, app-staging and app-prod, where nothing runs):
+#   1. platform-namespaces            creates `kyverno` and `vault` (and nothing else if the live diff is clean).
+#   2. kyverno, FILTERED               the chart's objects and extras/alerts.yaml, NOT extras/policies.yaml. Then read what the controller
+#      made: the webhook configurations (every failurePolicy must be Ignore) and the pod's logs.
+#   3. kyverno, policies               extras/policies.yaml. Read the status straight after: Kyverno compiles the CEL at admission, so a
+#      mistake shows as `Ready: False` on the policy, not as a failed sync.
+#
+# Chart 3.10.0 = Kyverno 1.20.0. Kyverno 1.20 no longer RUNS the old `kyverno.io` ClusterPolicy kind, so the policies here are the new
+# `policies.kyverno.io` types (ValidatingPolicy, MutatingPolicy).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kyverno
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://kyverno.github.io/kyverno/
+      chart: kyverno
+      targetRevision: 3.10.0
+      helm:
+        releaseName: kyverno
+        valueFiles:
+          - $values/platform/kyverno/values.yaml
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      path: platform/kyverno/extras
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kyverno
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true

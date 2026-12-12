@@ -1,0 +1,37 @@
+# OpenTelemetry Collector (wave 6): one gateway in `tracing` that applications send OTLP to, and that forwards traces to Tempo,
+# logs to Loki and metrics to Prometheus. What it is, what it is not (no Operator, no auto-instrumentation) and why:
+# platform/opentelemetry/values.yaml.
+#
+# MANUAL sync, after Tempo, Loki and Prometheus run (they already do). One Deployment, one Service, one ServiceMonitor, a
+# read-only ClusterRole. Then ONE test: a throw-away Job (not in git) sends a few traces, logs and metrics, and I look for them in
+# Tempo, Loki and Prometheus. It fits the `tracing` quota (platform/namespaces/tracing-guardrails.yaml): +1 pod, +50m/300m CPU,
+# +128/256 MiB.
+# Chart 0.184.3 = collector 0.166.0 (contrib).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: opentelemetry
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://open-telemetry.github.io/opentelemetry-helm-charts
+      chart: opentelemetry-collector
+      targetRevision: 0.184.3
+      helm:
+        releaseName: opentelemetry
+        valueFiles:
+          - $values/platform/opentelemetry/values.yaml
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: tracing
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true

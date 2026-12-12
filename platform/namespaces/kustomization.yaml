@@ -15,6 +15,7 @@ resources:
   - ns-dns-system.yaml
   - ns-gitops-system.yaml
   - ns-identity.yaml
+  - ns-kyverno.yaml
   - ns-linkerd.yaml
   - ns-logging.yaml
   - logging-guardrails.yaml
@@ -31,6 +32,7 @@ resources:
   - ns-tracing.yaml
   - tracing-guardrails.yaml
   - ns-traefik.yaml
+  - ns-vault.yaml
 
 # Pod Security Admission for workload namespaces (type=application). Nothing runs in them yet,
 # so enforcing `baseline` is safe today and catches privileged/hostPath pods before they land.

@@ -1,0 +1,151 @@
+# OpenTelemetry Collector, as a cluster GATEWAY: the one in-cluster address an application sends OpenTelemetry data to
+# (OTLP over gRPC :4317 or HTTP :4318, at otel-collector.tracing.svc), and the one place that decides where each signal goes.
+#
+#   traces  -> Tempo       (tempo.tracing.svc:4317, OTLP)
+#   logs    -> Loki        (loki.logging.svc:3100/otlp, Loki's own OTLP endpoint; Loki already allows structured metadata)
+#   metrics -> Prometheus  (the collector re-exposes them on :8889 and a ServiceMonitor scrapes it; see below why not push)
+#
+# WHY A GATEWAY AND NOT "SDK STRAIGHT TO TEMPO": an application then knows ONE address and a protocol, not three backends.
+# Moving Tempo, adding sampling, dropping a noisy attribute or sending a copy elsewhere is a change HERE, not a redeploy of every
+# service. It also adds the Kubernetes attributes (namespace, pod, deployment) to everything that passes, which an SDK cannot know.
+# Traefik's own traces still go straight to Tempo (platform/traefik); moving them here is one line later, not needed now.
+#
+# HOW IT RELATES TO ALLOY: Alloy (platform/alloy) is an OpenTelemetry-compatible collector too, and it stays what it is: the
+# NODE agent that tails pod logs. This one receives what applications SEND. Two jobs, two deployments, not a duplicate.
+#
+# WHAT IS NOT HERE, on purpose:
+#   * The OpenTelemetry OPERATOR. Its pod-mutating webhook (to inject auto-instrumentation) would sit in front of every pod
+#     creation; the ingress-nginx webhook (failurePolicy: Fail) is why this cluster does not add those speculatively. No
+#     application runs in app-* yet, so there is nothing to instrument. When one does, the SDK is configured with an env var.
+#   * Metrics PUSHED into Prometheus (OTLP receiver): that needs a Prometheus flag, i.e. a restart of Prometheus and its volume
+#     on the shared disk. A scrape endpoint costs nothing to Prometheus.
+#   * The span-metrics connector (request rate and latency derived from traces): more series on a Prometheus with 3 days of
+#     retention on that same disk. Worth adding once there is traffic to measure.
+#   * A UI: a collector has none (its zPages debug page is off).
+#
+# ONE replica, ClusterIP only, 256 MiB. While it restarts, an SDK retries and then drops: telemetry is best effort by design.
+# Manual sync (clusters/homelab/platform/opentelemetry.yaml).
+
+mode: deployment
+fullnameOverride: otel-collector
+replicaCount: 1
+
+# The CONTRIB distribution, not the smaller `-k8s` one: only contrib has the Prometheus exporter (metrics are re-exposed
+# for scraping). The image is larger; the pin is the collector release that the chart version was built for.
+image:
+  repository: docker.io/otel/opentelemetry-collector-contrib
+  tag: "0.166.0"
+command:
+  name: otelcol-contrib
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  seccompProfile: { type: RuntimeDefault }
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: { drop: [ALL] }
+
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { cpu: 300m, memory: 256Mi }
+
+# The `k8s_attributes` processor reads pods, namespaces and replicasets to tag what passes with the namespace, pod and Deployment
+# it came from. READ-ONLY, three resources. Configured by hand rather than with the chart's preset because the preset puts the
+# processor BEFORE `memory_limiter`, and the limiter must be first to protect the pod from what comes after it.
+clusterRole:
+  create: true
+  rules:
+    - apiGroups: [""]
+      resources: [pods, namespaces]
+      verbs: [get, list, watch]
+    - apiGroups: [apps]
+      resources: [replicasets]
+      verbs: [get, list, watch]
+
+# Only OTLP is open. The chart's defaults also listen for Jaeger, Zipkin and a self-scrape; nothing here speaks those.
+ports:
+  otlp:
+    enabled: true
+  otlp-http:
+    enabled: true
+  jaeger-compact:
+    enabled: false
+  jaeger-thrift:
+    enabled: false
+  jaeger-grpc:
+    enabled: false
+  zipkin:
+    enabled: false
+  metrics:                  # the collector's own health metrics (:8888)
+    enabled: true
+  prom-export:              # the application metrics it re-exposes (:8889)
+    enabled: true
+    containerPort: 8889
+    servicePort: 8889
+    protocol: TCP
+
+serviceMonitor:
+  enabled: true
+  metricsEndpoints:
+    - port: metrics
+    - port: prom-export
+
+config:
+  receivers:
+    jaeger: null
+    zipkin: null
+    prometheus: null
+    otlp:
+      protocols:
+        grpc:
+          endpoint: ${env:MY_POD_IP}:4317
+        http:
+          endpoint: ${env:MY_POD_IP}:4318
+  processors:
+    # Refuses new data instead of being OOM-killed: the limits above are 256 MiB.
+    memory_limiter:
+      check_interval: 5s
+      limit_percentage: 80
+      spike_limit_percentage: 25
+    k8s_attributes:
+      auth_type: serviceAccount
+      passthrough: false
+      extract:
+        metadata: [k8s.namespace.name, k8s.pod.name, k8s.deployment.name, k8s.node.name]
+      # who sent it: the pod IP in the data if there is one, else the address the connection came from
+      pod_association:
+        - sources:
+            - { from: resource_attribute, name: k8s.pod.ip }
+        - sources:
+            - { from: connection }
+    batch: {}
+  exporters:
+    debug: null
+    otlp/tempo:
+      endpoint: tempo.tracing.svc:4317
+      tls:
+        insecure: true      # in-cluster, plaintext, like every other hop here today
+    otlphttp/loki:
+      endpoint: http://loki.logging.svc:3100/otlp
+    prometheus:
+      endpoint: ${env:MY_POD_IP}:8889
+      resource_to_telemetry_conversion:
+        enabled: true       # resource attributes (service.name, k8s.namespace.name) become labels
+      metric_expiration: 5m
+  service:
+    pipelines:
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, k8s_attributes, batch]
+        exporters: [otlp/tempo]
+      logs:
+        receivers: [otlp]
+        processors: [memory_limiter, k8s_attributes, batch]
+        exporters: [otlphttp/loki]
+      metrics:
+        receivers: [otlp]
+        processors: [memory_limiter, k8s_attributes, batch]
+        exporters: [prometheus]

@@ -159,6 +159,10 @@ My lean: start with native policies in audit-style rules for the few checks I ca
 resource limits, non-root), because this cluster cannot spare more load on the API server path, and
 move to Kyverno only if I need mutation or reporting. I have not tried either one here.
 
+**Update 2026-12-12:** native policies exist now (docs/policy.md) and Kyverno has been asked for by name, so it is declared
+next to them, not instead: one controller, no reports, every policy fails open, three policies that native cannot do. Not
+synced. The reasoning above still holds as the reason it is the small install.
+
 ### D8. Break-glass local admin
 
 - **Chose:** keep Argo CD's local `admin` account. The Tailscale Ingress `argocd-mobility` is untouched, and
