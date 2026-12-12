@@ -518,6 +518,8 @@ the order a build travels: dev, then staging, then prod (a merged line is a depl
 Until the first signed image is promoted, the sample app's pod stays Pending: its digest is a placeholder and no node carries
 `lab.internal/registry-ready`, so nothing is pulled. Dev exists so that the first deploy of a build is separate from the one
 that is scanned and approved: each environment only takes what the one before it already runs.
+Status: staging was enabled on 2026-12-12 (its pod is Pending until the first image is promoted); dev is added by the pull
+request that introduced it; prod is not enabled yet.
 
 ### 7. Policy as code and real network isolation
 - **Kyverno** (or built-in ValidatingAdmissionPolicy), starting in *audit* mode: block `:latest`,

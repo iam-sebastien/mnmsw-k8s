@@ -3,11 +3,11 @@ kind: Kustomization
 
 # One app-of-apps per environment, enabled one at a time, each by its own pull request: a merged line here is a deploy,
 # because the root Application syncs by itself. An environment that is commented out stays "available, not deployed".
-# The order a build travels, and the order to enable them: dev, then staging, then prod.
+# The order a build travels: dev, then staging, then prod.
 #   dev      The first environment a build reaches (mnmsw-sample-app); it has to start and answer.
 #   staging  Only ever receives a digest that dev already runs; OWASP ZAP scans it here.
-#   prod     Only ever receives a digest that staging already runs, after a person's approval.
+#   prod     Only ever receives a digest that staging already runs, after a person's approval. Not enabled yet.
 resources:
   - dev.yaml
-  # - staging.yaml
+  - staging.yaml
   # - prod.yaml
