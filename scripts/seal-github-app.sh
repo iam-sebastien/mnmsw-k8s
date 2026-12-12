@@ -3,12 +3,13 @@
 #
 #   ci/github-app -> platform/jenkins/extras/github-app.sealed.yaml
 #       keys app-id, installation-id (numbers) and private-key.pem (the App's RSA private key). The delivery pipeline's agent
-#       pod mounts them at /run/github-app and trades them for a one-hour installation token (scripts/github-app-token.sh):
+#       pod mounts them at /run/github-app and trades them for a one-hour installation token
+#       (mnmsw-api-spec/scripts/github-app-token.sh):
 #       the private key is never on a command line, in a URL or in a log, and no long-lived token exists anywhere. Mounted
 #       into that one pod only. Without the Secret the delivery job stops at its first GitHub step and says so.
 #
-# Why an App: see scripts/github-app-token.sh. Short version: it is a separate, non-administrator identity, so branch
-# protection can require a person's approval of what the pipeline proposes.
+# Why an App: see mnmsw-api-spec/scripts/github-app-token.sh. Short version: it is a separate, non-administrator identity,
+# so branch protection can require a person's approval of what the pipeline proposes.
 #
 # First, on GitHub, by hand (the pull request that added this script lists the exact clicks and a prefilled link):
 #   1. Create the App (Settings, Developer settings, GitHub Apps, New): repository permissions Contents: Read and write and
