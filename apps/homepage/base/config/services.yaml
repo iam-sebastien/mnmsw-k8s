@@ -9,9 +9,8 @@
 #                                     heartbeat)
 #
 # The group names must match the keys under `layout` in settings.yaml character for character, or the group is left out
-# of the layout (no header, no columns) and renders differently from the others. This page's own tile is not listed
-# here: it is found from its Ingress annotation `gethomepage.dev/group` (apps/homepage/base/ingress.yaml), which uses one
-# of these names too. `Media` is a personal bookmark, not part of the platform, and stays last.
+# of the layout (no header, no columns) and renders differently from the others. `Media` is a personal bookmark, not
+# part of the platform, and stays last.
 
 - "Edge & Traffic Plane":
     - Tailscale:
@@ -72,6 +71,13 @@
         href: "{{HOMEPAGE_VAR_VAULT_URL}}"
         description: secrets store (red until initialised and unsealed)
         siteMonitor: http://vault-internal.vault.svc.cluster.local:8200/v1/sys/health
+    # This page itself. It used to be found by Kubernetes service discovery from annotations on its Ingress, which sorted
+    # it FIRST in the group (shifting every row by one) and named the icon `Homepage.png`: the icon CDN is case-sensitive
+    # and only has `homepage.png`, so the tile had no logo. A plain tile sorts where it is written and has a logo.
+    - Homepage:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/homepage/default.svg
+        href: https://homepage.lab.internal/
+        description: this page
 
 - "Data & Recovery Plane":
     - Proxmox:
