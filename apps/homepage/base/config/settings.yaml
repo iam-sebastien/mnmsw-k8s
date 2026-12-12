@@ -41,6 +41,10 @@ layout:
     header: true
     style: row
     columns: 4
+  Identity:
+    header: true
+    style: row
+    columns: 4
   Deployed Services:
     header: true
     style: row

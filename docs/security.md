@@ -119,7 +119,8 @@ the Vault Secrets Operator) is a separate decision, and each brings a controller
 
 **Shape:** one server pod, integrated Raft storage on a 2 Gi `longhorn-single` volume (opted in to the nightly Longhorn
 backup), **no injector and no CSI provider** (webhooks in front of every pod that wants a secret), UI over the **tailnet
-only** (`https://vault.<tailnet>.ts.net/ui/`, tile in the `Identity` group). The listener has no TLS: the hop from the Tailscale
+only** (`https://vault.<tailnet>.ts.net/ui/`, tile in the `Identity` group; the tile polls Vault's health endpoint and is
+red with the HTTP code until Vault answers 200: 501 = never initialised, 503 = sealed). The listener has no TLS: the hop from the Tailscale
 proxy pod to Vault is plain HTTP in the pod network, which a mesh (phase-5 section 10a) would close. Not done.
 
 **What this means in practice, said plainly.**

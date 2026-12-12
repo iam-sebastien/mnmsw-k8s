@@ -98,6 +98,13 @@
         icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/tempo.svg
         href: "{{HOMEPAGE_VAR_TEMPO_URL}}"
         description: distributed traces
+    # The OpenTelemetry collector (Argo app `opentelemetry`, namespace tracing) has no web UI: its receivers speak OTLP and
+    # nothing else. This tile opens Grafana's Explore on the Prometheus data source with the collector's own counters: what it
+    # accepted per signal and what it refused. Flat zero means nothing is sending to it yet. The thesvg set has the logo.
+    - OpenTelemetry:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/opentelemetry/default.svg
+        href: "{{HOMEPAGE_VAR_OTEL_URL}}"
+        description: telemetry collector (OTLP in; Tempo, Loki, Prometheus out)
     # Alloy's own web page (pipeline graph and health), over the tailnet because it has no login. It runs one pod per
     # node and the page shows whichever pod answers: reload to see another. The thesvg and dashboard-icons sets have
     # no Alloy logo (dashboard-icons' `alloy` is another product), so this is Grafana's, the same vendor.
@@ -138,10 +145,15 @@
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/keycloak/default.svg
         href: "{{HOMEPAGE_VAR_KEYCLOAK_URL}}"
         description: single sign-on
+    # `siteMonitor` asks Vault's health endpoint from inside the cluster (HEAD, then GET for anything above 403), and the
+    # tile shows red with the code unless Vault answers 200, which means initialised, unsealed and active: 501 = never
+    # initialised, 503 = sealed. It uses `vault-internal` (headless, answers while the pod is not Ready), NOT `vault-active`,
+    # which has no endpoints while Vault is sealed and would only show "error". The link itself returns 502 until then.
     - Vault:
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/vault/default.svg
         href: "{{HOMEPAGE_VAR_VAULT_URL}}"
-        description: secrets store (sealed after every restart)
+        description: secrets store (red until initialised and unsealed)
+        siteMonitor: http://vault-internal.vault.svc.cluster.local:8200/v1/sys/health
 
 - Media:
     # Not deployed. Uncomment and set HOMEPAGE_VAR_PLEX_URL in homepage.env once it exists.
