@@ -12,6 +12,9 @@
 #      API server lets the request through and the policy is silently NOT applied. That is the opposite of ingress-nginx's
 #      `failurePolicy: Fail`, which took every Ingress write down with it. The price is that "Kyverno is down" must be an alert,
 #      not a silence: platform/kyverno/extras/alerts.yaml.
+#      Read after the first sync (not assumed): five webhooks stay `Fail` anyway (policy, exception and global-context validation, policy
+#      mutation). They match ONLY Kyverno's own kinds (kyverno.io, policies.kyverno.io), so a dead Kyverno blocks editing policies, never a
+#      workload. Every webhook that sees a real resource is Ignore, and the policy ones are limited to app-dev/app-staging/app-prod.
 # Replicas: ONE (the chart's HA default is three). One host, one disk. While the pod restarts, nothing is checked.
 #
 # Manual sync (clusters/homelab/platform/kyverno.yaml). Order: the chart first, then read the webhook configurations it made,
@@ -44,7 +47,8 @@ features:
   # in git, no generated ones next to the six native policies.
   generateValidatingAdmissionPolicy:
     enabled: false
-  # Fail open for every policy.
+  # Fail open for every policy (the webhooks that serve policies on real resources). Kyverno's own five admission
+  # webhooks for its own kinds stay Fail; see the header, item 3.
   forceFailurePolicyIgnore:
     enabled: true
 

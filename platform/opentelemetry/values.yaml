@@ -132,8 +132,11 @@ config:
       endpoint: http://loki.logging.svc:3100/otlp
     prometheus:
       endpoint: ${env:MY_POD_IP}:8889
-      resource_to_telemetry_conversion:
-        enabled: true       # resource attributes (service.name, k8s.namespace.name) become labels
+      # Resource attributes (service.*, k8s.*) become metric labels. Collector 0.166 REJECTS the old
+      # `resource_to_telemetry_conversion` key (feature gate DisableResourceToTelemetryConversion) and the
+      # collector exits at config validation; `resource_constant_labels` is its replacement.
+      resource_constant_labels:
+        included: ["service*", "k8s.*"]
       metric_expiration: 5m
   service:
     pipelines:

@@ -5,7 +5,9 @@
 # app-dev, app-staging and app-prod, where nothing runs):
 #   1. platform-namespaces            creates `kyverno` and `vault` (and nothing else if the live diff is clean).
 #   2. kyverno, FILTERED               the chart's objects and extras/alerts.yaml, NOT extras/policies.yaml. Then read what the controller
-#      made: the webhook configurations (every failurePolicy must be Ignore) and the pod's logs.
+#      made: the webhook configurations and the pod's logs. Expected, and checked on the first sync: the webhooks that see real resources are Ignore
+#      (and, once policies exist, limited to app-*); five more are Fail by design but match only Kyverno's OWN objects (policies, exceptions,
+#      global context entries), never a Pod or an Ingress.
 #   3. kyverno, policies               extras/policies.yaml. Read the status straight after: Kyverno compiles the CEL at admission, so a
 #      mistake shows as `Ready: False` on the policy, not as a failed sync.
 #

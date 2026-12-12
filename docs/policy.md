@@ -263,9 +263,11 @@ This was written with no cluster access and no CEL engine, so:
   to warn (floating tags, missing limits, root images), but that is an expectation, not a finding.
 - **Argo CD's diff** should be clean thanks to `ServerSideDiff`, but I have not seen it.
 
-## Kyverno, alongside the native policies (declared 2026-12-12, not synced)
+## Kyverno, alongside the native policies (synced 2026-12-12)
 
-**Status: declared in git (`platform/kyverno`, Application `kyverno`, manual), nothing synced, nothing measured.** The gate
+**Status: synced on 2026-12-12 (`platform/kyverno`, Application `kyverno`, manual), in stages: CRDs, then the controller, then the three policies.
+All three read `Ready`, and a server-side dry-run of a rule-breaking Pod in `app-dev` drew the two Kyverno warnings, was admitted and got
+`seccompProfile: RuntimeDefault`; the same Pod in `default` drew none. Nothing has been measured over time yet (memory, IO).** The gate
 written below ("once the disks are SSD") was set aside by a direct request. What changed is not the hardware but the
 install: it is the **small** one, built to answer each cost named at the top of this page.
 
@@ -273,7 +275,7 @@ install: it is the **small** one, built to answer each cost named at the top of 
 |---|---|
 | Four controllers | **One**: the admission controller. Background, cleanup and reports controllers are off. One replica |
 | PolicyReports written to etcd | **No reports** at all (admission, aggregate, background-scan reports off). An Audit result is an Event and the metric `kyverno_policy_results_total` |
-| A webhook that can block the API | `forceFailurePolicyIgnore`: **every** policy fails open, whatever it says. Down means "not checked", never "blocked" |
+| A webhook that can block the API | `forceFailurePolicyIgnore`: **every policy** fails open, whatever it says. Down means "not checked", never "blocked". Read after the sync: five webhooks stay `Fail`, but they match only Kyverno's own kinds (policies, exceptions, global context), so Kyverno down blocks editing a policy, not a workload |
 
 The price of each is the other half of the trade, and it is real: nothing **scans what already exists** (the manual
 sweep above is still the only way), there is **no browsable report**, and a dead Kyverno is silent, which is why

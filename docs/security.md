@@ -109,7 +109,10 @@ These aren't repo problems, but they affect how safe the cluster is:
 
 ## 5. Vault
 
-**Status: declared in git (`platform/vault`, Application `vault`, manual), nothing synced, nothing run.** Asked for by name.
+**Status: synced on 2026-12-12 (`platform/vault`, Application `vault`, manual): one pod, `Initialized false`, `Sealed true`, version 2.2.2.
+Nobody has run `init` (that is yours, below), and nothing consumes it.** Asked for by name. Until it is initialised and unsealed the app
+shows `Progressing`, the tailnet UI answers **502** (the Ingress goes to `vault-active`, and a sealed Vault has no active pod), and
+`VaultNotUnsealed` fires after 10 minutes; do the first start with `kubectl exec`, below, not the UI.
 It does not replace Sealed Secrets: Sealed Secrets is how a secret gets *into git*; Vault is where a secret lives once
 something wants it fetched, rotated or audited. **Nothing consumes it yet**; the first consumer (External Secrets Operator or
 the Vault Secrets Operator) is a separate decision, and each brings a controller and CRDs of its own.

@@ -400,10 +400,10 @@ change and every default-deny, until SSD and after items 3, 4 and 5 are done.
 
 | Tool | What it would give | Why it waits |
 |---|---|---|
-| ~~Kyverno~~, Gatekeeper | Mutation, image-signature verification, generate rules | **Kyverno decided and declared, not synced** (item 3, policy.md). Gatekeeper still parked |
+| ~~Kyverno~~, Gatekeeper | Mutation, image-signature verification, generate rules | **Kyverno synced 2026-12-12** (item 3, policy.md). Gatekeeper still parked |
 | In-cluster scanners | A live CVE view | Image-pulling Jobs and large reports in etcd (item 2) |
 | Runtime security (Falco, Tetragon) | Detection of odd behaviour | Privileged DaemonSets and eBPF on a loaded control plane |
-| ~~Vault~~, External Secrets Operator | Central secrets, automatic rotation | **Vault decided and declared, not synced** ([security.md](security.md#5-vault)): one pod, no injector, sealed after every restart. The operator that would make something USE it is still parked |
+| ~~Vault~~, External Secrets Operator | Central secrets, automatic rotation | **Vault synced 2026-12-12, sealed and not yet initialised** ([security.md](security.md#5-vault)): one pod, no injector, sealed after every restart. The operator that would make something USE it is still parked |
 | ~~Service mesh~~ | mTLS between pods | **Decided and declared: Linkerd, section 10a. Not synced yet.** |
 
 Each needs a stated problem it solves that nothing above solves, and the SSD.
