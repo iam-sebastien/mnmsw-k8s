@@ -322,13 +322,18 @@ script. To switch it on you need:
   discovery document and Keycloak answers `invalid_scope` for the ones the client lacks, so the config now
   pins `scopesOverride: "openid profile email"`. A user also has to exist in Keycloak and be in
   `jenkins-admins`; until then the `breakglass` login is the way in. The order of steps is in
-  `clusters/homelab/platform/jenkins.yaml`. **CI ownership migration (working tree only, not synced):** this repo
-  keeps the Jenkins controller, namespace guardrails, and a small seed-job bootstrap. The application jobs,
-  seed pipeline, and CI tools image are being moved to `mnmsw-api-spec`; the old K8s CI/security jobs and
-  manifest-publishing scripts are being removed. Merge and publish the API-repo image first, then sync this
-  Jenkins Application, run the seed job, and verify the replacement jobs before manually retiring persisted old
-  jobs or removing live Secrets. The following job and artifact-publishing details record the pre-migration
-  state through 2026-12-11; no live-cluster state was queried for this change.
+  `clusters/homelab/platform/jenkins.yaml`. **CI ownership migration (merged and applied 2026-12-12, not finished):** this
+  repo keeps the Jenkins controller, namespace guardrails, and a small seed-job bootstrap (`mnmsw-api-spec-seed`).
+  The application jobs, seed pipeline, and CI tools image live in `mnmsw-api-spec`; the old K8s CI/security jobs
+  and manifest-publishing scripts were removed from this repo (#123, #124). **Checked read-only at 21:40 UTC on
+  2026-12-12:** the Jenkins Application had been synced (the controller pod started 21:22 UTC); the seed job
+  exists but has no build yet, so nothing has proven it; the persisted old jobs `mnmsw-k8s-ci` (failing on every
+  commit poll with "Unable to find Jenkinsfile"), `mnmsw-k8s-security` and `mnmsw-sample-app-deliver` are still
+  in Jenkins, because Job DSL ignores jobs that leave the config; the live Secrets `ci/nexus-deployer` and
+  `ci/slack-ci` still exist, and their sealed files are gone from git, so the Application is OutOfSync on
+  exactly those two (a sync that prunes would delete them). Still to do, by a person: run the seed job once and
+  check the replacement jobs, delete the three old jobs in the Jenkins UI, and decide what happens to the two
+  Secrets. The following job and artifact-publishing details record the pre-migration state through 2026-12-11.
   A `smoke-test` job is declared as code (Job DSL plugin, JCasC
   `jobs:`), so it survives losing the home volume (which has a nightly backup, first run on 2026-12-10); it starts one agent pod, runs
   three steps and deletes the pod, and ran green on 2026-12-10 (first run: agent pod up in about a minute, mostly the image pull, connected
@@ -432,7 +437,8 @@ script. To switch it on you need:
   **DevSecOps pipeline, updated 2026-12-12.** Intended stages: Gitleaks, SonarQube (SAST), Trivy (dependencies and
   licences), automated tests, Docker build, Trivy (image), Cosign + SBOM, deploy to staging, OWASP ZAP (DAST),
   approval, promotion through Argo CD. Application pipelines and their job definitions are maintained in
-  `mnmsw-api-spec`; this working-tree migration is not published or synced, and no new Jenkins job has been verified.
+  `mnmsw-api-spec` (merged and applied 2026-12-12; what is still unverified is in the migration note under the
+  Jenkins section above).
   The following implementation details are historical notes from before the repository split:
   1. **Retired K8s-repository scanner job:** `mnmsw-k8s-security` (`Jenkinsfile.security`, removed from this repo),
      manual only, one pod
