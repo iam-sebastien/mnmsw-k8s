@@ -3,11 +3,11 @@ kind: Kustomization
 
 # One app-of-apps per environment, enabled one at a time, each by its own pull request: a merged line here is a deploy,
 # because the root Application syncs by itself. An environment that is commented out stays "available, not deployed".
-#   dev      Not enabled. Its only Application is the old `users` chart (a Docker Hub image from an earlier project) and
-#            the sample app has no dev overlay. See docs/roadmap.md for why, and what a dev would take.
-#   staging  Where the delivery pipeline deploys first (mnmsw-sample-app).
-#   prod     Only ever receives a digest that staging already runs. Switched on by its own pull request, after staging.
+# The order a build travels: dev, then staging, then prod.
+#   dev      The first environment a build reaches (mnmsw-sample-app); it has to start and answer.
+#   staging  Only ever receives a digest that dev already runs; OWASP ZAP scans it here.
+#   prod     Only ever receives a digest that staging already runs, after a person's approval. Not enabled yet.
 resources:
-  # - dev.yaml
+  - dev.yaml
   - staging.yaml
   # - prod.yaml

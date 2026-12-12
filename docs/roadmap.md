@@ -481,24 +481,25 @@ script. To switch it on you need:
      each of the 7 nodes needs the registry name, the CA file and a containerd `hosts.toml` (and each app namespace a pull
      secret for the read-only user) before step 3. Written, not run: `scripts/node-registry-trust.sh` (per node: check by
      default, `--apply` writes the hosts entry, the CA and `hosts.toml`, and never restarts containerd) and
-     `scripts/seal-registry-pull.sh` (the read-only login, sealed for `app-staging`). Cost of choosing Nexus: it becomes a runtime
+     `scripts/seal-registry-pull.sh` (the read-only login, sealed once per environment: `app-dev`, `app-staging`, `app-prod`). Cost of choosing Nexus: it becomes a runtime
      dependency (one pod on the shared HDD, a cold start of minutes; cached images still run while it is down), and its
      20 Gi volume needs a cleanup policy. The order of the first runs: `UP_TO=test`, then `build` (without the login, to
      prove the Dockerfile), then the login is sealed and `build` again, then `scan`, then the key is sealed and `sign`;
      one at a time, with the control plane calm for ten minutes in between.
-  3. Staging deploy and OWASP ZAP against it. The environments are in git (`apps/mnmsw-sample-app`, a
-     Kustomize base plus an overlay per environment, and `services/envs/{staging,prod}/mnmsw-sample-app`) and are enabled
-     one at a time (below); each overlay's image digest is a placeholder until a first signed image exists. Promotion is a one-line change in git
-     (`scripts/promote-image.sh`: rewrites the digest, refuses prod unless staging already runs it, opens a pull request
+  3. Dev and staging deploys, and OWASP ZAP against staging. The environments are in git (`apps/mnmsw-sample-app`, a
+     Kustomize base plus an overlay per environment, and `services/envs/{dev,staging,prod}/mnmsw-sample-app`) and are
+     enabled one at a time (below); each overlay's image digest is a placeholder until a first signed image exists. A
+     build travels dev, then staging, then prod. Promotion is a one-line change in git (`scripts/promote-image.sh`:
+     rewrites the digest, refuses staging unless dev already runs it and prod unless staging does, opens a pull request
      from a `promote/*` branch), and `scripts/wait-for-promotion.sh` waits until the service answers with the new
      version. ZAP is the baseline (passive) scan, in the pipeline below. Written, tested against stubs, never run.
   4. An approval step, then promotion to `prod`: the job `mnmsw-sample-app-deliver` (`Jenkinsfile.deliver` in the sample
-     app; `UP_TO=deliver` of the build job starts it). Verify the signature, staging pull request, wait, ZAP, approval
-     in Jenkins, production pull request, wait. The pipeline only ever changes git; a person merges each pull request and
+     app; `UP_TO=deliver` of the build job starts it). Verify the signature, dev pull request, wait, staging pull request, wait,
+     ZAP, approval in Jenkins, production pull request, wait. The pipeline only ever changes git; a person merges each pull request and
      that merge is what Argo CD applies. The pipeline acts as a GitHub App (`<name>[bot]`), not as you: a personal token
      acts as its owner, the administrator, so no branch protection could tell the pipeline from the owner. The App is NOT an
-     administrator, so once `main` requires one approving review (not yet switched on: do it only after the App works,
-     below) a person must approve what the pipeline proposes, and the pipeline cannot approve its own pull request. Its
+     administrator, and `main` requires one approving review (switched on 2026-12-12, after the App opened its first pull
+     request), so a person must approve what the pipeline proposes, and the pipeline cannot approve its own pull request. Its
      credentials are the Secret `ci/github-app` (`scripts/seal-github-app.sh`: App ID, installation ID, private key); a pod
      trades them for a one-hour installation token (`scripts/github-app-token.sh`). By hand, before the first run: create and
      install the App on this one repository (contents and pull requests: read and write), seal it, label ONE node
@@ -512,11 +513,13 @@ script. To switch it on you need:
   Every new tool image is a cold pull on the shared HDD, so each is introduced alone, after the previous one has
   been calm for ten minutes.
 
-Environments are enabled one at a time, each by its own pull request, in `clusters/homelab/services/kustomization.yaml`:
-staging first, then prod (a merged line is a deploy: the root Application syncs by itself). Until the first signed image is
-promoted, the sample app's pod stays Pending: its digest is a placeholder and no node carries `lab.internal/registry-ready`,
-so nothing is pulled. `dev` is not enabled: its only Application is the old `users` chart (Docker Hub image, nginx ingress)
-and the sample app has no dev overlay.
+Environments are enabled one at a time, each by its own pull request, in `clusters/homelab/services/kustomization.yaml`, in
+the order a build travels: dev, then staging, then prod (a merged line is a deploy: the root Application syncs by itself).
+Until the first signed image is promoted, the sample app's pod stays Pending: its digest is a placeholder and no node carries
+`lab.internal/registry-ready`, so nothing is pulled. Dev exists so that the first deploy of a build is separate from the one
+that is scanned and approved: each environment only takes what the one before it already runs.
+Status: staging was enabled on 2026-12-12 (its pod is Pending until the first image is promoted); dev is added by the pull
+request that introduced it; prod is not enabled yet.
 
 ### 7. Policy as code and real network isolation
 - **Kyverno** (or built-in ValidatingAdmissionPolicy), starting in *audit* mode: block `:latest`,

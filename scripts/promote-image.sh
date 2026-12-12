@@ -6,14 +6,15 @@
 # apps/mnmsw-sample-app/overlays/<env>/kustomization.yaml. Argo CD applies it once the pull request is merged, so the
 # merge is the approval and git keeps the history (and the rollback: put the previous digest back).
 #
-#   scripts/promote-image.sh --env staging --digest sha256:<64 hex> [--version TAG]      edit the file, print the diff
+#   scripts/promote-image.sh --env dev|staging|prod --digest sha256:<64 hex> [--version TAG]   edit the file, print the diff
 #   scripts/promote-image.sh ... --open-pr --token-file FILE [--build-url URL] [--note TEXT]
 #                                   also: branch promote/<env>-<digest>-<time>, commit, push, open the pull request
 #
 # Rules it enforces, so the pipeline cannot be talked out of them:
 #   * the digest is exactly sha256: and 64 lowercase hex characters, and not the all-zero placeholder;
-#   * `prod` only accepts the digest `staging` already has: nothing reaches production without having run in staging
-#     (the pipeline's order is staging, OWASP ZAP, a person's approval, then prod; this is the part git can check);
+#   * a build travels dev, then staging, then prod: `staging` only accepts the digest `dev` already runs, and `prod` only the
+#     digest `staging` already runs, so nothing reaches an environment without having run in the one before it (the
+#     pipeline's order is dev, staging, OWASP ZAP, a person's approval, then prod; this is the part git can check);
 #   * a branch named promote/*, never main: the token this is given may be able to write to the repository, so the script
 #     only ever pushes its own new branch (no force, no existing branch).
 #
@@ -49,7 +50,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-case "$ENVN" in staging|prod) ;; *) die "--env must be staging or prod" 2 ;; esac
+case "$ENVN" in dev|staging|prod) ;; *) die "--env must be dev, staging or prod" 2 ;; esac
 printf '%s' "$DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$' || die "--digest must be sha256:<64 lowercase hex characters>" 2
 [ "$DIGEST" != "sha256:$(printf '0%.0s' $(seq 64))" ] || die "refusing the all-zero placeholder digest" 4
 if [ -n "$VERSION" ]; then printf '%s' "$VERSION" | grep -Eq '^[A-Za-z0-9._-]{1,64}$' || die "--version may hold only letters, digits, . _ -" 2; fi
@@ -70,9 +71,11 @@ current() {
 FILE=$(overlay "$ENVN")
 NOW=$(current "$ENVN")
 if [ "$NOW" = "$DIGEST" ]; then echo "$ENVN already runs $DIGEST: nothing to promote"; exit 10; fi
-if [ "$ENVN" = prod ]; then
-  STAGING=$(current staging)
-  [ "$STAGING" = "$DIGEST" ] || die "refused: prod only gets the digest staging runs. staging has $STAGING, asked for $DIGEST" 4
+# Each environment only takes what the one before it runs (dev has no environment before it).
+case "$ENVN" in staging) BEFORE=dev ;; prod) BEFORE=staging ;; *) BEFORE= ;; esac
+if [ -n "$BEFORE" ]; then
+  HELD=$(current "$BEFORE")
+  [ "$HELD" = "$DIGEST" ] || die "refused: $ENVN only gets the digest $BEFORE runs. $BEFORE has $HELD, asked for $DIGEST" 4
 fi
 
 # Rewrite the one line, keeping its indentation. The version goes after it as a comment, for the people reading the diff.
@@ -112,11 +115,11 @@ PROMOTE_TOKEN_FILE=$TOKEN_FILE GIT_ASKPASS=$TMP/askpass.sh GIT_TERMINAL_PROMPT=0
   || die "push of $BRANCH failed (token without write access to the repository? token expired?)" 1
 
 export P_TITLE="Promote the sample app to $ENVN${VERSION:+: $VERSION}" P_HEAD=$BRANCH P_BASE=$BASE
-if [ "$ENVN" = prod ]; then
-  WHY="Staging already runs this digest. The pipeline scanned it there with OWASP ZAP and a person approved it in Jenkins; merging this PR applies it to production."
-else
-  WHY="The image was built, scanned and signed by the pipeline, and its signature has just been checked again. Merging this PR deploys it to staging, where the pipeline then scans it with OWASP ZAP."
-fi
+case "$ENVN" in
+  prod) WHY="Staging already runs this digest. The pipeline scanned it there with OWASP ZAP and a person approved it in Jenkins; merging this PR applies it to production." ;;
+  staging) WHY="Dev already runs this digest. Merging this PR deploys it to staging, where the pipeline then scans it with OWASP ZAP." ;;
+  *) WHY="The image was built, scanned and signed by the pipeline, and its signature has just been checked again. Merging this PR deploys it to dev, the first environment; staging comes next." ;;
+esac
 export P_BODY="Image digest: \`$DIGEST\`${VERSION:+
 Version (the image tag): \`$VERSION\`}
 
