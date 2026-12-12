@@ -1,0 +1,27 @@
+# Through Traefik at sample-staging.lab.internal, with a certificate from the private CA, like Homepage. The name needs
+# no DNS change: lab-dns answers every name under lab.internal (platform/lab-dns/Corefile).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mnmsw-sample-app
+  labels:
+    app.kubernetes.io/name: mnmsw-sample-app
+    app.kubernetes.io/part-of: mnmsw-sample-app
+  annotations:
+    cert-manager.io/cluster-issuer: lab-ca
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [sample-staging.lab.internal]
+      secretName: mnmsw-sample-app-staging-tls
+  rules:
+    - host: sample-staging.lab.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: mnmsw-sample-app
+                port: { name: http }

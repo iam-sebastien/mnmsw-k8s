@@ -1,0 +1,19 @@
+# STAGING: where a build lands first, to be exercised (and later attacked by OWASP ZAP) before it is promoted to prod.
+#
+# The ONE line that changes on a promotion is the digest below. The pipeline opens a pull request that rewrites it (the
+# promotion tooling is a separate change); merging that PR is the approval, and Argo CD applies it. Do not edit it by
+# hand except to roll back: put the previous digest back in a pull request.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: app-staging
+
+resources:
+  - ../../base
+  - ingress.yaml
+
+images:
+  - name: registry.lab.internal/mnmsw-sample-app
+    # PLACEHOLDER (all zeros) until the pipeline has pushed and promoted a first image. A pod that asks for this
+    # digest cannot start, which is the safe failure: nothing runs by accident before a real, signed image exists.
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000

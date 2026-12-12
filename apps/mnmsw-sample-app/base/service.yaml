@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: mnmsw-sample-app
+  labels:
+    app.kubernetes.io/name: mnmsw-sample-app
+    app.kubernetes.io/part-of: mnmsw-sample-app
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: mnmsw-sample-app
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
