@@ -218,7 +218,7 @@ that `kustomization.yaml` -> PR -> merge -> review diff -> sync.
 |---|---|---|
 | 1 | ~~Rotate the live subnet-router auth key (plain text in a Deployment spec)~~ **Done 2026-12-05**: replaced by an operator `Connector`, no key to rotate ([security.md](security.md)) | old key revoked, old Deployment gone |
 | 2 | Bootstrap GitOps ([bootstrap.md](bootstrap.md)) | `root` + 7 apps visible, RBAC/Tailscale diffs empty, homepage cut over |
-| 3 | Protect `main`, require the `validate` check | a PR with a broken kustomization can't merge |
+| 3 | ~~Protect `main`, require the `validate` check~~ **Done 2026-12-12**: a pull request is required (administrators included, no approvals needed, no force pushes or deletions) and the `manifests` and `secrets` checks must pass; `charts` is not required because it needs network access to the chart repositories | a PR with a broken kustomization can't merge |
 
 ## Phase 1: foundations (everything later depends on these)
 
@@ -501,8 +501,8 @@ script. To switch it on you need:
      already holds the agent and CI tools images, and is not the SonarQube node), and sync the `jenkins` Application to
      create the job. Not yet: a Slack message when a pull request or the approval is waiting, an OpenAPI file with
      `zap-api-scan.py` (the baseline's spider only finds `/` on this service), Kyverno enforcing the signature, a ZAP
-     scan through Traefik's TLS. `main` is not branch-protected, so the token could push to it: see
-     `scripts/seal-github-promote.sh`.
+     scan through Traefik's TLS. `main` is protected, but the token acts as its owner and could still merge its own pull
+     request once the checks pass: see `scripts/seal-github-promote.sh`.
   Every new tool image is a cold pull on the shared HDD, so each is introduced alone, after the previous one has
   been calm for ten minutes.
 
