@@ -136,12 +136,16 @@ there, and the Kubernetes attributes (namespace, pod, Deployment) are added on t
 stays the node agent that tails pod logs. **Not deployed, deliberately:** the OpenTelemetry *Operator*, whose pod-mutating
 webhook would sit in front of every pod creation to inject auto-instrumentation (nothing runs in `app-*` to instrument, and the
 ingress-nginx webhook is why this cluster is wary of that shape), and the span-metrics connector (more series on a Prometheus
-with 3 days on a shared disk; add it with the first real traffic). Nothing sends to it yet; **it is untested** until a
-throw-away job sends one trace, one log and one metric through it after the sync.
+with 3 days on a shared disk; add it with the first real traffic). Nothing real sends to it yet; one test trace, log and metric
+went through it on 2026-12-12 (below).
 **First sync, 2026-12-12:** the pod crash-looped because collector 0.166 REMOVED `resource_to_telemetry_conversion` from the Prometheus
 exporter (`resource_constant_labels` replaces it) and exits at config validation, before it writes a log line that `kubectl logs`
 can read; the message was only in Loki. The corrected config was checked with the collector's own `otelcol-contrib validate` in a
-throw-away pod (the old config exits 1 with that error, the new one exits 0). Still untested end to end.
+throw-away pod (the old config exits 1 with that error, the new one exits 0). After the re-sync, **one trace, one log record and one
+metric** sent to `otel-collector.tracing:4318` (OTLP/HTTP, through the API server's service proxy, since the receivers listen on the pod
+IP, which `kubectl port-forward` cannot reach) were each found at the other end: the span in Tempo by trace id, the log line in Loki
+under `service_name`, the metric in Prometheus (value 7) via the ServiceMonitor, about 30 s later. The pod uses about 8m CPU and
+51 Mi. Not tested: a real application's SDK, the `k8s_attributes` enrichment (the test sender is not a pod), sampling.
 
 Left out on purpose: **Tempo's metrics generator** (service graph and span metrics). It writes to Prometheus over
 remote write, which needs `enableRemoteWriteReceiver`, i.e. restarting Prometheus and its 3-day volume on the shared
