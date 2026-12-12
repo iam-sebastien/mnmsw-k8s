@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Every object names its own namespace (mesh-demo), which is created by platform/namespaces (with the two annotations that
+# make it meshed). The demo's Application (clusters/homelab/platform/linkerd-demo.yaml) is manual, and is synced only
+# after the control plane runs, otherwise the pods would start without a proxy.
+resources:
+  - mesh-demo.yaml

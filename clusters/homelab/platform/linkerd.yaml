@@ -1,0 +1,66 @@
+# Linkerd control plane (wave 5): identity, destination (service discovery + policy) and the proxy injector, plus the
+# cert-manager objects that give them a trust chain. What it does, what it does not, and the decisions behind the values:
+# platform/linkerd/values.yaml. The trust chain: platform/linkerd/extras/identity-certs.yaml.
+#
+# Chart 2026.12.1 is the open-source EDGE release edge-26.12.1 (the project publishes no other open-source channel).
+#
+# MANUAL sync, in this order, each step on its own go-ahead (nothing here changes any existing pod; no namespace is meshed
+# except mesh-demo):
+#   1. platform-namespaces            creates `linkerd` and `mesh-demo`.
+#   2. linkerd, FILTERED to extras    the three kinds in platform/linkerd/extras: Certificate, ClusterIssuer, Bundle.
+#      Then check that these exist before going on: Secret linkerd-identity-issuer, ConfigMap linkerd-identity-trust-roots
+#      (both in namespace linkerd), and the three Secrets linkerd-*-k8s-tls.
+#   3. linkerd-crds                   the CRDs.
+#   4. linkerd, full                  the control plane. Three Deployments; `linkerd check` equivalent: all three Ready.
+#   5. linkerd-demo                   the demo (clusters/homelab/platform/linkerd-demo.yaml).
+#
+# ignoreDifferences: the webhook configurations' caBundle is written by cert-manager's CA injector (injectCaFrom in values.yaml),
+# not by this chart, so Argo CD must neither flag it nor erase it. RespectIgnoreDifferences makes a sync leave it alone too.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: linkerd
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://helm.linkerd.io/edge
+      chart: linkerd-control-plane
+      targetRevision: 2026.12.1
+      helm:
+        releaseName: linkerd-control-plane
+        valueFiles:
+          - $values/platform/linkerd/values.yaml
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      path: platform/linkerd/extras
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: linkerd
+  ignoreDifferences:
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+      name: linkerd-proxy-injector-webhook-config
+      jqPathExpressions:
+        - .webhooks[]?.clientConfig.caBundle
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      name: linkerd-sp-validator-webhook-config
+      jqPathExpressions:
+        - .webhooks[]?.clientConfig.caBundle
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      name: linkerd-policy-validator-webhook-config
+      jqPathExpressions:
+        - .webhooks[]?.clientConfig.caBundle
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true

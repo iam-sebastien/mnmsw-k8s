@@ -400,9 +400,57 @@ change and every default-deny, until SSD and after items 3, 4 and 5 are done.
 | In-cluster scanners | A live CVE view | Image-pulling Jobs and large reports in etcd (item 2) |
 | Runtime security (Falco, Tetragon) | Detection of odd behaviour | Privileged DaemonSets and eBPF on a loaded control plane |
 | Vault, External Secrets Operator | Central secrets, automatic rotation | Stateful workloads and webhooks; Sealed Secrets fits one cluster |
-| Service mesh | mTLS between pods | Everything, on every pod, on this disk |
+| ~~Service mesh~~ | mTLS between pods | **Decided and declared: Linkerd, section 10a. Not synced yet.** |
 
 Each needs a stated problem it solves that nothing above solves, and the SSD.
+
+## 10a. Service mesh: Linkerd (declared in git, not synced)
+
+The table above parked a mesh for good reasons (a proxy on every pod, on this disk). It was then asked for by name,
+for what a mesh actually gives: **mTLS, service identity and authorization.** So it is declared, in a form that costs
+nothing until a namespace opts in. `platform/linkerd` and the three Applications `linkerd-crds`, `linkerd` and
+`linkerd-demo` (all manual). Nothing has been synced, measured or run: the numbers below are requests set in
+`platform/linkerd/values.yaml`, not observations.
+
+**What it gives, one line each.** *mTLS*: every connection between two meshed pods is mutually authenticated and
+encrypted by the proxies, with no change to the application. *Identity*: each meshed pod gets a 24 hour certificate
+named after its ServiceAccount (`<sa>.<namespace>.serviceaccount.identity.linkerd.cluster.local`), which no other pod
+can claim. *Authorization*: `Server`, `MeshTLSAuthentication` and `AuthorizationPolicy` objects say which identities
+may call which port. `platform/linkerd/demo` shows it with three clients on one server: one allowed by identity (200),
+one with a valid identity that is not in the policy (403), one with no proxy at all (refused).
+
+**The decisions, and why.**
+- **A trust chain that cert-manager owns, separate from the lab CA.** The lab CA root is the one on your devices;
+  whatever signs mesh identities can mint any pod's identity, so the two must not share a key. A dedicated root (10
+  years, key kept on renewal) signs an identity issuer that is **re-issued every 48 hours with a new key**. A chain made
+  by hand (the `step` commands in Linkerd's docs) expires and has to be rotated by hand; here cert-manager and
+  trust-manager, already installed, do it. Replacing the *root's* key is still manual and restarts every meshed pod.
+- **Edge releases only.** Since 2024 the project publishes no open-source stable; the pin (`2026.12.1` = edge-26.12.1) is a
+  week old on purpose. Said plainly in an interview: this is what the project's own CI runs, and the vendor's supported
+  distribution is a paid product that is not used here.
+- **Webhooks fail open and carry cert-manager certificates.** `webhookFailurePolicy: Ignore` is the opposite of the
+  ingress-nginx webhook that took every Ingress write down with it. The chart's own generated webhook certificates
+  change on every render, so Argo CD would never settle; `externalSecret` plus `injectCaFrom` hand that to cert-manager.
+- **One replica of each of three Deployments, not the HA profile.** One host, one disk. While a control-plane pod restarts, new
+  pods start without a proxy (fail open) and proxies cannot renew (they have hours of slack).
+- **Default inbound policy stays `all-unauthenticated` cluster-wide.** A stricter default would break every meshed pod that
+  is called by an unmeshed client; Traefik is the first. A namespace tightens itself with
+  `config.linkerd.io/default-inbound-policy` when it joins, as `mesh-demo` does with `deny`.
+
+**The limit that matters most: the namespaces that would benefit cannot join yet.** Each meshed pod gets an init
+container with `NET_ADMIN` and `NET_RAW` to set the traffic redirect, and Pod Security level `baseline` forbids
+exactly that. `app-dev`, `app-staging`, `app-prod`, `artifacts`, `ci`, `identity` and `sonarqube` are labelled
+`baseline`. The fix is Linkerd's CNI plugin, a DaemonSet that edits the CNI config on all 7 nodes. It sits in the same
+class of risk as item 9 (a node-level network change) and is a separate, gated step; nothing here depends on it, and
+it is not in this change. Until then the mesh runs in the demo namespace only.
+
+**Not included, on purpose.** `linkerd-viz` (a web UI and a Prometheus of its own: the rule is a homepage tile for every
+UI, and it would be a second metrics store), multicluster, the CNI plugin, and the Gateway API CRDs. Metrics from the proxies
+are not scraped yet.
+
+**To bring it up** (each step on its own go-ahead, under the usual stop line; the order is in
+`clusters/homelab/platform/linkerd.yaml`): namespaces, then the trust chain only (check the issuer Secret and the trust
+ConfigMap exist), then the CRDs, then the control plane, then the demo.
 
 ## Carried over from earlier phases
 

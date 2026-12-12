@@ -15,8 +15,10 @@ resources:
   - ns-dns-system.yaml
   - ns-gitops-system.yaml
   - ns-identity.yaml
+  - ns-linkerd.yaml
   - ns-logging.yaml
   - logging-guardrails.yaml
+  - ns-mesh-demo.yaml
   - ns-metallb-system.yaml
   - ns-monitoring.yaml
   - monitoring-guardrails.yaml

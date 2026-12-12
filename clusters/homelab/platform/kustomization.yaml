@@ -44,4 +44,7 @@ resources:
   - loki.yaml
   - tempo.yaml
   - alloy.yaml
+  - linkerd-crds.yaml
+  - linkerd.yaml
+  - linkerd-demo.yaml
   - admission-policies.yaml

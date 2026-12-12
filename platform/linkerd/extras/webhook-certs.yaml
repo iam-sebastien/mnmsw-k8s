@@ -1,0 +1,77 @@
+# The TLS certificates of Linkerd's three admission webhooks, issued by cert-manager.
+#
+# WHY NOT THE CHART'S OWN: left alone, the chart generates these certificates (and the CA that signs them) while Helm
+# RENDERS the manifests, so every render is different. Argo CD renders constantly, so the Application would never be
+# in sync and the webhooks' caBundle would flip on every refresh. With `externalSecret: true` the chart renders no
+# Secret; these Certificates make them instead, and cert-manager's CA injector copies the issuing CA into each webhook
+# configuration (`injectCaFrom` in values.yaml). The CA here is the lab CA: it only has to be the one the API server
+# is told to trust for these three Services, and it never signs anything for the mesh (that is identity-certs.yaml).
+#
+# The webhooks fail OPEN (webhookFailurePolicy: Ignore, the chart default, kept explicit in values.yaml): if the injector
+# is down, pods are created without a proxy instead of not at all. That is the opposite of ingress-nginx's admission
+# webhook, whose failurePolicy: Fail took every Ingress write down with it.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: linkerd-proxy-injector
+  namespace: linkerd
+spec:
+  secretName: linkerd-proxy-injector-k8s-tls
+  dnsNames:
+    - linkerd-proxy-injector.linkerd.svc
+    - linkerd-proxy-injector.linkerd.svc.cluster.local
+  duration: 2160h                # 90 days
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages: [digital signature, key encipherment, server auth]
+  issuerRef:
+    name: lab-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: linkerd-sp-validator
+  namespace: linkerd
+spec:
+  secretName: linkerd-sp-validator-k8s-tls
+  dnsNames:
+    - linkerd-sp-validator.linkerd.svc
+    - linkerd-sp-validator.linkerd.svc.cluster.local
+  duration: 2160h                # 90 days
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages: [digital signature, key encipherment, server auth]
+  issuerRef:
+    name: lab-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: linkerd-policy-validator
+  namespace: linkerd
+spec:
+  secretName: linkerd-policy-validator-k8s-tls
+  dnsNames:
+    - linkerd-policy-validator.linkerd.svc
+    - linkerd-policy-validator.linkerd.svc.cluster.local
+  duration: 2160h                # 90 days
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages: [digital signature, key encipherment, server auth]
+  issuerRef:
+    name: lab-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
