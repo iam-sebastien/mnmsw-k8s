@@ -435,14 +435,15 @@ script. To switch it on you need:
      Nothing here has run: the Jenkinsfile cannot be linted offline, Trivy's flags were checked against its own
      docs for the pinned release, and the first run is the test. Then: a nightly trigger, `TRIVY_EXIT_CODE=1` with a
      `.trivyignore`, a quality gate the repository can meet, Slack on failure.
-  2. Build, image scan, SBOM and Cosign. **The source is `mnmsw-sample-app`** (public,
-     `github.com/iam-sebastien/mnmsw-sample-app`, created 2026-12-11): `mnmsw-api-spec` is not visible to this
-     account, and the deployed `sebastine/*` images have no source here, so there was nothing to build. It is a small
+  2. Build, image scan, SBOM and Cosign. **The source is `mnmsw-api-spec`** (public,
+     `github.com/iam-sebastien/mnmsw-api-spec`, created 2026-12-11 as `mnmsw-sample-app`, renamed 2026-12-12): an
+     older repository of the same name under another account is not visible to this account, and the deployed
+     `sebastine/*` images have no source here, so there was nothing to build. It is a small
      standard-library Python service with 11 unit tests and a Dockerfile pinned by digest. **Registry: Nexus** (decided
      2026-12-11, over ghcr). SYNCED 2026-12-11 18:53 UTC, only the `registry` port of the Nexus Service and the Ingress
      `registry.lab.internal`, `/readyz` ok throughout, Nexus not restarted; from this Mac `GET /v2/` answers 401 from
      Nexus with the lab certificate. **The pipeline is IN GIT, NOT RUN:** the sample app's `Jenkinsfile` (pull request in
-     that repository) and the Jenkins job `mnmsw-sample-app` (`platform/jenkins/values.yaml`, manual, no trigger). One
+     that repository) and the Jenkins job `mnmsw-api-spec` (named `mnmsw-sample-app` until 2026-12-12; `platform/jenkins/values.yaml`, manual, no trigger). One
      pod per stage, and the parameter `UP_TO` (test, build, scan, sign) stops a run early so each tool image is pulled
      alone: python (43 MB), Kaniko `v1.29.3-debug` (25 MB), Trivy (already pinned for the repository scan), Cosign
      `v3.1.6-dev`. All pinned by tag and digest. **Source checks in front of it (own pull request in the sample app, IN GIT, NOT
@@ -493,7 +494,7 @@ script. To switch it on you need:
      rewrites the digest, refuses staging unless dev already runs it and prod unless staging does, opens a pull request
      from a `promote/*` branch), and `scripts/wait-for-promotion.sh` waits until the service answers with the new
      version. ZAP is the baseline (passive) scan, in the pipeline below. Written, tested against stubs, never run.
-  4. An approval step, then promotion to `prod`: the job `mnmsw-sample-app-deliver` (`Jenkinsfile.deliver` in the sample
+  4. An approval step, then promotion to `prod`: the job `mnmsw-api-spec-deliver` (`Jenkinsfile.deliver` in the sample
      app; `UP_TO=deliver` of the build job starts it). Verify the signature, dev pull request, wait, staging pull request, wait,
      ZAP, approval in Jenkins, production pull request, wait. The pipeline only ever changes git; a person merges each pull request and
      that merge is what Argo CD applies. The pipeline acts as a GitHub App (`<name>[bot]`), not as you: a personal token
