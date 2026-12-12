@@ -1,14 +1,83 @@
-- Hypervisor:
-    - Proxmox:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/proxmox/default.svg
-        href: "{{HOMEPAGE_VAR_PROXMOX_URL}}"
-        description: host
+# The homepage is organised as four planes. A new tile goes in the plane whose question it answers:
+#
+#   Edge & Traffic Plane              how traffic and people reach the cluster (the tailnet, the ingress controller)
+#   Application & Identity Plane      how an app is built, shipped and run, and who may use it
+#                                     (source, CI, quality, artifacts, CD, single sign-on, secrets, this page)
+#   Data & Recovery Plane             where state lives and how it comes back (the hypervisor and its one disk,
+#                                     block and object storage, backups)
+#   Governance & Observability Plane  how it is seen and watched (dashboards, metrics, logs, traces, alerts, the outside
+#                                     heartbeat)
+#
+# The group names must match the keys under `layout` in settings.yaml character for character, or the group is left out
+# of the layout (no header, no columns) and renders differently from the others. This page's own tile is not listed
+# here: it is found from its Ingress annotation `gethomepage.dev/group` (apps/homepage/base/ingress.yaml), which uses one
+# of these names too. `Media` is a personal bookmark, not part of the platform, and stays last.
+
+- "Edge & Traffic Plane":
     - Tailscale:
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/tailscale/default.svg
         href: https://login.tailscale.com/admin/machines
         description: dashboard
+    # Traefik's own dashboard (routes, services, middlewares). Read-only, but it lists every route, and it has no
+    # login, so it is a tailnet link (platform/traefik/extras/tailscale-ui.yaml), not lab.internal.
+    - Traefik:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/traefik/default.svg
+        href: "{{HOMEPAGE_VAR_TRAEFIK_URL}}"
+        description: ingress controller
 
-- Storage:
+- "Application & Identity Plane":
+    - GitHub:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/github/default.svg
+        href: "{{HOMEPAGE_VAR_GITHUB_URL}}"
+        description: source code
+    - GitLab:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/gitlab/default.svg
+        href: "{{HOMEPAGE_VAR_GITLAB_URL}}"
+        description: source code
+    - Jenkins:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/jenkins/default.svg
+        href: "{{HOMEPAGE_VAR_JENKINS_URL}}"
+        description: continuous integration
+    - SonarQube:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/sonarqube/default.svg
+        href: "{{HOMEPAGE_VAR_SONARQUBE_URL}}"
+        description: code quality
+    # The thesvg icon set has no Nexus logo, so this one comes from dashboard-icons.
+    - Nexus:
+        icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/nexus.svg
+        href: "{{HOMEPAGE_VAR_NEXUS_URL}}"
+        description: artifact repository
+    - DockerHub:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/dockerhub/default.svg
+        href: https://hub.docker.com
+        description: docker images
+    - ArgoCD:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/argocd/default.svg
+        href: "{{HOMEPAGE_VAR_ARGOCD_URL}}"
+        description: continuous deployment
+    - Ansible:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/ansible/default.svg
+        href: https://www.ansible.com
+        description: automation
+    - Keycloak:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/keycloak/default.svg
+        href: "{{HOMEPAGE_VAR_KEYCLOAK_URL}}"
+        description: single sign-on
+    # `siteMonitor` asks Vault's health endpoint from inside the cluster (HEAD, then GET for anything above 403), and the
+    # tile shows red with the code unless Vault answers 200, which means initialised, unsealed and active: 501 = never
+    # initialised, 503 = sealed. It uses `vault-internal` (headless, answers while the pod is not Ready), NOT `vault-active`,
+    # which has no endpoints while Vault is sealed and would only show "error". The link itself returns 502 until then.
+    - Vault:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/vault/default.svg
+        href: "{{HOMEPAGE_VAR_VAULT_URL}}"
+        description: secrets store (red until initialised and unsealed)
+        siteMonitor: http://vault-internal.vault.svc.cluster.local:8200/v1/sys/health
+
+- "Data & Recovery Plane":
+    - Proxmox:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/proxmox/default.svg
+        href: "{{HOMEPAGE_VAR_PROXMOX_URL}}"
+        description: host
     - Longhorn:
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/longhorn/default.svg
         href: "{{HOMEPAGE_VAR_LONGHORN_URL}}"
@@ -39,46 +108,7 @@
     #     href: "{{HOMEPAGE_VAR_MINIO_URL}}"
     #     description: object storage
 
-- Networking:
-    # Traefik's own dashboard (routes, services, middlewares). Read-only, but it lists every route, and it has no
-    # login, so it is a tailnet link (platform/traefik/extras/tailscale-ui.yaml), not lab.internal.
-    # The group name must match the key under `layout` in settings.yaml character for character.
-    - Traefik:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/traefik/default.svg
-        href: "{{HOMEPAGE_VAR_TRAEFIK_URL}}"
-        description: ingress controller
-
-- Continuous Integration:
-    - GitLab:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/gitlab/default.svg
-        href: "{{HOMEPAGE_VAR_GITLAB_URL}}"
-        description: source code
-    - GitHub:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/github/default.svg
-        href: "{{HOMEPAGE_VAR_GITHUB_URL}}"
-        description: source code
-    - Jenkins:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/jenkins/default.svg
-        href: "{{HOMEPAGE_VAR_JENKINS_URL}}"
-        description: continuous integration
-    - SonarQube:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/sonarqube/default.svg
-        href: "{{HOMEPAGE_VAR_SONARQUBE_URL}}"
-        description: code quality
-
-- Continuous Deployment:
-    - ArgoCD:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/argocd/default.svg
-        href: "{{HOMEPAGE_VAR_ARGOCD_URL}}"
-        description: continuous deployment
-    - Ansible:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/ansible/default.svg
-        href: https://www.ansible.com
-        description: automation
-
-- "SRE Observability, 24/7 On-Call & Postmortems":
-    # The group name must match the key under `layout` in settings.yaml character for character, or the group is
-    # left out of the layout (no header, no columns) and renders differently from the others.
+- "Governance & Observability Plane":
     # Grafana is the front door (Keycloak sign-in, dashboards, logs). Prometheus and Alertmanager have no login, so
     # they stay on Tailscale links only (see apps/homepage/overlays/prod/homepage.env).
     - Grafana:
@@ -128,32 +158,6 @@
         icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/healthchecks.svg
         href: "{{HOMEPAGE_VAR_HEALTHCHECKS_URL}}"
         description: outside heartbeat
-
-- Artifact Repository:
-    # The thesvg icon set has no Nexus logo, so this one comes from dashboard-icons.
-    - Nexus:
-        icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/nexus.svg
-        href: "{{HOMEPAGE_VAR_NEXUS_URL}}"
-        description: artifact repository
-    - DockerHub:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/dockerhub/default.svg
-        href: https://hub.docker.com
-        description: docker images
-
-- Identity:
-    - Keycloak:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/keycloak/default.svg
-        href: "{{HOMEPAGE_VAR_KEYCLOAK_URL}}"
-        description: single sign-on
-    # `siteMonitor` asks Vault's health endpoint from inside the cluster (HEAD, then GET for anything above 403), and the
-    # tile shows red with the code unless Vault answers 200, which means initialised, unsealed and active: 501 = never
-    # initialised, 503 = sealed. It uses `vault-internal` (headless, answers while the pod is not Ready), NOT `vault-active`,
-    # which has no endpoints while Vault is sealed and would only show "error". The link itself returns 502 until then.
-    - Vault:
-        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/vault/default.svg
-        href: "{{HOMEPAGE_VAR_VAULT_URL}}"
-        description: secrets store (red until initialised and unsealed)
-        siteMonitor: http://vault-internal.vault.svc.cluster.local:8200/v1/sys/health
 
 - Media:
     # Not deployed. Uncomment and set HOMEPAGE_VAR_PLEX_URL in homepage.env once it exists.

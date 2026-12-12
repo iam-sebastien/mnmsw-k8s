@@ -13,39 +13,19 @@ color: slate
 useEqualHeights: true
 
 layout:
-  Hypervisor:
+  "Edge & Traffic Plane":
     header: true
     style: row
     columns: 4
-  Storage:
+  "Application & Identity Plane":
     header: true
     style: row
     columns: 4
-  Networking:
+  "Data & Recovery Plane":
     header: true
     style: row
     columns: 4
-  Continuous Integration:
-    header: true
-    style: row
-    columns: 4
-  Continuous Deployment:
-    header: true
-    style: row
-    columns: 4
-  Artifact Repository:
-    header: true
-    style: row
-    columns: 4
-  "SRE Observability, 24/7 On-Call & Postmortems":
-    header: true
-    style: row
-    columns: 4
-  Identity:
-    header: true
-    style: row
-    columns: 4
-  Deployed Services:
+  "Governance & Observability Plane":
     header: true
     style: row
     columns: 4
