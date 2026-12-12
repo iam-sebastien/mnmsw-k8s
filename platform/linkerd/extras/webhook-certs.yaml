@@ -69,6 +69,8 @@ spec:
   privateKey:
     algorithm: ECDSA
     size: 256
+    encoding: PKCS8             # REQUIRED here only: the policy controller (Rust) fails with "could not load private key" on
+                                # cert-manager's default SEC1 (`BEGIN EC PRIVATE KEY`). The other two are Go and accept either.
     rotationPolicy: Always
   usages: [digital signature, key encipherment, server auth]
   issuerRef:
