@@ -6,8 +6,8 @@ kind: Kustomization
 # The order a build travels: dev, then staging, then prod.
 #   dev      The first environment a build reaches (mnmsw-sample-app); it has to start and answer.
 #   staging  Only ever receives a digest that dev already runs; OWASP ZAP scans it here.
-#   prod     Only ever receives a digest that staging already runs, after a person's approval. Not enabled yet.
+#   prod     Only ever receives a digest that staging already runs, after a person's approval.
 resources:
   - dev.yaml
   - staging.yaml
-  # - prod.yaml
+  - prod.yaml
