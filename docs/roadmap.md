@@ -449,16 +449,18 @@ script. To switch it on you need:
      Nothing here has run: the Jenkinsfile cannot be linted offline, Trivy's flags were checked against its own
      docs for the pinned release, and the first run is the test. Then: a nightly trigger, `TRIVY_EXIT_CODE=1` with a
      `.trivyignore`, a quality gate the repository can meet, Slack on failure.
-  2. Build, image scan, SBOM and Cosign. **The source is `mnmsw-api-spec`** (public,
-     `github.com/iam-sebastien/mnmsw-api-spec`): an older repository of the same name under another account is not
-     visible to this account, and the deployed `sebastine/*` images have no source here, so there was nothing to
-     build. It is a small
-     standard-library Python service with 11 unit tests and a Dockerfile pinned by digest. **Registry: Nexus** (decided
+  2. Build, image scan, SBOM and Cosign. **The CI repository is `mnmsw-api-spec`** (public,
+     `github.com/iam-sebastien/mnmsw-api-spec`, strictly for CI: the pipelines, the Jenkins job definitions, the CI
+     tool images, and a small sample service for them to build): an older repository of the same name under another
+     account is not visible to this account, and the deployed `sebastine/*` images have no source here, so there was
+     nothing to build. The sample service is a small
+     standard-library Python service with 11 unit tests when it was created and a Dockerfile pinned by digest. **Registry: Nexus** (decided
      2026-12-11, over ghcr). SYNCED 2026-12-11 18:53 UTC, only the `registry` port of the Nexus Service and the Ingress
      `registry.lab.internal`, `/readyz` ok throughout, Nexus not restarted; from this Mac `GET /v2/` answers 401 from
-     Nexus with the lab certificate. **The application pipeline is in `mnmsw-api-spec`, but not verified live:** its
-     Jenkinsfiles and Job DSL are in that repository; the K8s seed bootstrap is in this repo's working tree and has
-     not been synced. The CI-tools image must be published before the jobs can run. One
+     Nexus with the lab certificate. **The application pipeline is in the CI repository, `mnmsw-api-spec`, and only
+     partly verified live:** its Jenkinsfiles and Job DSL are in that repository; the seed bootstrap in this repo
+     was merged and applied on 2026-12-12 (the migration note in the Jenkins section above has the state), the seed
+     job has not run yet, and the scan, sign and deliver stages have not run. One
      pod per stage, and the parameter `UP_TO` (test, build, scan, sign) stops a run early so each tool image is pulled
      alone: python (43 MB), Kaniko `v1.29.3-debug` (25 MB), Trivy (already pinned for the repository scan), Cosign
      `v3.1.6-dev`. All pinned by tag and digest. **Source checks in front of it (in the API repo, NOT RUN):**

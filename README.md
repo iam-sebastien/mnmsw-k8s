@@ -4,15 +4,15 @@ Kubernetes GitOps and CD repository for the homelab cluster. Argo CD reconciles 
 from `main`; cluster changes are reviewed through pull requests.
 
 This repository owns Kubernetes Applications, Helm values, Kustomize overlays, sealed cluster
-secrets, and scripts that validate or promote deployed image digests. It is not the application CI
-repository.
+secrets, and scripts that validate or promote deployed image digests. It is not the CI repository.
 
-- Application source, tests, CI/CD pipelines, Jenkins job definitions, and CI tool images:
+- The CI repository, strictly for CI: the CI/CD pipelines, the Jenkins job definitions and seed job, the CI tool
+  images, and the small sample service those pipelines build, scan and sign:
   [mnmsw-api-spec](https://github.com/iam-sebastien/mnmsw-api-spec)
 - Infrastructure underneath the cluster:
   [mnmsw-infra](https://github.com/iam-sebastien/mnmsw-infra)
 
 The Jenkins controller deployment and cluster-specific configuration stay here. Jenkins job
-definitions and pipeline code are maintained with the application CI in `mnmsw-api-spec`.
+definitions and pipeline code are maintained in the CI repository, `mnmsw-api-spec`.
 
 Run `./scripts/validate.sh` and `./scripts/render-charts.sh` before opening a pull request.
