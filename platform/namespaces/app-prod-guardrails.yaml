@@ -1,0 +1,37 @@
+# Guardrails for `app-prod`. The `workloads` Argo CD project forbids applications from creating or changing quotas
+# and limit ranges (clusterResource and namespace blacklist in clusters/homelab/projects/workloads.yaml), so they belong
+# to the platform and live here, like the other namespaces' guardrails.
+#
+# Sized like staging: the sample app (one pod, requests 50m / 64Mi, limits 250m / 192Mi) with room for a
+# second copy during a rolling update, and a few more services later. Raise them in a pull request when something real runs here.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: app-prod
+  namespace: app-prod
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  hard:
+    pods: "8"
+    requests.cpu: "1"
+    requests.memory: 1Gi
+    limits.cpu: "2"
+    limits.memory: 2Gi
+    persistentvolumeclaims: "0"
+---
+# Defaults for a container that does not say what it needs (the quota refuses pods without limits), and a ceiling per
+# container so one service cannot take the whole quota.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: app-prod
+  namespace: app-prod
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  limits:
+    - type: Container
+      defaultRequest: { cpu: 50m, memory: 64Mi }
+      default: { cpu: 250m, memory: 256Mi }
+      max: { cpu: 500m, memory: 512Mi }

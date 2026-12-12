@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# Point one environment of the sample app at one image DIGEST, and (with --open-pr) propose that as a pull request.
+#
+# The delivery pipeline of mnmsw-sample-app (its Jenkinsfile.deliver) runs this on an agent pod, in a fresh clone of this
+# repository. Promotion is a one-line change in git: the `digest:` under `images:` in
+# apps/mnmsw-sample-app/overlays/<env>/kustomization.yaml. Argo CD applies it once the pull request is merged, so the
+# merge is the approval and git keeps the history (and the rollback: put the previous digest back).
+#
+#   scripts/promote-image.sh --env staging --digest sha256:<64 hex> [--version TAG]      edit the file, print the diff
+#   scripts/promote-image.sh ... --open-pr --token-file FILE [--build-url URL] [--note TEXT]
+#                                   also: branch promote/<env>-<digest>-<time>, commit, push, open the pull request
+#
+# Rules it enforces, so the pipeline cannot be talked out of them:
+#   * the digest is exactly sha256: and 64 lowercase hex characters, and not the all-zero placeholder;
+#   * `prod` only accepts the digest `staging` already has: nothing reaches production without having run in staging
+#     (the pipeline's order is staging, OWASP ZAP, a person's approval, then prod; this is the part git can check);
+#   * a branch named promote/*, never main: the token this is given may be able to write to the repository, so the script
+#     only ever pushes its own new branch (no force, no existing branch).
+#
+# The token is a credential. It is read from a FILE (--token-file), handed to git through an askpass helper and to curl
+# through a header file in a private temp directory: it is on no command line, in no URL and in no log. Run without `set -x`.
+#
+# Exit codes: 0 done, 10 the environment is ALREADY at this digest (nothing to do), 2 bad usage, 4 refused by a rule above,
+# 1 anything else (push or API failure; the message says which).
+# Environment (for tests): GITHUB_API (default https://api.github.com), GITHUB_REPO (default iam-sebastien/mnmsw-k8s),
+# PROMOTE_BASE (the branch the PR targets, default main).
+#
+# Needs: bash, awk, git, and for --open-pr curl and ruby (all in the ci-tools image).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+ENVN= DIGEST= VERSION= OPEN_PR=0 TOKEN_FILE= BUILD_URL= NOTE=
+API=${GITHUB_API:-https://api.github.com}
+REPO=${GITHUB_REPO:-iam-sebastien/mnmsw-k8s}
+BASE=${PROMOTE_BASE:-main}
+
+die() { echo "$1" >&2; exit "${2:-1}"; }
+need() { [ $# -ge 2 ] || die "$1 needs a value" 2; }
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --env)        need "$@"; ENVN=$2; shift 2 ;;
+    --digest)     need "$@"; DIGEST=$2; shift 2 ;;
+    --version)    need "$@"; VERSION=$2; shift 2 ;;
+    --token-file) need "$@"; TOKEN_FILE=$2; shift 2 ;;
+    --build-url)  need "$@"; BUILD_URL=$2; shift 2 ;;
+    --note)       need "$@"; NOTE=$2; shift 2 ;;
+    --open-pr)    OPEN_PR=1; shift ;;
+    *) die "unknown argument: $1" 2 ;;
+  esac
+done
+
+case "$ENVN" in staging|prod) ;; *) die "--env must be staging or prod" 2 ;; esac
+printf '%s' "$DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$' || die "--digest must be sha256:<64 lowercase hex characters>" 2
+[ "$DIGEST" != "sha256:$(printf '0%.0s' $(seq 64))" ] || die "refusing the all-zero placeholder digest" 4
+if [ -n "$VERSION" ]; then printf '%s' "$VERSION" | grep -Eq '^[A-Za-z0-9._-]{1,64}$' || die "--version may hold only letters, digits, . _ -" 2; fi
+if [ "$OPEN_PR" -eq 1 ]; then
+  [ -r "$TOKEN_FILE" ] && [ -s "$TOKEN_FILE" ] || die "--open-pr needs a readable, non-empty --token-file" 2
+  printf '%s' "$REPO" | grep -Eq '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$' || die "GITHUB_REPO must be owner/name" 2
+fi
+
+overlay() { echo "apps/mnmsw-sample-app/overlays/$1/kustomization.yaml"; }
+# The digest an overlay holds now: the only `digest:` line, which must exist exactly once.
+current() {
+  [ -f "$(overlay "$1")" ] || die "no overlay $(overlay "$1")" 1
+  local n; n=$(grep -Ec '^[[:space:]]+digest:[[:space:]]+sha256:' "$(overlay "$1")" || true)
+  [ "$n" -eq 1 ] || die "$(overlay "$1") must have exactly one digest line (found $n)" 1
+  awk '/^[[:space:]]+digest:[[:space:]]+sha256:/ { print $2; exit }' "$(overlay "$1")"
+}
+
+FILE=$(overlay "$ENVN")
+NOW=$(current "$ENVN")
+if [ "$NOW" = "$DIGEST" ]; then echo "$ENVN already runs $DIGEST: nothing to promote"; exit 10; fi
+if [ "$ENVN" = prod ]; then
+  STAGING=$(current staging)
+  [ "$STAGING" = "$DIGEST" ] || die "refused: prod only gets the digest staging runs. staging has $STAGING, asked for $DIGEST" 4
+fi
+
+# Rewrite the one line, keeping its indentation. The version goes after it as a comment, for the people reading the diff.
+SUFFIX=; [ -z "$VERSION" ] || SUFFIX=" # $VERSION"
+awk -v d="$DIGEST" -v s="$SUFFIX" '
+  /^[[:space:]]+digest:[[:space:]]+sha256:/ { match($0, /^[[:space:]]+/); print substr($0, 1, RLENGTH) "digest: " d s; next }
+  { print }' "$FILE" > "$FILE.tmp"
+mv "$FILE.tmp" "$FILE"
+echo "$ENVN: $NOW -> $DIGEST${VERSION:+ ($VERSION)}"
+git --no-pager diff --stat -- "$FILE" || true
+[ "$OPEN_PR" -eq 1 ] || exit 0
+
+# --- the pull request ---------------------------------------------------------------------------------------------------
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+chmod 700 "$TMP"
+# git asks for a user name and a password; the answers come from here, the password from the token file.
+cat > "$TMP/askpass.sh" <<'EOS'
+#!/bin/sh
+case "$1" in
+  Username*) echo x-access-token ;;
+  *) cat "$PROMOTE_TOKEN_FILE" ;;
+esac
+EOS
+chmod 700 "$TMP/askpass.sh"
+printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\nX-GitHub-Api-Version: 2022-11-28\n' "$(cat "$TOKEN_FILE")" > "$TMP/headers"
+chmod 600 "$TMP/headers"
+
+SHORT=${DIGEST#sha256:}; SHORT=${SHORT:0:12}
+BRANCH="promote/$ENVN-$SHORT-$(date -u +%Y%m%dT%H%M%SZ)"
+git checkout -q -b "$BRANCH"
+git add "$FILE"
+git -c user.name=mnmsw-ci -c user.email=ci@lab.internal commit -q \
+  -m "chore(sample-app): promote ${VERSION:-$DIGEST} to $ENVN" \
+  -m "Digest $DIGEST. Opened by the delivery pipeline${BUILD_URL:+: $BUILD_URL}"
+# A plain push of a NEW branch: no --force, and git refuses to overwrite one that exists.
+PROMOTE_TOKEN_FILE=$TOKEN_FILE GIT_ASKPASS=$TMP/askpass.sh GIT_TERMINAL_PROMPT=0 git push -q origin "$BRANCH" \
+  || die "push of $BRANCH failed (token without write access to the repository? token expired?)" 1
+
+export P_TITLE="Promote the sample app to $ENVN${VERSION:+: $VERSION}" P_HEAD=$BRANCH P_BASE=$BASE
+if [ "$ENVN" = prod ]; then
+  WHY="Staging already runs this digest. The pipeline scanned it there with OWASP ZAP and a person approved it in Jenkins; merging this PR applies it to production."
+else
+  WHY="The image was built, scanned and signed by the pipeline, and its signature has just been checked again. Merging this PR deploys it to staging, where the pipeline then scans it with OWASP ZAP."
+fi
+export P_BODY="Image digest: \`$DIGEST\`${VERSION:+
+Version (the image tag): \`$VERSION\`}
+
+$WHY
+${BUILD_URL:+
+Pipeline run: $BUILD_URL
+}${NOTE:+
+$NOTE
+}
+To roll back, put the previous digest back in a pull request.
+
+Opened by the delivery pipeline of mnmsw-sample-app."
+ruby -rjson -e 'puts JSON.generate(title: ENV["P_TITLE"], head: ENV["P_HEAD"], base: ENV["P_BASE"], body: ENV["P_BODY"])' > "$TMP/pr.json"
+
+code=$(curl -sS -o "$TMP/resp.json" -w '%{http_code}' -H "@$TMP/headers" -H 'Content-Type: application/json' \
+  --data-binary "@$TMP/pr.json" "$API/repos/$REPO/pulls") || die "could not reach $API" 1
+if [ "$code" != 201 ]; then
+  msg=$(ruby -rjson -e 'puts (JSON.parse(File.read(ARGV[0])) rescue {})["message"].to_s[0, 200]' "$TMP/resp.json")
+  die "GitHub answered $code when opening the pull request: $msg" 1
+fi
+ruby -rjson -e 'r = JSON.parse(File.read(ARGV[0])); puts "PR_NUMBER=#{r["number"]}"; puts "PR_URL=#{r["html_url"]}"' "$TMP/resp.json"

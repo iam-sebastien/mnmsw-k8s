@@ -1,0 +1,30 @@
+# The sample app in PRODUCTION. Picked up by the app-of-apps `services-prod` (clusters/homelab/services/prod.yaml), which
+# is NOT enabled yet (clusters/homelab/kustomization.yaml).
+#
+# Automated sync with self-heal: the merged pull request IS the approval, so nothing else is waited for, and a manual
+# change in the cluster is put back. NO prune, unlike staging: a file removed from git does not silently delete an object
+# in production; that is done by hand, on purpose.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mnmsw-sample-app-prod
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: services
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: workloads
+  source:
+    repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+    targetRevision: main
+    path: apps/mnmsw-sample-app/overlays/prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: app-prod
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
