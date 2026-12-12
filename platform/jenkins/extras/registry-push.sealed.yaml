@@ -1,0 +1,16 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: registry-push
+  namespace: ci
+spec:
+  encryptedData:
+    config.json: AgBft7dYLl2wVlaeVdFiYStXkNgsXKgGkmQMg0G1WDtmD9VwDSQidqXkg4X9ABZyFudI17SLqls56RPlxPKMUGvDlrTzvWx5mGqepxKxoBlIw9zP25ND9uPtWXglh6vg6sF08so7DorE4jsHUdOVmpZ3orUGgVrR6IGuBP9uflfVZobP76hMQgv/CmPsrQK/xtYWRUn+TnWcHx0Kluq2M889vk+UnpsrYL4NEc3gyzxRA3dl9MJ4svL1BGCevvLkaLn0GLTVFb4Qz5q/nv9wssn1CRvR7ixagA8jEb+LQF4z74upwLS2bIjufTdjJCxQdMi8sH13WoMYkX1RzFbXV642caybY0YhOt3J9LdPvyqIarT1qZjABhchWjMdo95PxtQKFGNME+nwTHmrx6TcAMwbt60Z/oAm0e67dQ2r2vWoWiPenNdoww4RAU9VcMa+k5MP4bjtRWq8vElk+dlcr30F7khv2e2b3ULJURIon845wpTQu3Y4iLzmiX9rjGAQaN+FjwVk5kuefvJ6xeRFPh2PlHnK2ahVx+yWIqgKwZyML5h15qrFc2V/5Sl0njdK8gcf+LUO/oC1sZ1k1aPkG/Nw6outHUvDutGpC+yh/mi0gAQb2IG08VPkkTo7ZoJ49oDafVk5ZRzOJBlMwSjEuf2j3D/xjVdb+i68Rr0+fhqEKvVaTv6o9R3ZjyZEGQOpNAcJrsDy5al1crZ+wmsFWXH+EJQwg94Zz+fXqFvor46yPRNzZLgSik8kCXYyDzyaP0LdMI7Vjuut3Eer8034J+KxEfRAlT2JhgFfGycUB5Sd8VfAFFR2C6iO6PQ=
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: kubernetes-platform
+      name: registry-push
+      namespace: ci
+    type: Opaque

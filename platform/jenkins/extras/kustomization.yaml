@@ -19,3 +19,4 @@ resources:
   - nexus-deployer.sealed.yaml
   - slack-ci.sealed.yaml
   - github-app.sealed.yaml
+  - registry-push.sealed.yaml
