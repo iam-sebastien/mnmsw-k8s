@@ -267,7 +267,7 @@ All three namespaces already exist and are empty.
    restarts the ingress, so its own PR), see [phase-3-observability.md](phase-3-observability.md), "Traces".
 
 Then enable the Argo CD `ServiceMonitor`s (examples are in
-`archive/legacy-argocd-wiring/app-ingress/argocd-service/overlays/`; they need fixing, e.g. the
+`archive/legacy-argocd-wiring/` before it was removed on 2026-12-12, so in git history; they need fixing, e.g. the
 `release` label must match your Prometheus release, and some selectors don't match real Services).
 
 *Teaches:* the metrics/logs/traces split, SLO-style alerting, PromQL.
@@ -295,7 +295,7 @@ Choose, then delete the other path's leftovers so there's one way to expose a se
 `my-keycloak-operator` (v26.6.4) is running but there is no `Keycloak` resource. Create one
 (backed by a CloudNativePG cluster, never `start-dev`; the old `databases/postgres` was removed on 2026-12-09),
 then put **SSO in front of Argo CD and Grafana**. This replaces the old
-`archive/legacy-resources/keycloak-service` stub (dev mode, `admin/admin` in git, wrong
+Keycloak stub that sat under `archive/` (dev mode, `admin/admin` in git, wrong
 namespace). *Teaches:* OIDC, realms/clients, operator-managed apps.
 
 ### 6. Finish the CI/CD loop (the thing this repo was built for)

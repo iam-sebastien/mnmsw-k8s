@@ -26,8 +26,8 @@ reverts hand edits. Prune is off, so deleting a file in git does not delete the 
 
 **Q3. Why an explicit Application per component and not ApplicationSets?**
 I wanted "what is enabled" to be readable in one folder, and the components differ a lot (manual or
-automated, wave, Server-Side Apply, the parked annotation). The older ApplicationSet wiring in `archive/`
-was broken: wrong namespace, wrong repo URL, mixed template syntaxes. ApplicationSets pay off with many
+automated, wave, Server-Side Apply, the parked annotation). The older ApplicationSet wiring (once in `archive/`,
+since removed) was broken: wrong namespace, wrong repo URL, mixed template syntaxes. ApplicationSets pay off with many
 near-identical targets, such as per-environment services. The repo records no comparison between the
 two approaches, so I should not claim one.
 
@@ -324,8 +324,8 @@ state lives outside git.
 - `--kubelet-insecure-tls` in metrics-server, and `insecureSkipVerify` for the kubelet scrape.
 - One-replica subnet-router Connector, and route auto-approval not configured.
 - The microservice delivery half (`services/`, `scripts/gitops.py`) is disabled. A comment in
-  `scripts/gitops.py` says it was adapted from an upstream tutorial repo, and `archive/kustomize-study/`
-  is learning material. Be upfront that Phases 1 to 3 are the platform work and that part is tutorial-derived.
+  `scripts/gitops.py` says it was adapted from an upstream tutorial repo, and the `archive/kustomize-study/`
+  folder (removed on 2026-12-12, still in git history) was learning material. Be upfront that Phases 1 to 3 are the platform work and that part is tutorial-derived.
 
 ### What I would do with a real budget, in order
 
