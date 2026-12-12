@@ -134,12 +134,25 @@ spec:
               certificate {{ $labels.name }}` and the issuer it names.
         - alert: CertificateExpiringSoon
           # Leaf certificates renew automatically two thirds into their life; getting this close means renewal
-          # is failing.
-          expr: certmanager_certificate_expiration_timestamp_seconds - time() < 14 * 24 * 3600
+          # is failing. Not for the Linkerd identity issuer: it lives 48 hours on purpose, so it is "under 14 days"
+          # for its whole life. It has its own rule below, with a threshold that fits.
+          expr: certmanager_certificate_expiration_timestamp_seconds{name!="linkerd-identity-issuer"} - time() < 14 * 24 * 3600
           for: 1h
           labels: { severity: warning }
           annotations:
             summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in under 14 days"
+        - alert: LinkerdIdentityIssuerNotRenewing
+          # Duration 48h, renewBefore 25h (platform/linkerd/extras/identity-certs.yaml): it renews 23 hours in and
+          # always has 25 to 48 hours left. Under 12 hours left means the renewal has been failing for 13 hours,
+          # and at zero no new meshed pod can get an identity.
+          expr: certmanager_certificate_expiration_timestamp_seconds{name="linkerd-identity-issuer"} - time() < 12 * 3600
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: "The Linkerd identity issuer has under 12 hours left and is not being renewed"
+            description: >-
+              Check `kubectl -n linkerd describe certificate linkerd-identity-issuer` and the ClusterIssuer
+              `linkerd-trust-anchor`. Running meshed pods keep working until their own 24 hour certificates expire.
     - name: platform.gitops
       rules:
         - alert: ArgoCDApplicationUnhealthy
