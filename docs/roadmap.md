@@ -243,7 +243,7 @@ in the failure domain they protect are not backups. Then:
   recreated volume is `Delete` again (a claim's storage class cannot be changed in place), so re-apply it
   after any rebuild: `kubectl patch pv <pv> -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'`.
 - Take **etcd snapshots** on the control planes on a schedule and copy them off the node.
-- Optionally **Velero** (namespace `backup-system` is waiting) for object-level restore.
+- **Velero** (namespace `backup-system`; declared in git, no node agent, volume data through Longhorn backups) for object-level restore. Decision and limits: [phase-4-resilience.md](phase-4-resilience.md).
 - **Do one restore** into a scratch namespace. A backup you haven't restored is a hope.
 
 *Teaches:* RPO/RTO, and the fact that backups are only as real as their last restore test.

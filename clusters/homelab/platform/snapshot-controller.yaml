@@ -1,0 +1,28 @@
+# CSI snapshot support (wave 3): the VolumeSnapshot CRDs, the snapshot controller, and the Longhorn
+# VolumeSnapshotClass that makes a snapshot a Longhorn backup. What it is for and why v8.4.0:
+# platform/snapshot-controller/kustomization.yaml. Velero (wave 5) depends on it.
+#
+# MANUAL sync, like everything new on this cluster. It reads no disk (six CRDs, one tiny Deployment), so there
+# is no IO gate beyond "/readyz ok", but a cluster-scoped CRD install is not something to leave to a merge.
+# ServerSideApply: the VolumeSnapshotContent CRD alone is bigger than the client-side apply annotation allows.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: snapshot-controller
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+    targetRevision: main
+    path: platform/snapshot-controller
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: backup-system
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true

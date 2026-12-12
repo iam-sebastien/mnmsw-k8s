@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# velero-ui-auth.sealed.yaml is added here by scripts/seal-velero-ui.sh (the login and the session signing key; the
+# namespace is set inside the SealedSecret, and inside each file below, which is why this has no `namespace:`).
+resources:
+  - velero-ui.yaml
+  - tailscale-ui.yaml
+  - velero-ui-auth.sealed.yaml

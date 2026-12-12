@@ -1,0 +1,250 @@
+# THE DEMO: three clients call one server, and Linkerd lets exactly one of them in, by IDENTITY, not by IP or by label.
+#
+#   echo               the server: answers "hello from the mesh" on port 5678.
+#   allowed-client     meshed, ServiceAccount `allowed-client`  -> named in the policy below            -> HTTP 200
+#   denied-client      meshed, ServiceAccount `denied-client`   -> a valid mesh identity, NOT in the policy -> HTTP 403
+#   unmeshed-client    NO proxy (pod annotation inject: disabled) -> no identity at all                  -> refused
+#
+# The namespace says `default-inbound-policy: deny` (platform/namespaces/ns-mesh-demo.yaml), so a meshed pod accepts nothing
+# that a policy has not allowed. The three objects at the bottom are the policy:
+#   Server               "port 5678 of the pods labelled app=echo, speaking HTTP/1".
+#   MeshTLSAuthentication "these identities", written as ServiceAccount.Namespace, spelled out in Linkerd's trust domain.
+#   AuthorizationPolicy  "Server echo-http accepts connections authenticated as that list, and nobody else".
+# The calls are made by the three clients' own loops (see the logs: `kubectl -n mesh-demo logs deploy/allowed-client -c client`
+# prints 200, `deploy/denied-client` prints 403, `deploy/unmeshed-client` prints 000 or 403). Nothing here serves traffic that matters.
+#
+# No probes on `echo`: with `deny`, kubelet is a client like any other, and TCP probes would be refused; an HTTP probe
+# is authorized automatically by Linkerd, but this demo does not need it, and a probe is one more thing to explain.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: echo
+  namespace: mesh-demo
+  labels: { app.kubernetes.io/name: echo, app.kubernetes.io/part-of: kubernetes-platform }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: allowed-client
+  namespace: mesh-demo
+  labels: { app.kubernetes.io/name: allowed-client, app.kubernetes.io/part-of: kubernetes-platform }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: denied-client
+  namespace: mesh-demo
+  labels: { app.kubernetes.io/name: denied-client, app.kubernetes.io/part-of: kubernetes-platform }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: unmeshed-client
+  namespace: mesh-demo
+  labels: { app.kubernetes.io/name: unmeshed-client, app.kubernetes.io/part-of: kubernetes-platform }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: echo
+  namespace: mesh-demo
+  labels: { app.kubernetes.io/name: echo, app.kubernetes.io/part-of: kubernetes-platform }
+spec:
+  selector:
+    app.kubernetes.io/name: echo
+  ports:
+    - name: http
+      port: 5678
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: echo
+  namespace: mesh-demo
+  labels: { app.kubernetes.io/name: echo, app.kubernetes.io/part-of: kubernetes-platform }
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: echo
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: echo
+    spec:
+      serviceAccountName: echo
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: echo
+          image: docker.io/hashicorp/http-echo:1.0.0
+          args: ["-listen=:5678", "-text=hello from the mesh"]
+          ports:
+            - name: http
+              containerPort: 5678
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+---
+# The three clients differ only in name and ServiceAccount (and, for the last one, the missing proxy). Each prints the HTTP
+# status of its call every 10 seconds; -m 5 so an unmeshed client's refused connection does not hang. curl_user is uid 100.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: allowed-client
+  namespace: mesh-demo
+  labels: { app.kubernetes.io/name: allowed-client, app.kubernetes.io/part-of: kubernetes-platform }
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: allowed-client
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: allowed-client
+    spec:
+      serviceAccountName: allowed-client
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: client
+          image: docker.io/curlimages/curl:8.24.0
+          command: ["sh", "-c", "while true; do echo \"$(date -u +%FT%TZ) $(curl -s -m 5 -o /dev/null -w '%{http_code}' http://echo.mesh-demo.svc:5678/)\"; sleep 10; done"]
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits: { cpu: 50m, memory: 32Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: denied-client
+  namespace: mesh-demo
+  labels: { app.kubernetes.io/name: denied-client, app.kubernetes.io/part-of: kubernetes-platform }
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: denied-client
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: denied-client
+    spec:
+      serviceAccountName: denied-client
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: client
+          image: docker.io/curlimages/curl:8.24.0
+          command: ["sh", "-c", "while true; do echo \"$(date -u +%FT%TZ) $(curl -s -m 5 -o /dev/null -w '%{http_code}' http://echo.mesh-demo.svc:5678/)\"; sleep 10; done"]
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits: { cpu: 50m, memory: 32Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: unmeshed-client
+  namespace: mesh-demo
+  labels: { app.kubernetes.io/name: unmeshed-client, app.kubernetes.io/part-of: kubernetes-platform }
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: unmeshed-client
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: unmeshed-client
+      annotations:
+        linkerd.io/inject: disabled      # this pod gets NO proxy, so it has no mesh identity to present
+    spec:
+      serviceAccountName: unmeshed-client
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: client
+          image: docker.io/curlimages/curl:8.24.0
+          command: ["sh", "-c", "while true; do echo \"$(date -u +%FT%TZ) $(curl -s -m 5 -o /dev/null -w '%{http_code}' http://echo.mesh-demo.svc:5678/)\"; sleep 10; done"]
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits: { cpu: 50m, memory: 32Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+---
+apiVersion: policy.linkerd.io/v1beta3
+kind: Server
+metadata:
+  name: echo-http
+  namespace: mesh-demo
+  labels: { app.kubernetes.io/name: echo, app.kubernetes.io/part-of: kubernetes-platform }
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true   # the CRD arrives with the linkerd-crds Application
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: echo
+  port: http
+  proxyProtocol: HTTP/1
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: MeshTLSAuthentication
+metadata:
+  name: echo-clients
+  namespace: mesh-demo
+  labels: { app.kubernetes.io/name: echo, app.kubernetes.io/part-of: kubernetes-platform }
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  identities:
+    - allowed-client.mesh-demo.serviceaccount.identity.linkerd.cluster.local
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata:
+  name: echo-http-allowed-clients
+  namespace: mesh-demo
+  labels: { app.kubernetes.io/name: echo, app.kubernetes.io/part-of: kubernetes-platform }
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  targetRef:
+    group: policy.linkerd.io
+    kind: Server
+    name: echo-http
+  requiredAuthenticationRefs:
+    - group: policy.linkerd.io
+      kind: MeshTLSAuthentication
+      name: echo-clients

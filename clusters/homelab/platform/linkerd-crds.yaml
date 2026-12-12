@@ -1,0 +1,32 @@
+# Linkerd's CustomResourceDefinitions (wave 4): ServiceProfile and the policy.linkerd.io kinds (Server, AuthorizationPolicy,
+# MeshTLSAuthentication, NetworkAuthentication, HTTPRoute, ...). A separate chart from the control plane on purpose: a CRD is
+# deleted with its Application's resources, and deleting a CRD deletes every object of that kind in the cluster. Keeping the
+# CRDs in their own Application means removing the control plane never removes your policies by accident.
+#
+# `installGatewayAPI` stays false (the chart default): this cluster has no Gateway API CRDs, and Linkerd's policy kinds do not need them.
+#
+# MANUAL sync, after the trust chain exists (see linkerd.yaml for the whole order). It only adds CRDs: nothing in the cluster
+# changes behaviour until the control plane runs, and even then only namespaces that opt in.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: linkerd-crds
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  project: platform
+  source:
+    repoURL: https://helm.linkerd.io/edge
+    chart: linkerd-crds
+    targetRevision: 2026.12.1
+    helm:
+      releaseName: linkerd-crds
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: linkerd
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true

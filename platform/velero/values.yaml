@@ -1,0 +1,104 @@
+# Velero: backs up the Kubernetes OBJECTS to the in-cluster SeaweedFS bucket `velero`, and drives a Longhorn
+# backup of selected volumes through CSI snapshots, so one Velero backup ties an application's manifests to the
+# exact volume state taken with them. Restore recreates both.
+#
+# WHAT IT ADDS to what already runs. Longhorn backs up volume DATA on its own (04:30 nightly, 4 volumes); git
+# holds the DESIRED state. Neither knows which volume state belongs with which manifests, and neither can put a
+# namespace back as one operation. Velero is that orchestration, and a second copy of cluster objects that did
+# not come from git (a CNPG cluster's generated objects, a hand-applied workload, an operator's CRs).
+#
+# THE DECISION THAT SHAPES EVERYTHING BELOW: no node agent (deployNodeAgent: false). Velero's other volume path,
+# file-system backup, runs a privileged DaemonSet that reads every file of every volume on the node's disk. On
+# this hardware, where the workers share one HDD with etcd, that is the heavy read docs/phase-4-resilience.md
+# rules out, and privileged + hostPath is also what the admission policies exist to flag. Instead the data
+# path is Longhorn's own: Velero asks for a CSI VolumeSnapshot (platform/snapshot-controller), Longhorn turns it
+# into an incremental BACKUP into the longhorn-backups bucket, and Velero only records the handle. The bytes
+# never pass through Velero, and an incremental backup of a volume that was backed up an hour ago is small.
+#
+# WHAT IS NOT PROTECTED (read before relying on it):
+#   - It is a copy on the SAME HOST. Velero's bucket and Longhorn's bucket are both in SeaweedFS on this
+#     cluster's disks. This is orchestration and "undo a mistake", not disaster recovery.
+#   - Secrets are NOT backed up (excludedResources in extras/schedules.yaml). A Velero backup stores objects as
+#     plain JSON, so it would put the Sealed Secrets private key and every credential in a bucket unencrypted.
+#     Secrets come back from git (SealedSecrets), the sealing key has its own procedure.
+#   - A volume snapshot of a running PostgreSQL is crash-consistent (what the disk held at one instant), not an
+#     application-consistent dump. CloudNativePG recovers from it like from a power cut; it is not point-in-time.
+#   - Nothing restores by itself. A backup that was never restored is a hope: the first drill is part of rolling
+#     this out (docs/phase-4-resilience.md).
+#
+# Manual sync only, in order: clusters/homelab/platform/velero.yaml.
+
+# The AWS plugin is the S3 client (SeaweedFS speaks the S3 API). v1.14.x is the line built for Velero 1.18.x.
+initContainers:
+  - name: velero-plugin-for-aws
+    image: docker.io/velero/velero-plugin-for-aws:v1.14.5
+    imagePullPolicy: IfNotPresent
+    volumeMounts:
+      - mountPath: /target
+        name: plugins
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits: { cpu: 100m, memory: 64Mi }
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 65532
+      allowPrivilegeEscalation: false
+      capabilities: { drop: [ALL] }
+
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { cpu: 500m, memory: 512Mi }
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile: { type: RuntimeDefault }
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  capabilities: { drop: [ALL] }
+
+# No node agent (see above), and no VolumeSnapshotLocation: that object is for the cloud-provider snapshot
+# plugins (EBS and friends). CSI snapshots do not use it.
+deployNodeAgent: false
+snapshotsEnabled: false
+backupsEnabled: true
+
+# The CRDs come from the chart's crds/ directory and Argo CD applies them (ServerSideApply). The chart's own
+# upgrade Job would pull a kubectl image and patch CRDs from inside a hook; Argo CD does that job already.
+upgradeCRDs: false
+cleanUpCRDs: false
+
+# The Secret `velero-credentials` is a SealedSecret (extras/velero-credentials.sealed.yaml), written by
+# scripts/seal-s3-secrets.sh; its one key `cloud` is an AWS credentials file for the `velero` identity, which
+# can read and write ONLY the bucket `velero`.
+credentials:
+  useSecret: true
+  existingSecret: velero-credentials
+
+configuration:
+  # The CSI plugin is compiled into Velero 1.18 but stays off unless this is set.
+  features: EnableCSI
+  backupStorageLocation:
+    - name: default
+      provider: aws
+      bucket: velero
+      default: true
+      accessMode: ReadWrite
+      config:
+        region: us-east-1                  # SeaweedFS ignores it; the AWS client insists on one
+        s3ForcePathStyle: "true"           # no wildcard DNS for <bucket>.seaweedfs-s3...
+        s3Url: http://seaweedfs-s3.storage-system.svc:8333   # plain HTTP inside the cluster, as Longhorn uses it
+        # The newer AWS client adds a trailing checksum to uploads that SeaweedFS (like Ceph and Backblaze) can
+        # reject as XAmzContentSHA256Mismatch. Empty switches it off; the plugin's README lists this fix.
+        checksumAlgorithm: ""
+  volumeSnapshotLocation: []
+  logLevel: info
+
+# Prometheus finds this by ServiceMonitor (the pod annotations the chart also sets are not used here). The two
+# alerts on it (a failed backup, a stale one) are in platform/kube-prometheus-stack/extras/platform-alerts.yaml.
+metrics:
+  enabled: true
+  serviceMonitor:
+    enabled: true

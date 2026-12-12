@@ -1,0 +1,93 @@
+# Linkerd control plane (the `linkerd-control-plane` chart; its CRDs are the separate `linkerd-crds` Application).
+#
+# WHAT IT GIVES, and what it does not:
+#   mTLS             every connection between two MESHED pods is mutually authenticated and encrypted by the proxies, with no
+#                    change to the application. Unmeshed pods and anything outside the cluster are untouched.
+#   service identity each meshed pod gets a short-lived (24 h) certificate whose name is its ServiceAccount:
+#                    <sa>.<namespace>.serviceaccount.identity.linkerd.cluster.local. It cannot be claimed from another pod.
+#   authorization    Server / AuthorizationPolicy / MeshTLSAuthentication say which IDENTITIES may call which port, enforced
+#                    in the destination pod's proxy. Rejected callers get a 403 (HTTP) or a closed connection (TCP).
+# NOTHING IS MESHED BY THIS CHANGE except the control plane itself and the demo namespace (platform/linkerd/demo). A
+# namespace joins the mesh when YOU annotate it `linkerd.io/inject: enabled` and restart its pods.
+#
+# THE RELEASE CHANNEL, said plainly: since February 2024 the Linkerd project publishes only EDGE releases as open source;
+# the last open-source "stable" is 2.14.10. Edge is what the project's own CI and Buoyant's engineers run, and the Helm
+# charts here are its date-versioned ones (2026.12.1 = edge-26.12.1). This pins one that is a week old rather than the
+# two published today. The vendor's supported, stable-numbered distribution (Buoyant Enterprise for Linkerd) is not used.
+#
+# THE TWO DECISIONS THAT SHAPE THE REST:
+#  1. Default inbound policy stays `all-unauthenticated` for the whole cluster (below). Making it stricter here would break
+#     every meshed pod that talks to an unmeshed client, and the first of those is Traefik. Namespaces tighten themselves
+#     with the annotation `config.linkerd.io/default-inbound-policy` as they join; the demo shows `deny` plus allow-lists.
+#  2. NO Linkerd CNI plugin. Each meshed pod has an init container with NET_ADMIN and NET_RAW that sets the traffic redirect.
+#     That is what the Pod Security level `baseline` forbids, and these namespaces ARE labelled baseline: app-dev, app-staging,
+#     app-prod, artifacts, ci, identity, sonarqube. So THEY CANNOT JOIN THE MESH YET. The fix is the CNI plugin, a DaemonSet
+#     that edits the CNI configuration on all 7 nodes. That is the one change here that can break pod networking everywhere,
+#     so it is a separate, gated step, not part of this one (docs/phase-5-hardening.md). The demo namespace has no Pod
+#     Security label, like backup-system, so it works today.
+#
+# Manual sync only, in order: clusters/homelab/platform/linkerd.yaml.
+
+# The identity the proxies trust and the service that signs them. The trust anchor and the issuer are issued by cert-manager
+# (extras/identity-certs.yaml): the chart is told they already exist, instead of generating or taking them as values.
+identity:
+  externalCA: true                     # the ConfigMap linkerd-identity-trust-roots is built by trust-manager
+  issuer:
+    scheme: kubernetes.io/tls          # the Secret linkerd-identity-issuer is issued by cert-manager
+    issuanceLifetime: 24h0m0s          # a pod's certificate lives a day; the proxy renews it by itself well before
+
+# The default would send an anonymous version-check and usage heartbeat to Linkerd's servers once a day.
+disableHeartBeat: true
+
+# One replica of each, not the chart's high-availability profile: that one needs three nodes' worth of anti-affinity and
+# several times the memory, for a single-host lab. The cost is real and said here: while a control-plane pod restarts, new
+# pods cannot be injected (the webhook fails open) and a proxy cannot refresh its certificate (it has hours of slack).
+controllerReplicas: 1
+
+webhookFailurePolicy: Ignore           # the default, kept explicit: a dead injector must not block pod creation
+
+# The webhooks' certificates come from cert-manager (extras/webhook-certs.yaml), and its CA injector fills the caBundle.
+proxyInjector:
+  externalSecret: true
+  injectCaFrom: linkerd/linkerd-proxy-injector
+profileValidator:
+  externalSecret: true
+  injectCaFrom: linkerd/linkerd-sp-validator
+policyValidator:
+  externalSecret: true
+  injectCaFrom: linkerd/linkerd-policy-validator
+
+proxy:
+  nativeSidecar: true                  # the proxy is a Kubernetes native sidecar (1.29+; this cluster is 1.34): starts first, stops last, and a Job can finish
+  defaultInboundPolicy: all-unauthenticated   # see decision 1
+  # Every injected proxy, in every meshed namespace. The Warn-only admission policies want both requests and limits.
+  resources:
+    cpu: { request: 10m, limit: 250m }
+    memory: { request: 32Mi, limit: 128Mi }
+
+# The control plane's own containers and their proxies.
+destinationResources:
+  cpu: { request: 25m, limit: 500m }
+  memory: { request: 64Mi, limit: 256Mi }
+destinationProxyResources:
+  cpu: { request: 10m, limit: 250m }
+  memory: { request: 32Mi, limit: 128Mi }
+spValidatorResources:
+  cpu: { request: 10m, limit: 250m }
+  memory: { request: 32Mi, limit: 128Mi }
+policyController:
+  resources:
+    cpu: { request: 25m, limit: 500m }
+    memory: { request: 64Mi, limit: 256Mi }
+identityResources:
+  cpu: { request: 10m, limit: 250m }
+  memory: { request: 32Mi, limit: 128Mi }
+identityProxyResources:
+  cpu: { request: 10m, limit: 250m }
+  memory: { request: 32Mi, limit: 128Mi }
+proxyInjectorResources:
+  cpu: { request: 10m, limit: 250m }
+  memory: { request: 32Mi, limit: 128Mi }
+proxyInjectorProxyResources:
+  cpu: { request: 10m, limit: 250m }
+  memory: { request: 32Mi, limit: 128Mi }

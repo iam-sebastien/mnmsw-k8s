@@ -1,16 +1,11 @@
 # Alloy: one log collector per node that reads the container log files and pushes them to Loki. Why files and not the
 # API server, why root inside the container, and why the RBAC is replaced: the header of platform/alloy/values.yaml.
 #
-# MANUAL SYNC, and it STARTS NOTHING: the DaemonSet's nodeSelector matches no node until a node is labelled
-# (`kubectl label node <name> lab.internal/log-shipper=true`). Pulling an image on all 7 nodes at once is the cold
-# start that took control-plane IO from 15% to 51% in 70 s (docs/roadmap.md, "Parked: Phase 3 observability").
-# Order, with the stop line in force (abort if /readyz fails twice in a row, or control-plane IO pressure avg10 stays
-# above 30% for about 40 s), AFTER Loki is Ready:
-#   1. sync this Application (the DaemonSet with 0 pods, its ConfigMap, Service, ServiceMonitor, and the ClusterRole
-#      in extras that can only read pods),
-#   2. label ONE worker, wait for its pod to be Ready and the control plane calm, check that its lines arrive in Loki,
-#   3. the other three workers, one at a time,
-#   4. the control planes last, one at a time (their static pods' logs are the ones you want in an incident).
+# MANUAL SYNC. One pod per node on all 7 nodes. It was rolled out on 2026-12-11 behind a node label
+# (`lab.internal/log-shipper=true`): the first sync started nothing, then one node at a time was labelled under the stop
+# line (abort if /readyz fails twice in a row), because pulling the image on all 7 nodes at once is the cold start that
+# took control-plane IO from 15% to 51% in 70 s (docs/roadmap.md, "Parked: Phase 3 observability"). The selector is
+# gone now (platform/alloy/values.yaml), so sync this only while every node already runs Alloy; see the header there.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

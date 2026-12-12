@@ -1,0 +1,184 @@
+# Velero UI (https://github.com/otwld/velero-ui, Apache-2.0, third-party; not made by the Velero project): a web page
+# over Velero's own objects. It lists backups, schedules, restores and storage locations, shows their logs, and can
+# create and delete them. It is the page for "what has been backed up and can I restore it", so it gets a homepage tile.
+#
+# WHY NOT THE UPSTREAM MANIFESTS AS THEY ARE (kubernetes/manifests at v0.12.0): they use the image tag `latest`,
+# have no requests or limits, no securityContext, a separate namespace, and a Role that can READ SECRETS in the Velero
+# namespace. The one Secret there is `velero-credentials`, the S3 key of the `velero` bucket. A page that can read it
+# does not need to. This file is the same set of objects, pinned and tightened:
+#   - image 0.12.0 by tag, non-root (the image's USER is the name `node`; the numeric 1000 is what lets the kubelet check it),
+#   - one namespace (backup-system, next to Velero), so one Role instead of two,
+#   - NO `secrets` and NO `configmaps` in the Role, and `velero.io` only inside backup-system (not cluster-wide).
+# If a feature of the page turns out to need one of those, it fails visibly and the decision is made then, not now.
+#
+# WHAT IT CAN DO TO THE CLUSTER, said plainly: creating a Restore here makes Velero (cluster-admin) write objects back
+# into any namespace. Whoever can log in to this page is, through Velero, as powerful as cluster-admin. That is why the
+# page is on the tailnet only (tailscale-ui.yaml), behind a login (the Secret `velero-ui-auth`), and why it has ONE local
+# account: federated login needs a client in the Keycloak realm, which was imported once and is not managed from git
+# (docs/phase-4-resilience.md, "Velero UI").
+#
+# Manual sync (clusters/homelab/platform/velero-ui.yaml), after `velero` itself is synced.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: velero-ui
+  namespace: backup-system
+  labels:
+    app.kubernetes.io/name: velero-ui
+    app.kubernetes.io/part-of: kubernetes-platform
+---
+# Inside backup-system only: Velero's objects (all verbs, so the page can create backups and restores), and the Velero
+# pod's status and log (to show why a backup failed).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: velero-ui
+  namespace: backup-system
+  labels:
+    app.kubernetes.io/name: velero-ui
+    app.kubernetes.io/part-of: kubernetes-platform
+rules:
+  - apiGroups: [velero.io]
+    resources: ["*"]
+    verbs: ["*"]
+  - apiGroups: [""]
+    resources: [pods, pods/status, pods/log]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: velero-ui
+  namespace: backup-system
+  labels:
+    app.kubernetes.io/name: velero-ui
+    app.kubernetes.io/part-of: kubernetes-platform
+subjects:
+  - kind: ServiceAccount
+    name: velero-ui
+    namespace: backup-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: velero-ui
+---
+# Cluster-wide, READ ONLY: the list of namespaces (to choose what a backup includes), the CSI snapshot objects (to show
+# a volume's snapshot), and the API server's health endpoints. Upstream also grants velero.io `*` cluster-wide; Velero's
+# objects here are namespaced, so the Role above already covers them.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: velero-ui
+  labels:
+    app.kubernetes.io/name: velero-ui
+    app.kubernetes.io/part-of: kubernetes-platform
+rules:
+  - nonResourceURLs: [/readyz, /healthz, /livez, /version]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, list]
+  - apiGroups: [snapshot.storage.k8s.io]
+    resources: [volumesnapshots, volumesnapshotcontents]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: velero-ui
+  labels:
+    app.kubernetes.io/name: velero-ui
+    app.kubernetes.io/part-of: kubernetes-platform
+subjects:
+  - kind: ServiceAccount
+    name: velero-ui
+    namespace: backup-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: velero-ui
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: velero-ui
+  namespace: backup-system
+  labels:
+    app.kubernetes.io/name: velero-ui
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: velero-ui
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: velero-ui
+  namespace: backup-system
+  labels:
+    app.kubernetes.io/name: velero-ui
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: velero-ui
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: velero-ui
+    spec:
+      serviceAccountName: velero-ui
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: velero-ui
+          image: docker.io/otwld/velero-ui:0.12.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            # The local administrator and the key that signs login sessions: the SealedSecret written by
+            # scripts/seal-velero-ui.sh. There are no default credentials; without these the page does not start.
+            - name: AUTH_SECRET_PASSPHRASE
+              valueFrom: { secretKeyRef: { name: velero-ui-auth, key: pass_phrase } }
+            - name: BASIC_AUTH_USERNAME
+              valueFrom: { secretKeyRef: { name: velero-ui-auth, key: username } }
+            - name: BASIC_AUTH_PASSWORD
+              valueFrom: { secretKeyRef: { name: velero-ui-auth, key: password } }
+            # Velero lives in backup-system here, not in the upstream default `velero`.
+            - name: VELERO_NAMESPACE
+              value: backup-system
+            - name: VELERO_UI_NAMESPACE
+              value: backup-system
+            - name: DEFAULT_TIMEZONE
+              value: UTC
+            - name: DEFAULT_TIME_FORMAT_24H
+              value: "true"
+          startupProbe:
+            httpGet: { path: /health/startup, port: http }
+            periodSeconds: 10
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet: { path: /health/ready, port: http }
+            periodSeconds: 15
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 25m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }

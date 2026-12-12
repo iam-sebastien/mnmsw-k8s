@@ -12,17 +12,17 @@
 # The cost is a read-only hostPath mount of /var/log/pods (not /var/log): the `logging` namespace is on the
 # admission policies' exempt list already, next to the other node agents (docs/phase-3-observability.md).
 #
-# STAGED ON PURPOSE. The nodeSelector below matches no node until a node is labelled, so syncing this Application
-# starts NOTHING. The 7 nodes share one HDD, and pulling an image on all of them at once is the kind of cold start
-# that took control-plane IO from 15% to 51% in 70 s the last time (docs/roadmap.md, "Parked: Phase 3
-# observability"). A person labels one node, waits until the control plane is calm, then the next:
-#   kubectl label node <name> lab.internal/log-shipper=true
-# Workers first, control planes last. A node that is rebuilt has to be labelled again; once all seven are done a PR
-# can drop the nodeSelector so new nodes ship logs by default.
+# EVERY NODE, no nodeSelector: one pod per node, control planes included (the toleration below). It was staged first, on
+# 2026-12-11, by a node label (`lab.internal/log-shipper=true`), one node at a time under the stop line, because the 7
+# nodes share one HDD and a 230 MB image pull on all of them at once is the kind of cold start that took control-plane
+# IO from 15% to 51% in 70 s (docs/roadmap.md, "Parked: Phase 3 observability"). Each node was labelled by hand, after
+# the control plane had been calm for ten minutes. This change removes the selector so a rebuilt or new node ships logs
+# by itself. The labels stay on the nodes and do nothing.
+# SYNC ORDER: the Application is manual-sync. Sync it only while every node already runs Alloy: the image is then cached
+# on each, and the DaemonSet restarts its pods one at a time without pulling anything. On a cluster where some node has
+# no Alloy yet, this sync starts all of those pulls at once, which is the thing the staging avoided.
 controller:
   type: daemonset
-  nodeSelector:
-    lab.internal/log-shipper: "true"
   # The control planes are tainted. Without this the DaemonSet skips them and the logs you want during an
   # incident (kube-apiserver, etcd, scheduler, controller-manager) would never reach Loki.
   tolerations:

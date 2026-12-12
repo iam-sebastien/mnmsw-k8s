@@ -16,8 +16,10 @@ resources:
   - ns-gitops-system.yaml
   - ns-identity.yaml
   - ns-kyverno.yaml
+  - ns-linkerd.yaml
   - ns-logging.yaml
   - logging-guardrails.yaml
+  - ns-mesh-demo.yaml
   - ns-metallb-system.yaml
   - ns-monitoring.yaml
   - monitoring-guardrails.yaml
