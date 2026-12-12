@@ -61,8 +61,6 @@ under `archive/` (removed on 2026-12-12, still in git history) was never what is
   contained demo credentials (`admin`/`admin`, `SomeSecurePassword`, `password1`, a docker-compose
   `POSTGRES_PASSWORD`). They are tutorial values, not live secrets, but never reuse them, and
   note that base64 in a Kubernetes Secret is encoding, not encryption.
-- `scripts/gitops.py` reads `GITHUB_TOKEN` from the environment. Keep it that way, use a
-  fine-grained token limited to this repo, and don't put it in a file in the repo.
 
 ## 2. Secrets policy for this repo
 

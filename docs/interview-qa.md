@@ -323,9 +323,10 @@ state lives outside git.
   connection is unencrypted inside the cluster, and `KeycloakRealmImport` only creates.
 - `--kubelet-insecure-tls` in metrics-server, and `insecureSkipVerify` for the kubelet scrape.
 - One-replica subnet-router Connector, and route auto-approval not configured.
-- The microservice delivery half (`services/`, `scripts/gitops.py`) is disabled. A comment in
-  `scripts/gitops.py` says it was adapted from an upstream tutorial repo, and the `archive/kustomize-study/`
-  folder (removed on 2026-12-12, still in git history) was learning material. Be upfront that Phases 1 to 3 are the platform work and that part is tutorial-derived.
+- The first microservice delivery half (a `gitops.py` promotion script, adapted from an upstream tutorial repo)
+  was removed on 2026-12-12; delivery now runs through `scripts/promote-image.sh`, which opens the pull request.
+  The `archive/kustomize-study/` folder (also removed, still in git history) was learning material. Be upfront
+  that Phases 1 to 3 are the platform work and that part is tutorial-derived.
 
 ### What I would do with a real budget, in order
 

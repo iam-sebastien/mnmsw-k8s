@@ -297,7 +297,6 @@ public, so old ciphertext is permanent. A leaked sealing key means rotating ever
 | Private CA root | `lab-ca-root` | A 10-year certificate re-signed with the **same** key (`rotationPolicy: Never`), so devices keep trusting it. Plan the renewal window for about December 2034. A real key rotation means re-trusting everywhere | 10 years | Live |
 | Leaf certificates | cert-manager | Automatic | Automatic | Live |
 | kubeadm certificates | Control-plane nodes | `kubeadm upgrade` or `kubeadm certs renew` | **One year** | Check expiry now |
-| GitHub token for `gitops.py` | Your environment | Fine-grained, repo-scoped, with an expiry | 90 days | Yours |
 
 **Drill that needs no Phase 3:** rotate the Argo CD OIDC client secret. Regenerate it in Keycloak, reseal
 the consumer, sync, then prove the new secret logs you in, the old one is refused, and the local `admin`

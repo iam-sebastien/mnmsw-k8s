@@ -18,7 +18,7 @@ kubeconfig-*
 !platform/sealed-secrets/pub-cert.pem
 *.age
 
-# Python (scripts/gitops.py)
+# Python (the helper scripts in scripts/)
 __pycache__/
 .venv/
 

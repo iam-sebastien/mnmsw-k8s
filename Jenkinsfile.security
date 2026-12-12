@@ -101,7 +101,7 @@ spec:
         checkout scm
         sh 'git log -1 --format="%h %an: %s"'
         container('trivy') {
-          // vuln: dependencies with a known fix (scripts/requirements.txt and the like). misconfig: the manifests,
+          // vuln: dependencies with a known fix (lockfiles and the like). misconfig: the manifests,
           // charts and Dockerfiles. license: the licences of those dependencies. Secrets are Gitleaks' job (the
           // other pipeline), so the secret scanner is off here. `.git` and the build output are not scanned.
           sh '''
