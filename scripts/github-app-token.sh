@@ -16,7 +16,7 @@
 #
 # Exit codes: 0 done, 2 bad usage or unreadable credentials, 1 GitHub refused (the message GitHub gave is printed, not the JWT).
 # Environment (for tests): GITHUB_API (default https://api.github.com).
-# Needs: bash, ruby (with its bundled openssl and json), curl: all in the ci-tools image.
+# Needs: bash, ruby (with its bundled openssl and json), curl: provided by mnmsw-api-spec's CI tools image.
 set -euo pipefail
 
 APP_DIR= OUT=

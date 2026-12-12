@@ -1,5 +1,5 @@
-# Reviewed false positives in the repository's HISTORY, found when the CI pipeline (Jenkinsfile,
-# images/ci-tools) began scanning every commit. The GitHub `secrets` job only scans the commits of a pull
+# Reviewed false positives in the repository's HISTORY, found when the former Jenkins CI pipeline scanned
+# every commit. The GitHub `secrets` job only scans the commits of a pull
 # request or push, so nothing had read the older ones. All 58 findings were reviewed one by one on
 # 2026-12-10 and none is a secret. Each line below is the exact fingerprint of one finding
 # (commit:file:rule:line; 57 lines cover the 58 findings, two being identical duplicates), so this file

@@ -6,7 +6,7 @@ title = "mnmsw-k8s"
 useDefault = true
 
 [allowlist]
-description = "SealedSecret ciphertext and the Jenkins plugin list are meant to be committed"
+description = "SealedSecret ciphertext is intended to be committed; the historical Jenkins plugin lock is exempt by path"
 # Why: the default `generic-api-key` rule reads a long base64 value under a key such as
 # `jenkins-admin-password:` as a leaked secret. In a *.sealed.yaml those values are RSA/AES
 # ciphertext that only the cluster's Sealed Secrets controller can decrypt.
@@ -21,7 +21,7 @@ description = "SealedSecret ciphertext and the Jenkins plugin list are meant to 
 # `credentials` in it followed by a random-looking version and reports it as an API key (it did on #41).
 # A line-shape regex was tried first and was too loose once the leading `- ` was dropped: `token:9f8e7d...`
 # would have been allowed in every file. So the exemption is by path. The file moved to mnmsw-api-spec on
-# 2026-12-12, but the exemption stays: the Jenkins job scans every commit, and the old ones hold the file.
+# 2026-12-12, but the exemption stays because old commits in this repository still contain the file.
 # scripts/validate.sh fails the PR if a file by that name ever comes back here, so nothing can hide under it.
 paths = ['''^images/jenkins-controller/plugins\.txt$''']
 regexTarget = "line"

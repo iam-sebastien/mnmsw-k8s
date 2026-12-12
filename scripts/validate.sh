@@ -89,24 +89,11 @@ else
 fi
 
 # 6. images/jenkins-controller moved to mnmsw-api-spec. .gitleaks.toml still exempts plugins.txt BY PATH, because old
-#    commits hold the file and the Jenkins job scans every commit. So nothing may be committed at that path again.
+#    commits hold the file and the former Jenkins job scanned repository history. So nothing may be committed at that path again.
 if [ -e images/jenkins-controller/plugins.txt ]; then
   note "FAIL jenkins plugins.txt is back in this repository (it is exempt from gitleaks by path, and it is built in mnmsw-api-spec)"; fail=1
 else
   note "ok   jenkins plugins.txt is not in this repository (the controller image is built in mnmsw-api-spec)"
-fi
-
-# 7. The Jenkinsfile must name the CI tools image whose tag is derived from images/ci-tools/Dockerfile: otherwise
-#    a tool bump is merged while the pipeline keeps asking for the old image.
-if want=$(scripts/ci-tools-image-tag.sh 2>&1); then
-  if grep -qF "ghcr.io/iam-sebastien/ci-tools:$want" Jenkinsfile; then
-    note "ok   ci-tools image tag in the Jenkinsfile matches images/ci-tools ($want)"
-  else
-    note "FAIL ci-tools image tag: the Jenkinsfile must use ghcr.io/iam-sebastien/ci-tools:$want"
-    note "       (run scripts/ci-tools-image-tag.sh after changing images/ci-tools/Dockerfile)"; fail=1
-  fi
-else
-  note "FAIL ci-tools image tag: $want"; fail=1
 fi
 
 [ "$fail" -eq 0 ] && note "ALL CHECKS PASSED" || note "CHECKS FAILED"

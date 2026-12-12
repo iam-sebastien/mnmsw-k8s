@@ -36,5 +36,5 @@ lab-ca.crt
 /.claude/worktrees/
 /.claude-flow/
 
-# Build output of scripts/package-manifests.sh (Jenkins builds it per commit; Nexus keeps it)
+# Local build output
 dist/

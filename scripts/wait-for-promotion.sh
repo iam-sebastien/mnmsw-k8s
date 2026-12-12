@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Wait until an environment of the sample app runs a given VERSION, which means: the promotion pull request was merged,
-# Argo CD synced it, and the new pod is serving. The delivery pipeline (mnmsw-sample-app's Jenkinsfile.deliver) runs this
+# Argo CD synced it, and the new pod is serving. The delivery pipeline (mnmsw-api-spec's Jenkinsfile.deliver) runs this
 # after scripts/promote-image.sh opened the pull request, then goes on to the next stage.
 #
 #   scripts/wait-for-promotion.sh --url http://mnmsw-sample-app.app-staging.svc.cluster.local:8080/ --version <tag> \
