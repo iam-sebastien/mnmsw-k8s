@@ -19,3 +19,4 @@ images:
 resources:
   - ../../base
   - ingress.yaml
+  - registry-pull.sealed.yaml

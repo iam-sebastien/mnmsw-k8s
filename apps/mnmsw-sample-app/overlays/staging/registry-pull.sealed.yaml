@@ -1,0 +1,16 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: registry-pull
+  namespace: app-staging
+spec:
+  encryptedData:
+    .dockerconfigjson: AgAepM/KqcqberQr5n8W+qgXPfNQAstkc11y9J1jJSK3GL03k70o0PvGdUmmA93sNQn444WCxQ7u2wF9Eurm+0yqNxcK04juWs1f2Hf9zg61YJFCTdKMcOoAa0ybm9BwQBsAHPFxbXtNca7OjW6EExH9X4qhncadnw42aK603AoGolP99SFJX9oWLHfC8Z2o+3jIuKCatRD9usl3OKG/PDgI6F6vAzX1w7WuWvOupyHWqledEC6kEKkEOok/sPcwwCQiBaK96NP0KPS6NzXtO2YQxzsQ3FFA85yRsuDu7nePBVvDFWp0L9StH1h3O+vw0oE42u+Xf9Q/dxH9gvIEvIkwThotCiCYv/rn/PCwnp0CH52WQMzhhRHRGH0z9/RkQTD4Y4sWtBFC57ts7qy8khzsCq9rCDnKPxEui9m/9sXJMOzt95FAjVGdkQURUhfWEpLFziE/Dq93nCitAYJiNNTv7LDu33FSuyd2ORl/63DkUaPhELPnlrVe9apkHxEJDFtETVUHXm/bGuNrFhqTAUoi0g3054cstxy7x9VrdnIgGoKXYYAGh6m1ipmleerf8U1dllDvA9fzNPgHCzbR9+ZXr7xzi3l5owJ8o+DywRbnypKbXo5Vrd711ldbOMoSEr1vHr/nRtzehDCR6OGDaH3yeN1Z7N6/v3h0Mp92ghksU4TvZeP6pXr+EGXMVrStSGwvQksFYH4jTJh65y/3mlpor3Vcro9+0C26LgX0X1MA8yLVP2c6FU4oRK6wdvXK5jhk3iPLbLrIVnOHQGVqD/c/yit3RFlTePN4kUwQHHu/Uq6P9iJ3L/lqYVc=
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: mnmsw-sample-app
+      name: registry-pull
+      namespace: app-staging
+    type: kubernetes.io/dockerconfigjson
