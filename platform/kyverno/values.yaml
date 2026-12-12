@@ -1,0 +1,72 @@
+# Kyverno: the policy engine for what native admission policy cannot do (mutate a pod, check an image's origin, later verify
+# its signature). It does NOT replace the six native policies in platform/admission-policies: those run inside the API server,
+# need no pod, and stay as they are. See docs/policy.md ("Kyverno, alongside the native policies").
+#
+# THIS IS THE SMALL INSTALL, on purpose. docs/policy.md parked Kyverno until the control-plane disks were SSD, for three costs:
+# four controllers, a steady stream of PolicyReport objects written to etcd, and a webhook that can block the API when it is
+# down. This file answers each, and every answer is a thing you can read below:
+#   1. ONE controller: the admission controller. Background, cleanup and reports controllers are off.
+#   2. NO reports: no PolicyReport, no EphemeralReport objects are written. The cost is real and said here: nothing scans
+#      what already exists, and an Audit result is an Event and a metric (`kyverno_policy_results_total`), not a browsable report.
+#   3. FAIL OPEN, for every policy, whatever the policy says: `forceFailurePolicyIgnore`. If Kyverno is down or slow, the
+#      API server lets the request through and the policy is silently NOT applied. That is the opposite of ingress-nginx's
+#      `failurePolicy: Fail`, which took every Ingress write down with it. The price is that "Kyverno is down" must be an alert,
+#      not a silence: platform/kyverno/extras/alerts.yaml.
+# Replicas: ONE (the chart's HA default is three). One host, one disk. While the pod restarts, nothing is checked.
+#
+# Manual sync (clusters/homelab/platform/kyverno.yaml). Order: the chart first, then read the webhook configurations it made,
+# then the policies (extras/policies.yaml), each on its own go-ahead.
+
+# The chart refuses (render-time check plus a pre-install Job) to install while old-style `kyverno.io` policies exist on the cluster,
+# because Kyverno 1.20 no longer runs them. None can exist here: Kyverno was never installed, so its CRDs never were. The check is
+# for upgrades from a cluster that had them; off, so the first sync has no hook Job that reads CRDs that are not there yet.
+upgrade:
+  legacyPolicyCheck:
+    enabled: false
+
+# CRDs: installed by the chart, which is what Argo CD syncs. The chart ships PolicyReport CRDs too; they stay empty.
+crds:
+  install: true
+
+features:
+  # Reports off, all of them. Needs the reports controller off below.
+  admissionReports:
+    enabled: false
+  aggregateReports:
+    enabled: false
+  policyReports:
+    enabled: false
+  validatingAdmissionPolicyReports:
+    enabled: false
+  backgroundScan:
+    enabled: false
+  # Kyverno can turn a ValidatingPolicy into a native ValidatingAdmissionPolicy. Off: this install makes exactly the objects
+  # in git, no generated ones next to the six native policies.
+  generateValidatingAdmissionPolicy:
+    enabled: false
+  # Fail open for every policy.
+  forceFailurePolicyIgnore:
+    enabled: true
+
+backgroundController:
+  enabled: false
+cleanupController:
+  enabled: false
+reportsController:
+  enabled: false
+
+admissionController:
+  replicas: 1
+  # A one-replica Deployment with a PodDisruptionBudget of minAvailable 1 blocks every node drain (Longhorn's did).
+  podDisruptionBudget:
+    enabled: false
+  initContainer:
+    resources:
+      requests: { cpu: 50m, memory: 64Mi }
+      limits: { cpu: 200m, memory: 192Mi }
+  container:
+    resources:
+      requests: { cpu: 100m, memory: 160Mi }
+      limits: { cpu: 500m, memory: 384Mi }
+  serviceMonitor:
+    enabled: true

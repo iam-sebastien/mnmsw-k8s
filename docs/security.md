@@ -76,7 +76,7 @@ Pick one mechanism and use it everywhere:
 |---|---|---|
 | **Sealed Secrets** (recommended to start) | `kubeseal` encrypts a Secret against the cluster's public key; the encrypted `SealedSecret` is safe in git; a controller decrypts it in-cluster | Single cluster, you want the least moving parts |
 | SOPS + age | Encrypt values in the YAML with an age key; Argo CD decrypts with a plugin (ksops / helm-secrets) | You want to read/diff encrypted files and don't mind plugin setup |
-| External Secrets Operator | Secrets live in Vault / 1Password / Bitwarden / a cloud store; the operator syncs them into the cluster | You already run, or want to learn, a secret store |
+| External Secrets Operator | Secrets live in Vault / 1Password / Bitwarden / a cloud store; the operator syncs them into the cluster | You already run, or want to learn, a secret store. **Vault is declared (section 5); the operator is not**, so nothing reads from it yet |
 
 Whatever you choose, **back up the decryption key** (Sealed Secrets controller key, or the age
 key) somewhere that is not this cluster. Losing it means every committed secret is unrecoverable.
@@ -106,3 +106,47 @@ These aren't repo problems, but they affect how safe the cluster is:
 - **Default StorageClass reclaim policy is `Delete`**: deleting a PVC deletes the data.
 - **Node versions are skewed** (v1.34.2 to v1.34.13 across the 7 nodes), so an upgrade rollout
   looks half-finished.
+
+## 5. Vault
+
+**Status: declared in git (`platform/vault`, Application `vault`, manual), nothing synced, nothing run.** Asked for by name.
+It does not replace Sealed Secrets: Sealed Secrets is how a secret gets *into git*; Vault is where a secret lives once
+something wants it fetched, rotated or audited. **Nothing consumes it yet**; the first consumer (External Secrets Operator or
+the Vault Secrets Operator) is a separate decision, and each brings a controller and CRDs of its own.
+
+**Shape:** one server pod, integrated Raft storage on a 2 Gi `longhorn-single` volume (opted in to the nightly Longhorn
+backup), **no injector and no CSI provider** (webhooks in front of every pod that wants a secret), UI over the **tailnet
+only** (`https://vault.<tailnet>.ts.net/ui/`, tile in the `Identity` group). The listener has no TLS: the hop from the Tailscale
+proxy pod to Vault is plain HTTP in the pod network, which a mesh (phase-5 section 10a) would close. Not done.
+
+**What this means in practice, said plainly.**
+- **Vault is sealed after every restart**, including every host restart (which cold-boots everything here). Sealed, it serves
+  nothing. There is **no auto-unseal**: that needs a cloud KMS or a second Vault. A human unseals it. The alert
+  `VaultNotUnsealed` fires after 10 minutes. The day something depends on Vault, a host restart is an outage until someone
+  unseals it. That is the cost of not having a KMS.
+- **The unseal keys and the root token cannot live in this cluster, and not in git.** They exist once, at `init`. If they are
+  lost, so is everything in Vault. If they are stolen, so is everything in Vault.
+- A restore of the Longhorn backup is **crash-consistent and has never been rehearsed**. Vault's own `raft snapshot` is the
+  proper backup; it needs a token with a policy, so it comes with the first consumer.
+- Vault's licence is source-available (BUSL), not OSI open source. OpenBao is the MPL fork, API-compatible, with a chart of
+  its own; the swap is a values change.
+
+**First start, once, by you (I do not run `init`: its output is the keys to everything):**
+
+```bash
+kubectl -n vault exec vault-0 -- vault operator init -key-shares=5 -key-threshold=3
+```
+
+Write the five unseal keys and the initial root token somewhere that is not this cluster, not git, not a chat (a password
+manager; ideally the five keys held in different places). Then unseal with any three of the keys, one command each, you are
+prompted for the key and it is not echoed:
+
+```bash
+kubectl -n vault exec -it vault-0 -- vault operator unseal
+```
+
+After that: sign in with the root token, create a named admin policy and a named login for yourself, and **revoke the root
+token** (`vault token revoke`); generate a new one only for a break-glass need. Turn on an audit device (`vault audit enable file
+file_path=stdout` writes the audit log to the pod's log stream, which Alloy ships to Loki). Every one of these is a manual step
+that the repo cannot do for you, and that is the point of a secrets store.
+

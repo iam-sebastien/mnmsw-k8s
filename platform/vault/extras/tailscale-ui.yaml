@@ -1,0 +1,28 @@
+# The tailnet link for Vault's UI, for its homepage tile: https://vault.<tailnet>.ts.net/ui/. A Tailscale Ingress, so the Tailscale
+# operator starts one proxy pod for it (namespace tailscale). TAILNET ONLY, not lab.internal: this is the secrets store; its login
+# page should not answer on the whole LAN. Vault's own login (token, later OIDC) is on top of this, not instead of it.
+# The backend is `vault-active`: the Service the chart makes for the leader, so it still points at the right pod after a
+# three-node Raft later.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: vault
+  namespace: vault
+  labels:
+    app.kubernetes.io/name: vault
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts:
+        - vault
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: vault-active
+                port:
+                  number: 8200

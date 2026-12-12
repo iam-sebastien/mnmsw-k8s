@@ -1,0 +1,129 @@
+# HashiCorp Vault: a central, audited secrets store with short-lived, per-client access. It is NOT a replacement for Sealed
+# Secrets (docs/security.md): Sealed Secrets is how a secret gets INTO git; Vault is where a secret lives once something
+# wants it dynamically or wants to be told who read it. Nothing consumes Vault yet; the first consumer is a decision for later
+# (External Secrets Operator or the Vault Secrets Operator, each a controller with a webhook or CRDs of its own).
+#
+# THE SHAPE, and each choice's reason:
+#   * ONE server pod, integrated Raft storage on a Longhorn volume. No Consul, no external database. Raft with a single voter
+#     is a real Raft log on one disk: same crash behaviour as a database, and the same limit (one host, one disk).
+#   * NO injector, NO CSI provider: both are webhooks or DaemonSets in front of every pod that wants a secret. The ingress-nginx
+#     admission webhook (failurePolicy: Fail) is why this cluster does not add those speculatively.
+#   * No TLS on the listener (`tls_disable`): the traffic is pod to Tailscale proxy inside the cluster, and the cluster has no
+#     enforcing CNI or mesh yet. The UI is reached over the tailnet (WireGuard) at https://vault.<tailnet>.ts.net, so nothing
+#     crosses the LAN in the clear. The leftover hop is the Tailscale proxy pod to Vault, in the cluster's pod network. Meshing
+#     this namespace with Linkerd (docs/phase-5-hardening.md 10a) closes that hop; it is not done.
+#   * The UI is tailnet only, not lab.internal: a login page for the secrets store should not be LAN-wide. Rule: every UI has a
+#     homepage tile (apps/homepage), and this one links to the tailnet name.
+#
+# VAULT IS SEALED AT EVERY START. Vault encrypts its storage with a key that exists only in memory after an operator unseals it
+# with key shares. After a pod restart or a host restart (which cold-boots everything here, see docs/roadmap.md) it is sealed,
+# serves nothing and says so in an alert (below). There is NO auto-unseal: that needs a cloud KMS or a second Vault, neither of
+# which exists. The unseal keys cannot live in this cluster, and not in git either. First-time setup and the unseal
+# routine, written out for the person who does it: docs/security.md ("Vault").
+#
+# Licence: Vault is source-available (HashiCorp's BUSL), not open source in the OSI sense; OpenBao is the MPL fork, API-compatible,
+# with its own chart. Asked for Vault, so Vault; the swap is a values change, not a redesign.
+#
+# Manual sync (clusters/homelab/platform/vault.yaml); the server then waits, sealed and uninitialised, for `vault operator init`.
+
+global:
+  enabled: true
+  tlsDisable: true           # see above: no listener TLS
+
+injector:
+  enabled: false
+csi:
+  enabled: false
+
+ui:
+  enabled: true              # the UI Service (vault-ui); the tailnet Ingress points at the active node (extras/tailscale-ui.yaml)
+
+server:
+  image:
+    repository: docker.io/hashicorp/vault
+    tag: "2.2.2"
+    pullPolicy: IfNotPresent
+  logLevel: info
+  # The StatefulSet is updated only when the pod is deleted by hand (the chart's default, kept explicit). A chart or image bump
+  # never restarts a running Vault by itself: you restart it yourself, then unseal it, in a window you chose.
+  updateStrategyType: OnDelete
+
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+
+  # restricted-level security context: non-root (the image's `vault` user is 100), no privilege escalation, no capabilities,
+  # the default seccomp profile. Needs `disable_mlock` (below): mlock is the one thing the image's setcap was for.
+  statefulSet:
+    securityContext:
+      pod:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      container:
+        allowPrivilegeEscalation: false
+        capabilities: { drop: [ALL] }
+
+  dataStorage:
+    enabled: true
+    size: 2Gi                # a Vault of a few hundred small secrets is megabytes; the rest is Raft's log and snapshots
+    storageClass: longhorn-single
+    labels:
+      # Opt in to Longhorn's nightly backup (platform/longhorn/extras/recurring-jobs.yaml): the copy goes to SeaweedFS,
+      # CRASH-CONSISTENT, restore never rehearsed. Vault's own `raft snapshot` is the better backup, and needs a token with a
+      # policy, so it waits for the first consumer.
+      recurring-job.longhorn.io/source: enabled
+      recurring-job.longhorn.io/nightly-backup: enabled
+
+  # "HA" mode with ONE replica and Raft: the only way the chart gives Raft storage plus the `vault-active` Service the Ingress
+  # needs, and the same object grows to three replicas later by changing `replicas`.
+  ha:
+    enabled: true
+    replicas: 1
+    raft:
+      enabled: true
+      setNodeId: true
+      config: |
+        ui = true
+        disable_mlock = true
+        listener "tcp" {
+          tls_disable = 1
+          address = "[::]:8200"
+          cluster_address = "[::]:8201"
+          # Prometheus reads /v1/sys/metrics without a token. A sealed Vault does not answer: no sample IS the alert.
+          telemetry {
+            unauthenticated_metrics_access = true
+          }
+        }
+        storage "raft" {
+          path = "/vault/data"
+        }
+        service_registration "kubernetes" {}
+        telemetry {
+          prometheus_retention_time = "30s"
+          disable_hostname = true
+        }
+    # A PodDisruptionBudget on a one-pod StatefulSet blocks every node drain (Longhorn's did).
+    disruptionBudget:
+      enabled: false
+
+serverTelemetry:
+  serviceMonitor:
+    enabled: true
+    interval: 30s
+  prometheusRules:
+    enabled: true
+    rules:
+      - alert: VaultNotUnsealed
+        # `vault_core_unsealed` is 1 only while Vault is unsealed. When it is sealed (or down, or not scraped) the expression has
+        # no 1 and `absent` returns 1. 10 minutes: a pod restart reads its volume from a shared disk, and an unseal is a human.
+        expr: absent(vault_core_unsealed == 1)
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Vault is sealed, down or not scraped: nothing can read a secret from it"
+          description: >-
+            After every restart Vault must be unsealed by hand (no auto-unseal here). docs/security.md, "Vault", has the
+            routine. Nothing consumes Vault yet, so today the cost is nothing; the day something does, this is that day's outage.

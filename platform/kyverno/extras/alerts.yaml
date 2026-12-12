@@ -1,0 +1,25 @@
+# Because Kyverno fails open (values.yaml), "Kyverno is down" means "policies are silently off". That has to page, not
+# pass unnoticed. kube-state-metrics' own series, not Kyverno's, so the alert works when Kyverno cannot report anything.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: kyverno-alerts
+  namespace: kyverno
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  groups:
+    - name: kyverno
+      rules:
+        - alert: KyvernoAdmissionControllerDown
+          expr: kube_deployment_status_replicas_available{namespace="kyverno", deployment="kyverno-admission-controller"} < 1
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: "Kyverno's admission controller has no ready pod: policies are NOT being applied"
+            description: >-
+              Kyverno is configured to fail open, so with no pod the API server lets every request through unchecked.
+              Nothing is blocked, and nothing is validated or mutated, until it is back. A node restart cold-boots it
+              from the shared disk, which can take several minutes.

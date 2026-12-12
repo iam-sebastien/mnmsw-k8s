@@ -159,6 +159,10 @@ resource (as I understand it, not measured here): more etcd traffic. What they a
 not: mutation (default security contexts), image signature verification, generate and cleanup rules.
 Revisit after SSD, if a concrete need exists. The webhook surface is already large enough.
 
+**Update 2026-12-12: asked for by name, so declared, not synced.** The install is the small one that answers the paragraph
+above: one controller, no report objects, every policy fails open, and an alert for the silent case. What it does, what it
+cannot do and what was not checked: [policy.md](policy.md#kyverno-alongside-the-native-policies-declared-2026-12-12-not-synced).
+
 **Value:** high (policy as code, admission control, the webhook-versus-in-process trade-off).
 **etcd:** small. **Webhook:** none for (a) to (c). **Now:** (a), (b) in warn mode, (c). **Wait:** (d).
 
@@ -396,10 +400,10 @@ change and every default-deny, until SSD and after items 3, 4 and 5 are done.
 
 | Tool | What it would give | Why it waits |
 |---|---|---|
-| Kyverno, Gatekeeper | Mutation, image-signature verification, generate rules | A webhook, and report objects in etcd (item 3) |
+| ~~Kyverno~~, Gatekeeper | Mutation, image-signature verification, generate rules | **Kyverno decided and declared, not synced** (item 3, policy.md). Gatekeeper still parked |
 | In-cluster scanners | A live CVE view | Image-pulling Jobs and large reports in etcd (item 2) |
 | Runtime security (Falco, Tetragon) | Detection of odd behaviour | Privileged DaemonSets and eBPF on a loaded control plane |
-| Vault, External Secrets Operator | Central secrets, automatic rotation | Stateful workloads and webhooks; Sealed Secrets fits one cluster |
+| ~~Vault~~, External Secrets Operator | Central secrets, automatic rotation | **Vault decided and declared, not synced** ([security.md](security.md#5-vault)): one pod, no injector, sealed after every restart. The operator that would make something USE it is still parked |
 | Service mesh | mTLS between pods | Everything, on every pod, on this disk |
 
 Each needs a stated problem it solves that nothing above solves, and the SSD.

@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# policies.yaml syncs LAST and on its own go-ahead (see clusters/homelab/platform/kyverno.yaml). Namespaces are set in the objects.
+resources:
+  - alerts.yaml
+  - policies.yaml

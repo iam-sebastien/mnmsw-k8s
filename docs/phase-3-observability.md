@@ -31,6 +31,7 @@ Not installed, on purpose: an object store (see below), an Elasticsearch/Kibana 
  logs      pod stdout --> container log FILES on the node (/var/log/pods)
                              <--tail-- Alloy (one per labelled node) --push--> Loki (one pod, a volume)
  traces    app --OTLP :4317/:4318--> Tempo (one pod, a volume)            (no app sends yet, see "Traces")
+           (declared, not synced: app --OTLP--> otel-collector --> Tempo / Loki OTLP / Prometheus scrape)
  you       browser --> grafana.lab.internal (Traefik, private CA) --> Grafana --reads--> Prometheus / Alertmanager / Loki / Tempo
                        login: Grafana --> keycloak.lab.internal (group -> role)
 ```
@@ -126,6 +127,17 @@ wiring, and why it is a separate decision and not part of deploying Tempo:
   its own PR and its own go-ahead.
 - Keycloak (`tracing-enabled`) and the Jenkins OpenTelemetry plugin are the other two candidates; both restart a
   service people sign in through.
+
+**The OpenTelemetry Collector (declared 2026-12-12, not synced, `platform/opentelemetry`).** One gateway pod in `tracing`
+that an application sends OTLP to (`otel-collector.tracing.svc`, :4317 gRPC or :4318 HTTP), and that forwards traces to
+Tempo, logs to Loki's OTLP endpoint and metrics to Prometheus (re-exposed on :8889 for a ServiceMonitor, because pushing
+needs a Prometheus restart). An SDK then knows one address; moving a backend, sampling or dropping an attribute is a change
+there, and the Kubernetes attributes (namespace, pod, Deployment) are added on the way. It does **not** replace Alloy, which
+stays the node agent that tails pod logs. **Not deployed, deliberately:** the OpenTelemetry *Operator*, whose pod-mutating
+webhook would sit in front of every pod creation to inject auto-instrumentation (nothing runs in `app-*` to instrument, and the
+ingress-nginx webhook is why this cluster is wary of that shape), and the span-metrics connector (more series on a Prometheus
+with 3 days on a shared disk; add it with the first real traffic). Nothing sends to it yet; **it is untested** until a
+throw-away job sends one trace, one log and one metric through it after the sync.
 
 Left out on purpose: **Tempo's metrics generator** (service graph and span metrics). It writes to Prometheus over
 remote write, which needs `enableRemoteWriteReceiver`, i.e. restarting Prometheus and its 3-day volume on the shared

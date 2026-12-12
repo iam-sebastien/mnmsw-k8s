@@ -263,7 +263,41 @@ This was written with no cluster access and no CEL engine, so:
   to warn (floating tags, missing limits, root images), but that is an expectation, not a finding.
 - **Argo CD's diff** should be clean thanks to `ServerSideDiff`, but I have not seen it.
 
-## Next: Kyverno
+## Kyverno, alongside the native policies (declared 2026-12-12, not synced)
+
+**Status: declared in git (`platform/kyverno`, Application `kyverno`, manual), nothing synced, nothing measured.** The gate
+written below ("once the disks are SSD") was set aside by a direct request. What changed is not the hardware but the
+install: it is the **small** one, built to answer each cost named at the top of this page.
+
+| Cost named above | What `platform/kyverno/values.yaml` does about it |
+|---|---|
+| Four controllers | **One**: the admission controller. Background, cleanup and reports controllers are off. One replica |
+| PolicyReports written to etcd | **No reports** at all (admission, aggregate, background-scan reports off). An Audit result is an Event and the metric `kyverno_policy_results_total` |
+| A webhook that can block the API | `forceFailurePolicyIgnore`: **every** policy fails open, whatever it says. Down means "not checked", never "blocked" |
+
+The price of each is the other half of the trade, and it is real: nothing **scans what already exists** (the manual
+sweep above is still the only way), there is **no browsable report**, and a dead Kyverno is silent, which is why
+`KyvernoAdmissionControllerDown` exists (`platform/kyverno/extras/alerts.yaml`).
+
+**The native policies stay.** The six above run inside the API server, with no pod; none is moved or duplicated. Kyverno
+carries what they cannot do, all scoped to `app-dev`, `app-staging`, `app-prod` (nothing runs there yet):
+
+| Policy (`platform/kyverno/extras/policies.yaml`) | Kind | Does |
+|---|---|---|
+| `require-app-labels` | ValidatingPolicy, Warn + Audit | a pod without `app.kubernetes.io/name` |
+| `restrict-image-registry` | ValidatingPolicy, Warn + Audit | an image not from `registry.lab.internal` (built, scanned and signed by the pipeline) |
+| `default-seccomp-runtime-default` | MutatingPolicy | fills `seccompProfile: RuntimeDefault` when a pod sets none; a pod that sets its own is untouched |
+
+**Kyverno 1.20 no longer runs the old `ClusterPolicy` kind**, so these are the new CEL-based `policies.kyverno.io` types,
+the same expression language as the native policies. **Not here, and why:** image *signature* verification, the thing
+Kyverno is best for. The pipeline signs with Cosign, but the public key (`platform/jenkins/cosign.pub`) does not exist until
+`scripts/seal-cosign-key.sh` has run; the policy that checks it is a next step, written once there is a key to put in it.
+
+**Not checked:** that the CEL in the three policies compiles (Kyverno compiles it when the policy is admitted; a mistake
+shows as `Ready: False`, so the policies sync last and the status is read straight away), that the generated webhook
+configurations are all `Ignore`, the memory of the pod, and what it costs the API server per request.
+
+### The original plan, for the record
 
 Move to Kyverno once the control-plane disks are on SSD or NVMe, the same gate as un-parking Phase 3
 (see the roadmap). It adds what native policy cannot do: **background scans** of resources that
