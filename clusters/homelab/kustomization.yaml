@@ -7,6 +7,6 @@ resources:
   - projects
   - platform
   - apps
-  # Per-environment microservices (users/payments). Disabled until you have your own images,
-  # a registry credential and Argo CD Image Updater (see docs/roadmap.md, "CI/CD").
-  # - services
+  # Per-environment services: one app-of-apps per environment. Each environment is switched on by its own line in
+  # clusters/homelab/services/kustomization.yaml, one at a time (docs/roadmap.md, item 3 of the CI/CD loop).
+  - services

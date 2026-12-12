@@ -13,7 +13,7 @@
 # Then run this script and give it that user and password. Nothing is echoed, and the password is never written to disk
 # unencrypted. Generate the password straight into the clipboard (`openssl rand -base64 32 | pbcopy`), do not print it.
 #
-# Usage: scripts/seal-registry-pull.sh [--env staging|prod] [--rotate]      (default environment: staging)
+# Usage: scripts/seal-registry-pull.sh [--env dev|staging|prod] [--rotate]      (default environment: staging)
 # Non-interactive (for testing): REGISTRY_PULL_USER and REGISTRY_PULL_PASSWORD in the environment.
 # Safe to re-run: an existing file is kept; `--rotate` replaces it (new password in Nexus first). The Application applies
 # it after the merge (automated sync); a running pod keeps its image, a new pull uses the new Secret.
@@ -31,12 +31,12 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --rotate) ROTATE=1; shift ;;
     --env)
-      [ $# -ge 2 ] || { echo "--env needs staging or prod" >&2; exit 2; }
+      [ $# -ge 2 ] || { echo "--env needs dev, staging or prod" >&2; exit 2; }
       ENV=$2; shift 2 ;;
-    *) echo "unknown argument: $1 (use --env staging|prod, --rotate)" >&2; exit 2 ;;
+    *) echo "unknown argument: $1 (use --env dev|staging|prod, --rotate)" >&2; exit 2 ;;
   esac
 done
-case "$ENV" in staging|prod) ;; *) echo "--env must be staging or prod (got: $ENV)" >&2; exit 2 ;; esac
+case "$ENV" in dev|staging|prod) ;; *) echo "--env must be dev, staging or prod (got: $ENV)" >&2; exit 2 ;; esac
 DIR=apps/mnmsw-sample-app/overlays/$ENV
 [ -d "$DIR" ] || { echo "no overlay $DIR yet" >&2; exit 1; }
 OUT=$DIR/registry-pull.sealed.yaml
