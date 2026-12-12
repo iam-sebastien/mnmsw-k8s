@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Print the image tag for images/ci-tools: <kubectl version>-<first 12 hex of sha256 over the Dockerfile>.
 #
-# Same idea as scripts/jenkins-image-tag.sh: the Jenkinsfile names the image BEFORE it exists, so the tag
-# is derived from the build input. It is known ahead of time, can never point at two different images, and
+# Same idea as scripts/jenkins-image-tag.sh in mnmsw-api-spec: the Jenkinsfile names the image BEFORE it
+# exists, so the tag is derived from the build input. It is known ahead of time, can never point at two different images, and
 # changes exactly when the Dockerfile (a tool version, a checksum, the base digest) changes. The CI
 # workflow computes it with this same script; scripts/validate.sh checks that the Jenkinsfile carries it.
 #

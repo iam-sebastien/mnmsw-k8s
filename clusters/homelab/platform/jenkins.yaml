@@ -23,8 +23,8 @@
 #      Keycloak is down, the form on https://jenkins.lab.internal/login with user `breakglass`
 #      (password: ci/jenkins-sso, key escape-hatch-password) is the way in.
 #
-# The plugins are baked into the controller image (images/jenkins-controller), built and pushed to
-# ghcr.io by .github/workflows/jenkins-image.yaml when a change to it reaches main. Before a sync:
+# The plugins are baked into the controller image (images/jenkins-controller in mnmsw-api-spec), built and
+# pushed to ghcr.io by that repository's .github/workflows/jenkins-image.yaml when a change reaches main. Before a sync:
 # that workflow run must be green for the tag in values.yaml, and the package must be public (no pull
 # secret), or the pod sits in ImagePullBackOff. The first pull fetches one plugin layer on top of the base
 # digest the workers already hold; watch it, and the JVM start after it, under the stop line. The earlier

@@ -28,11 +28,11 @@ apps/               Kustomize apps:   <app>/base + <app>/overlays/<env> (homepag
 services/envs/      one Application per environment for the sample app (dev, staging, prod)
 scripts/            validate.sh (the CI check), promote-image.sh and wait-for-promotion.sh (the
                     pipeline's deploy step), seal-*.sh (encrypt a secret for this cluster)
-images/             Dockerfiles of the CI tools image and the Jenkins controller image
+images/             Dockerfile of the CI tools image (the Jenkins controller image is built in mnmsw-api-spec)
 docs/               bootstrap, roadmap, security, rbac, upgrades, interview guide
 Jenkinsfile, Jenkinsfile.security
                     the CI of this repository itself (manifest checks; Trivy and SonarQube)
-.github/workflows/  the same manifest checks on GitHub, and the image builds
+.github/workflows/  the same manifest checks on GitHub, and the CI tools image build
 ```
 
 **The rule that ties it together:** a directory only gets deployed if an Application in
@@ -43,7 +43,7 @@ not deployed", so adding a file can never change the cluster by accident.
 
 | Repository | Holds | Does not hold |
 |---|---|---|
-| [mnmsw-api-spec](https://github.com/iam-sebastien/mnmsw-api-spec) | the app's source, tests and Dockerfile, and its two pipelines (`Jenkinsfile`, `Jenkinsfile.deliver`) | cluster manifests |
+| [mnmsw-api-spec](https://github.com/iam-sebastien/mnmsw-api-spec) | the app's source, tests and Dockerfile, its two pipelines (`Jenkinsfile`, `Jenkinsfile.deliver`), and the build of the Jenkins controller image (`images/jenkins-controller`) | cluster manifests |
 | **mnmsw-k8s** (this one) | what the cluster should run: Argo CD Applications, Helm values, Kustomize overlays, sealed secrets, and the scripts that edit and check them | application source |
 | [mnmsw-infra](https://github.com/iam-sebastien/mnmsw-infra) | Terraform for the layer under the cluster | cluster manifests, application source |
 

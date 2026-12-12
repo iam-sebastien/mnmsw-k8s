@@ -77,30 +77,27 @@ else
   note "FAIL projects ruby is required for the AppProject check"; fail=1
 fi
 
-# 5. The Jenkins controller image tag in values.yaml must be the one derived from what the image is built
-#    from (images/jenkins-controller: Dockerfile + plugins.txt). Otherwise a plugin change would be merged
-#    while the cluster keeps asking for an image that does not contain it (or does not exist yet).
-if want=$(scripts/jenkins-image-tag.sh 2>&1); then
-  if grep -qF "tag: \"$want\"" platform/jenkins/values.yaml; then
-    note "ok   jenkins image tag in values.yaml matches images/jenkins-controller ($want)"
-  else
-    note "FAIL jenkins image tag: platform/jenkins/values.yaml must have controller.image.tag \"$want\""
-    note "       (run scripts/jenkins-image-tag.sh after changing the Dockerfile or plugins.txt)"; fail=1
-  fi
+# 5. The Jenkins controller image tag in values.yaml must be well formed: <jenkins version>-<12 hex>, the tag that
+#    scripts/jenkins-image-tag.sh prints in mnmsw-api-spec, where the image is built. That an image exists under
+#    this tag is NOT checked here: publish it first (merge there, wait for the workflow), then change the tag,
+#    then sync. Until it exists the pod would sit in ImagePullBackOff.
+if grep -A1 'repository: iam-sebastien/jenkins-controller' platform/jenkins/values.yaml | grep -qE 'tag: "[0-9]+(\.[0-9]+)+-[0-9a-f]{12}"'; then
+  note "ok   jenkins image tag in values.yaml is well formed ($(grep -A1 'repository: iam-sebastien/jenkins-controller' platform/jenkins/values.yaml | grep -oE '"[^"]+"' | head -1 | tr -d '"'))"
 else
-  note "FAIL jenkins image tag: $want"; fail=1
+  note "FAIL jenkins image tag: platform/jenkins/values.yaml needs controller.image.tag \"<jenkins version>-<12 hex>\" right after the repository line"
+  note "       (the tag is printed by scripts/jenkins-image-tag.sh in mnmsw-api-spec)"; fail=1
 fi
 
-# 6. images/jenkins-controller/plugins.txt is exempt from gitleaks BY PATH (.gitleaks.toml), so it may hold
-#    nothing but `name:version` plugin pins. Any other line, such as a credential, fails the PR here.
-if bad=$(grep -nvE '^[a-z][a-z0-9-]*:[0-9][A-Za-z0-9._-]*$' images/jenkins-controller/plugins.txt); then
-  note "FAIL jenkins plugins.txt has lines that are not plugin pins (it is exempt from gitleaks):"; sed 's/^/       /' <<<"$bad"; fail=1
+# 6. images/jenkins-controller moved to mnmsw-api-spec. .gitleaks.toml still exempts plugins.txt BY PATH, because old
+#    commits hold the file and the Jenkins job scans every commit. So nothing may be committed at that path again.
+if [ -e images/jenkins-controller/plugins.txt ]; then
+  note "FAIL jenkins plugins.txt is back in this repository (it is exempt from gitleaks by path, and it is built in mnmsw-api-spec)"; fail=1
 else
-  note "ok   jenkins plugins.txt every line is a name:version plugin pin ($(wc -l < images/jenkins-controller/plugins.txt | tr -d ' ') plugins)"
+  note "ok   jenkins plugins.txt is not in this repository (the controller image is built in mnmsw-api-spec)"
 fi
 
-# 7. The Jenkinsfile must name the CI tools image whose tag is derived from images/ci-tools/Dockerfile, for the
-#    same reason as check 5: otherwise a tool bump is merged while the pipeline keeps asking for the old image.
+# 7. The Jenkinsfile must name the CI tools image whose tag is derived from images/ci-tools/Dockerfile: otherwise
+#    a tool bump is merged while the pipeline keeps asking for the old image.
 if want=$(scripts/ci-tools-image-tag.sh 2>&1); then
   if grep -qF "ghcr.io/iam-sebastien/ci-tools:$want" Jenkinsfile; then
     note "ok   ci-tools image tag in the Jenkinsfile matches images/ci-tools ($want)"
