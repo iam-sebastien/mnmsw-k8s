@@ -306,7 +306,7 @@ script. To switch it on you need:
 - **Automated tag bumps.** The Argo CD Image Updater annotations in `services/envs/*` are the
   older annotation style; check the current Image Updater docs, as newer releases moved to
   CRD-based config. Renovate or a GitHub Action that opens tag-bump PRs also fits the existing
-  `scripts/gitops.py` promotion flow well.
+  `scripts/promote-image.sh` promotion flow well.
 - **Fix the charts first** (not touched in this pass; Helm isn't installed here so I couldn't
   render them): the default `ingress` host `users.local` collides across environments,
   `pullPolicy: Always`, empty `securityContext`, and a 500m CPU request on a 128Mi workload.

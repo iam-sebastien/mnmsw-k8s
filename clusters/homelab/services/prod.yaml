@@ -17,7 +17,7 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: gitops-system
-  # Production changes only arrive via a reviewed PR to main (scripts/gitops.py `push` opens
+  # Production changes only arrive via a reviewed PR to main (scripts/promote-image.sh opens
   # one), so there is no human sync step - but also no prune, ever, from this level.
   syncPolicy:
     automated:
