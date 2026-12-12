@@ -52,13 +52,13 @@ ReplicaSets that held it are deleted.
 
 **Left for you:** adding `autoApprovers` for `tag:k8s` to the tailnet policy so a recreated
 Connector needs no approval click (the repo does not manage the policy file), and enabling
-`automated` sync on the Argo CD Application once its first diff is empty. The copy in
-`archive/legacy-resources/tailscale-subnet-router/` is **not** what is deployed.
+`automated` sync on the Argo CD Application once its first diff is empty. An older copy that sat
+under `archive/` (removed on 2026-12-12, still in git history) was never what is deployed.
 
 ### Other credential-looking material
 
-- `archive/kustomize-study/**` and `archive/legacy-resources/keycloak-service/**` contain demo
-  credentials (`admin`/`admin`, `SomeSecurePassword`, `password1`, a docker-compose
+- The old tutorial material that sat under `archive/` (removed on 2026-12-12, still in git history)
+  contained demo credentials (`admin`/`admin`, `SomeSecurePassword`, `password1`, a docker-compose
   `POSTGRES_PASSWORD`). They are tutorial values, not live secrets, but never reuse them, and
   note that base64 in a Kubernetes Secret is encoding, not encryption.
 - `scripts/gitops.py` reads `GITHUB_TOKEN` from the environment. Keep it that way, use a
