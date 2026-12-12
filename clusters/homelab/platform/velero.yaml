@@ -1,0 +1,43 @@
+# Velero (wave 5): backs up Kubernetes objects to the in-cluster SeaweedFS bucket `velero`, and orchestrates
+# volume backups through Longhorn (CSI snapshots of type `bak`). Why it is built this way, what it protects and
+# what it does not: platform/velero/values.yaml and docs/phase-4-resilience.md.
+#
+# Three sources, like seaweedfs: the chart, this repo's values, and `extras` (the sealed S3 credentials and the
+# two backup Schedules). The chart's own CRDs are applied by Argo CD from the chart (upgradeCRDs is off).
+#
+# MANUAL sync, in this order, each step checked before the next (the exact commands are in the PR that adds it):
+#   1. seaweedfs first: the `velero` bucket and the Velero S3 identity must exist (and the gateway must have
+#      been restarted to read the new identities),
+#   2. snapshot-controller, so the VolumeSnapshot CRDs and the class exist,
+#   3. this Application, filtered to the CRDs + Deployment first, then the BackupStorageLocation must read
+#      `Available`, and only then the Schedules (a Schedule with nowhere to write only produces failures).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: velero
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://vmware-tanzu.github.io/helm-charts
+      chart: velero
+      targetRevision: 12.2.4
+      helm:
+        valueFiles:
+          - $values/platform/velero/values.yaml
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+      targetRevision: main
+      path: platform/velero/extras
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: backup-system
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true
