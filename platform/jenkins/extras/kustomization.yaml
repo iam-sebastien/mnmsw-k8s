@@ -18,3 +18,4 @@ resources:
   - jenkins-sso.sealed.yaml
   - nexus-deployer.sealed.yaml
   - slack-ci.sealed.yaml
+  - github-app.sealed.yaml
