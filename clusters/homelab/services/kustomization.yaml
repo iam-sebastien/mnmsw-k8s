@@ -1,9 +1,13 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# Not yet referenced from clusters/homelab/kustomization.yaml (disabled).
-# Enable one environment at a time, dev first.
+# One app-of-apps per environment, enabled one at a time, each by its own pull request: a merged line here is a deploy,
+# because the root Application syncs by itself. An environment that is commented out stays "available, not deployed".
+#   dev      Not enabled. Its only Application is the old `users` chart (a Docker Hub image from an earlier project) and
+#            the sample app has no dev overlay. See docs/roadmap.md for why, and what a dev would take.
+#   staging  Where the delivery pipeline deploys first (mnmsw-sample-app).
+#   prod     Only ever receives a digest that staging already runs. Switched on by its own pull request, after staging.
 resources:
-  - dev.yaml
+  # - dev.yaml
   - staging.yaml
-  - prod.yaml
+  # - prod.yaml
