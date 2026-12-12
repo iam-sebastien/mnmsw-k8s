@@ -14,10 +14,13 @@
 #     "push failed" message, not silently.
 #   Copy it to the clipboard and run this script (it asks for it without echoing).
 #
-# WHAT THIS TOKEN CAN DO, honestly: Contents write means it can push to ANY branch of that repository, `main` included,
-# unless main is protected, and main is NOT protected today. The pipeline only pushes new `promote/*` branches (the
-# script it runs refuses anything else) and never merges. If you want the token unable to bypass review, protect `main`
-# (Settings, Branches: require a pull request before merging); a person merges, so nothing in this flow needs more.
+# WHAT THIS TOKEN CAN DO, honestly: Contents write means it can push to ANY branch of that repository. `main` is protected
+# (a pull request is required, administrators included, with the `manifests` and `secrets` checks passing, and no force
+# pushes), so it cannot push there directly. But the token acts as its OWNER: it can still open a pull request and merge it
+# itself through the API once those two checks pass, because nothing requires a second person's review (a sole owner cannot
+# approve their own pull requests). The pipeline only pushes new `promote/*` branches (the script it runs refuses anything
+# else) and never merges. A token that could not merge its own pull request needs its own identity, such as a GitHub App
+# whose pull requests you approve; that is not set up. Expire the token (90 days) and revoke it on GitHub if it leaks.
 #
 # Non-interactive (for testing): GITHUB_PROMOTE_TOKEN in the environment.
 # Safe to re-run: an existing file is kept; `--rotate` replaces it (new token on GitHub first, then here, commit, merge,
