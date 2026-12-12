@@ -486,9 +486,9 @@ script. To switch it on you need:
      20 Gi volume needs a cleanup policy. The order of the first runs: `UP_TO=test`, then `build` (without the login, to
      prove the Dockerfile), then the login is sealed and `build` again, then `scan`, then the key is sealed and `sign`;
      one at a time, with the control plane calm for ten minutes in between.
-  3. Staging deploy and OWASP ZAP against it. The environments are in git and not enabled (`apps/mnmsw-sample-app`, a
-     Kustomize base plus an overlay per environment, and `services/envs/{staging,prod}/mnmsw-sample-app`); each overlay's
-     image digest is a placeholder until a first signed image exists. Promotion is a one-line change in git
+  3. Staging deploy and OWASP ZAP against it. The environments are in git (`apps/mnmsw-sample-app`, a
+     Kustomize base plus an overlay per environment, and `services/envs/{staging,prod}/mnmsw-sample-app`) and are enabled
+     one at a time (below); each overlay's image digest is a placeholder until a first signed image exists. Promotion is a one-line change in git
      (`scripts/promote-image.sh`: rewrites the digest, refuses prod unless staging already runs it, opens a pull request
      from a `promote/*` branch), and `scripts/wait-for-promotion.sh` waits until the service answers with the new
      version. ZAP is the baseline (passive) scan, in the pipeline below. Written, tested against stubs, never run.
@@ -512,7 +512,11 @@ script. To switch it on you need:
   Every new tool image is a cold pull on the shared HDD, so each is introduced alone, after the previous one has
   been calm for ten minutes.
 
-Enable `clusters/homelab/services` one environment at a time, dev first.
+Environments are enabled one at a time, each by its own pull request, in `clusters/homelab/services/kustomization.yaml`:
+staging first, then prod (a merged line is a deploy: the root Application syncs by itself). Until the first signed image is
+promoted, the sample app's pod stays Pending: its digest is a placeholder and no node carries `lab.internal/registry-ready`,
+so nothing is pulled. `dev` is not enabled: its only Application is the old `users` chart (Docker Hub image, nginx ingress)
+and the sample app has no dev overlay.
 
 ### 7. Policy as code and real network isolation
 - **Kyverno** (or built-in ValidatingAdmissionPolicy), starting in *audit* mode: block `:latest`,
