@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Point one environment of the sample app at one image DIGEST, and (with --open-pr) propose that as a pull request.
 #
-# The delivery pipeline of mnmsw-sample-app (its Jenkinsfile.deliver) runs this on an agent pod, in a fresh clone of this
+# The delivery pipeline of mnmsw-api-spec (its Jenkinsfile.deliver) runs this on an agent pod, in a fresh clone of this
 # repository. Promotion is a one-line change in git: the `digest:` under `images:` in
 # apps/mnmsw-sample-app/overlays/<env>/kustomization.yaml. Argo CD applies it once the pull request is merged, so the
 # merge is the approval and git keeps the history (and the rollback: put the previous digest back).
@@ -26,7 +26,7 @@
 # Environment (for tests): GITHUB_API (default https://api.github.com), GITHUB_REPO (default iam-sebastien/mnmsw-k8s),
 # PROMOTE_BASE (the branch the PR targets, default main).
 #
-# Needs: bash, awk, git, and for --open-pr curl and ruby (all in the ci-tools image).
+# Needs: bash, awk, git, and for --open-pr curl and ruby (provided by mnmsw-api-spec's CI tools image).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

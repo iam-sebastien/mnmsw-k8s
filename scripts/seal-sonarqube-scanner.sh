@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# Seal the token the Jenkins SonarQube scan uses to publish its analysis:
+# Seal the project token used by the mnmsw-api-spec Jenkins pipeline to publish SonarQube analysis:
 #
 #   ci/sonarqube-scanner -> platform/jenkins/extras/sonarqube-scanner.sealed.yaml
-#       key token: a SonarQube analysis token. The scan pod of Jenkinsfile.security mounts it at
-#       /run/sonarqube-scanner, OPTIONALLY: until this Secret exists the SonarQube stage says it skips.
+#       key token: a SonarQube analysis token. The scan pod mounts it at /run/sonarqube-scanner.
 #
 #   With `--project KEY` the Secret is named after the project instead, one per project:
 #   ci/sonarqube-scanner-KEY -> platform/jenkins/extras/sonarqube-scanner-KEY.sealed.yaml. A Project Analysis Token is
@@ -12,8 +11,7 @@
 #       scripts/seal-sonarqube-scanner.sh --project mnmsw-sample-app
 #
 # First, in SonarQube (https://sonarqube.lab.internal, as an administrator), by hand:
-#   1. Projects, Create project, Manually: project key `mnmsw-k8s` (it must match sonar-project.properties; for the
-#      sample app the key is `mnmsw-sample-app`),
+#   1. Projects, Create project, Manually: project key for the application (currently `mnmsw-sample-app`),
 #      display name anything, main branch `main`. New code: "Previous version" is fine to start with.
 #   2. On that project: Project Settings, or My Account, Security, "Generate token": type "Project Analysis Token",
 #      the project above, a name like `jenkins`, an expiry you will remember. Copy it once; SonarQube shows it once.

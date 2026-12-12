@@ -1,5 +1,5 @@
-# Guardrails for the `ci` namespace, where Jenkins starts one pod per build and runs whatever a
-# Jenkinsfile asks for. Without them a runaway or malicious pipeline could request every CPU and byte of
+# Guardrails for the `ci` namespace, where Jenkins starts one pod per build from pipeline definitions
+# maintained in mnmsw-api-spec. Without them a runaway or malicious pipeline could request every CPU and byte of
 # memory on the workers and starve Keycloak, Argo CD and the control plane's neighbours. Both objects are
 # namespace-scoped and change nothing about pods that already run.
 #

@@ -73,19 +73,19 @@ The full plan is five phases, each on its own branch and PR (you merge, Argo CD 
    Ingresses for them (`platform/kube-prometheus-stack/extras/tailscale-ui.yaml`) and a "Monitoring" group of
    homepage tiles are in git and NOT synced; they stay off `lab.internal` because neither UI has a login and
    Alertmanager's lets anyone silence alerts. The tile links carry the tailnet name, as the Longhorn link already does.
-   **Slack, four channels, one webhook each** (all in git and sealed, all LIVE since 2026-12-11: Argo CD and
-   Jenkins first, Alertmanager when monitoring was synced): alerts-critical and alerts
+   **Slack, three retained channels, one webhook each:** alerts-critical and alerts
    (Alertmanager; every alert carries a `team` label, which picks who is pinged: `@here` until a Slack user group
-   or person is put in `slack.mention.devops`), ci (Jenkins build results: failed with the stage, green again,
-   passed, unstable, aborted; `Jenkinsfile` `post` and `scripts/notify-slack.sh`, no Jenkins plugin, the Secret
-   `ci/slack-ci` is optional like `nexus-deployer`) and deploys (Argo CD: deployed and Healthy within the hour,
+   or person is put in `slack.mention.devops`) and deploys (Argo CD: deployed and Healthy within the hour,
    sync failed, health Degraded; `platform/argocd-config/notifications/`). `scripts/seal-slack-webhooks.sh` seals the
-   four URLs into three SealedSecrets, and one channel for everything works too.
+   three URLs into three SealedSecrets, and one channel for everything works too. The former Jenkins `ci` webhook
+   and Secret are removed from desired state in this working-tree migration, which has not been synced; check
+   Jenkins consumers before manually deleting any live Secret.
    **Tested offline, before syncing:** every Argo CD template and trigger against the live applications with
    `argocd admin notifications` into a local stub (the JSON stays valid when a message has quotes, newlines or
    `<!channel>`); the Jenkins script against a stub (five cases, the build result is never affected, the URL never
    appears in its output); the sealing script with fake URLs, including through a terminal.
-   **Synced on 2026-12-11, one object at a time, `/readyz` ok at each step:** `ci/slack-ci` (10:23 UTC, 5 s, the
+   **Synced on 2026-12-11, one object at a time, `/readyz` ok at each step:** the then-current `ci/slack-ci`
+   (10:23 UTC, 5 s, the
    Jenkins controller untouched, 0 restarts), then `argocd-notifications-secret` and `argocd-notifications-cm`
    (10:30 and 10:31 UTC). The Sealed Secrets controller (0.41.2) took over Argo CD's existing, empty
    `argocd-notifications-secret` after a `managed` and `patch` annotation on it: the new key was added and the
@@ -96,15 +96,15 @@ The full plan is five phases, each on its own branch and PR (you merge, Argo CD 
    **Finding: the notifications controller writes the complete webhook URL into its own pod log on every send** (a
    debug line of its HTTP client; `--loglevel` does not hide it; 5 lines the first time). Nothing ships logs today,
    so the URL is readable by whoever can read pod logs in `gitops-system`. If logs are ever collected or shared,
-   rotate that webhook first (`scripts/seal-slack-webhooks.sh --rotate` re-seals all three files). The Jenkins
-   script does not have this problem: curl reads the URL from a file.
+   rotate that webhook first (`scripts/seal-slack-webhooks.sh --rotate` re-seals all three files). Historically,
+   the Jenkins notifier read its URL from a file rather than printing it; that notifier has been removed from this repo.
    **A choice that departs from the earlier advice** ([phase-5-hardening.md](phase-5-hardening.md), item 4: "do
    not subscribe to `on-sync-succeeded`"): `on-deployed` announces every sync that ends Healthy, because deploy
    notifications were asked for. Every automated application announces on each of its syncs, so a mass sync (an
    Argo CD upgrade, a repository-wide change) is a burst of messages; the one-hour guard only stops the burst when
    the configuration is first loaded. To quiet it, remove `on-deployed` from `notifications/subscriptions`.
-   **Still never run:** the `Jenkinsfile` `post` block (the next build shows it; a syntax error would appear as a
-   failed run). **Alertmanager, tested at 11:34 UTC with one clearly labelled test alert of each severity** sent to
+   **Historical:** the former K8s-repository `Jenkinsfile` `post` block was never run before that pipeline was
+   removed from this repo. **Alertmanager, tested at 11:34 UTC with one clearly labelled test alert of each severity** sent to
    its API: the warning one routed to `slack-warning` and the critical one to `slack-critical`; Alertmanager's own
    counters say 2 sent, 0 failed (Slack's webhook answers 200 only for what it can post), the critical one 11 s
    after it was sent and the warning one about 20 s, as the routes' `group_wait` says. How the messages look in the
@@ -322,7 +322,14 @@ script. To switch it on you need:
   discovery document and Keycloak answers `invalid_scope` for the ones the client lacks, so the config now
   pins `scopesOverride: "openid profile email"`. A user also has to exist in Keycloak and be in
   `jenkins-admins`; until then the `breakglass` login is the way in. The order of steps is in
-  `clusters/homelab/platform/jenkins.yaml`. A `smoke-test` job is declared as code (Job DSL plugin, JCasC
+  `clusters/homelab/platform/jenkins.yaml`. **CI ownership migration (working tree only, not synced):** this repo
+  keeps the Jenkins controller, namespace guardrails, and a small seed-job bootstrap. The application jobs,
+  seed pipeline, and CI tools image are being moved to `mnmsw-api-spec`; the old K8s CI/security jobs and
+  manifest-publishing scripts are being removed. Merge and publish the API-repo image first, then sync this
+  Jenkins Application, run the seed job, and verify the replacement jobs before manually retiring persisted old
+  jobs or removing live Secrets. The following job and artifact-publishing details record the pre-migration
+  state through 2026-12-11; no live-cluster state was queried for this change.
+  A `smoke-test` job is declared as code (Job DSL plugin, JCasC
   `jobs:`), so it survives losing the home volume (which has a nightly backup, first run on 2026-12-10); it starts one agent pod, runs
   three steps and deletes the pod, and ran green on 2026-12-10 (first run: agent pod up in about a minute, mostly the image pull, connected
   and deleted afterwards), so SSO and the whole agent path are proven. The `ci` namespace has a
@@ -422,12 +429,13 @@ script. To switch it on you need:
   local accounts, with anonymous access off. Not done yet: a look at what the Community Build covers (branch and
   pull-request analysis, which of this repository's languages).
 
-  **DevSecOps pipeline, the agreed order (started 2026-12-11).** Target stages: Gitleaks, SonarQube (SAST), Trivy
-  (dependencies and licences), automated tests, Docker build, Trivy (image), Cosign + SBOM, deploy to staging,
-  OWASP ZAP (DAST), approval, promotion through Argo CD. Today Gitleaks and Argo CD exist; the rest is built in this
-  order, each step its own PR that changes nothing in the cluster until it is synced or run by hand:
-  1. **Trivy and the SonarQube scanner on this repository: IN GIT, NOT RUN.** A separate Jenkins job
-     `mnmsw-k8s-security` (`Jenkinsfile.security`, defined in `platform/jenkins/values.yaml`), manual only, one pod
+  **DevSecOps pipeline, updated 2026-12-12.** Intended stages: Gitleaks, SonarQube (SAST), Trivy (dependencies and
+  licences), automated tests, Docker build, Trivy (image), Cosign + SBOM, deploy to staging, OWASP ZAP (DAST),
+  approval, promotion through Argo CD. Application pipelines and their job definitions are maintained in
+  `mnmsw-api-spec`; this working-tree migration is not published or synced, and no new Jenkins job has been verified.
+  The following implementation details are historical notes from before the repository split:
+  1. **Retired K8s-repository scanner job:** `mnmsw-k8s-security` (`Jenkinsfile.security`, removed from this repo),
+     manual only, one pod
      per scanner (Trivy 0.77.0; SonarScanner 12.5, an image of about 400 MB) so the two big pulls are done one at a
      time under the stop line. REPORT-ONLY: Trivy exits 0 and SonarQube does not wait for its quality gate (the default
      gate asks for 80% coverage on new code, which this repository cannot give). The SonarQube stage skips until a
@@ -436,18 +444,19 @@ script. To switch it on you need:
      docs for the pinned release, and the first run is the test. Then: a nightly trigger, `TRIVY_EXIT_CODE=1` with a
      `.trivyignore`, a quality gate the repository can meet, Slack on failure.
   2. Build, image scan, SBOM and Cosign. **The source is `mnmsw-api-spec`** (public,
-     `github.com/iam-sebastien/mnmsw-api-spec`, created 2026-12-11 as `mnmsw-sample-app`, renamed 2026-12-12): an
-     older repository of the same name under another account is not visible to this account, and the deployed
-     `sebastine/*` images have no source here, so there was nothing to build. It is a small
+     `github.com/iam-sebastien/mnmsw-api-spec`): an older repository of the same name under another account is not
+     visible to this account, and the deployed `sebastine/*` images have no source here, so there was nothing to
+     build. It is a small
      standard-library Python service with 11 unit tests and a Dockerfile pinned by digest. **Registry: Nexus** (decided
      2026-12-11, over ghcr). SYNCED 2026-12-11 18:53 UTC, only the `registry` port of the Nexus Service and the Ingress
      `registry.lab.internal`, `/readyz` ok throughout, Nexus not restarted; from this Mac `GET /v2/` answers 401 from
-     Nexus with the lab certificate. **The pipeline is IN GIT, NOT RUN:** the sample app's `Jenkinsfile` (pull request in
-     that repository) and the Jenkins job `mnmsw-api-spec` (named `mnmsw-sample-app` until 2026-12-12; `platform/jenkins/values.yaml`, manual, no trigger). One
+     Nexus with the lab certificate. **The application pipeline is in `mnmsw-api-spec`, but not verified live:** its
+     Jenkinsfiles and Job DSL are in that repository; the K8s seed bootstrap is in this repo's working tree and has
+     not been synced. The CI-tools image must be published before the jobs can run. One
      pod per stage, and the parameter `UP_TO` (test, build, scan, sign) stops a run early so each tool image is pulled
      alone: python (43 MB), Kaniko `v1.29.3-debug` (25 MB), Trivy (already pinned for the repository scan), Cosign
-     `v3.1.6-dev`. All pinned by tag and digest. **Source checks in front of it (own pull request in the sample app, IN GIT, NOT
-     RUN):** Gitleaks (fails the run), Trivy on the dependencies, Dockerfile and licences, and SonarQube (both
+     `v3.1.6-dev`. All pinned by tag and digest. **Source checks in front of it (in the API repo, NOT RUN):**
+     Gitleaks (fails the run), Trivy on the dependencies, Dockerfile and licences, and SonarQube (both
      report-only), switched by the parameter `SOURCE_CHECKS`. SonarQube runs after the tests, not before as listed
      above, because it reads the coverage report the tests write. It needs its own Project Analysis Token (one project
      per token), sealed with `scripts/seal-sonarqube-scanner.sh --project mnmsw-sample-app`. Two more optional Secrets
@@ -494,8 +503,8 @@ script. To switch it on you need:
      rewrites the digest, refuses staging unless dev already runs it and prod unless staging does, opens a pull request
      from a `promote/*` branch), and `scripts/wait-for-promotion.sh` waits until the service answers with the new
      version. ZAP is the baseline (passive) scan, in the pipeline below. Written, tested against stubs, never run.
-  4. An approval step, then promotion to `prod`: the job `mnmsw-api-spec-deliver` (`Jenkinsfile.deliver` in the sample
-     app; `UP_TO=deliver` of the build job starts it). Verify the signature, dev pull request, wait, staging pull request, wait,
+  4. An approval step, then promotion to `prod`: the job `mnmsw-api-spec-deliver` (`Jenkinsfile.deliver` in
+     `mnmsw-api-spec`; `UP_TO=deliver` of the build job starts it). Verify the signature, dev pull request, wait, staging pull request, wait,
      ZAP, approval in Jenkins, production pull request, wait. The pipeline only ever changes git; a person merges each pull request and
      that merge is what Argo CD applies. The pipeline acts as a GitHub App (`<name>[bot]`), not as you: a personal token
      acts as its owner, the administrator, so no branch protection could tell the pipeline from the owner. The App is NOT an

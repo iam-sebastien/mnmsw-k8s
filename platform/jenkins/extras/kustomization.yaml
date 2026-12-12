@@ -4,20 +4,11 @@ kind: Kustomization
 # Extra objects for the jenkins Application (its third source). The admin login is sealed by
 # scripts/seal-jenkins-secrets.sh; the namespace is set inside the SealedSecret, which is why this
 # has no `namespace:`. Jenkins will not start until the Secret exists.
-# nexus-deployer.sealed.yaml (made by scripts/seal-nexus-deployer.sh, and listed below by it) is the one
-# optional Secret: build pods mount it if it exists, and the publish stage skips if not.
-# slack-ci.sealed.yaml (made by scripts/seal-slack-webhooks.sh, and listed below by it) is the other one: the Slack
-# webhook for build results. Pods read it when they start, so syncing it needs no controller restart.
-# sonarqube-scanner.sealed.yaml (made by scripts/seal-sonarqube-scanner.sh, and listed below by it) is the third optional
-# one: the SonarQube analysis token, mounted only into the SonarQube scan pod of Jenkinsfile.security.
-# registry-push.sealed.yaml (scripts/seal-registry-push.sh) and cosign-key.sealed.yaml (scripts/seal-cosign-key.sh) are
-# the fourth and fifth: the Nexus registry login and the image-signing key, mounted only into the build, scan and signing
-# pods of the sample app's Jenkinsfile. Both are optional; a stage without its Secret says so and skips.
+# github-app.sealed.yaml, registry-push.sealed.yaml and cosign-key.sealed.yaml are cluster-specific
+# credentials consumed by the application pipelines in mnmsw-api-spec.
 resources:
   - jenkins-admin.sealed.yaml
   - jenkins-sso.sealed.yaml
-  - nexus-deployer.sealed.yaml
-  - slack-ci.sealed.yaml
   - github-app.sealed.yaml
   - registry-push.sealed.yaml
   - cosign-key.sealed.yaml

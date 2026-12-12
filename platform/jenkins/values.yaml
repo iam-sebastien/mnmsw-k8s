@@ -129,99 +129,16 @@ controller:
                 - Overall/Read
                 - Job/Read
                 - View/Read
-    # Jobs as code. Jenkins' home volume holds job definitions, but it is the one piece of state with no
-    # backup yet (docs/roadmap.md, Phase 4), so a job made by hand in the UI would be lost with the volume. A job
-    # declared here (Job DSL plugin, `jobs:` root element of JCasC) is recreated from git on every start.
-    #
-    # `smoke-test` proves the whole build path end to end, and nothing else: a pod is created from the "default"
-    # template (the label comes from the chart: <release>-jenkins-agent), connects back on port 50000, runs
-    # steps, and is deleted. Run it by hand with "Build Now" after logging in; it has no trigger. The pipeline
-    # runs in the Groovy sandbox. Real pipelines belong in their own repositories as Jenkinsfiles; this one is
-    # kept inline because it has nothing to check out.
+    # Job definitions live with the CI source in mnmsw-api-spec. This small seed job is the platform
+    # bootstrap pointer; it checks out the public CI repo and runs its Job DSL script on a Jenkins agent.
     configScripts:
-      smoke-test-job: |
+      api-repo-seed-job: |
         jobs:
           - script: |
-              pipelineJob('smoke-test') {
-                description('Proves that a build can run: starts an agent pod, runs three steps, deletes the pod. Manual only.')
+              pipelineJob('mnmsw-api-spec-seed') {
+                description('Loads Jenkins job definitions from jenkins/jobs.groovy in mnmsw-api-spec.')
                 logRotator { numToKeep(10) }
-                definition {
-                  cps {
-                    sandbox(true)
-                    script('''
-                      pipeline {
-                        agent { label 'jenkins-jenkins-agent' }
-                        options { timeout(time: 5, unit: 'MINUTES') }
-                        stages {
-                          stage('Where am I') {
-                            steps { sh 'hostname; id; uname -m; java -version 2>&1 | head -1; git --version' }
-                          }
-                          stage('Workspace is writable') {
-                            steps { sh 'echo smoke-test-ok > result.txt && cat result.txt' }
-                          }
-                          stage('Result') {
-                            steps { echo 'An agent pod started, connected, ran its steps and will now be deleted.' }
-                          }
-                        }
-                      }
-                    ''')
-                  }
-                }
-              }
-      repo-ci-job: |
-        jobs:
-          - script: |
-              pipelineJob('mnmsw-k8s-ci') {
-                description('CI for this repository: manifests and repo policies, Helm chart render and schema check, secret scan. The pipeline is the Jenkinsfile in the repo; it runs on an agent pod.')
-                logRotator { numToKeep(20) }
-                triggers {
-                  // Poll for new commits on main (GitHub cannot reach a webhook into the lab), and run once a
-                  // night anyway: it is the check that a chart repository or a CRD schema did not move.
-                  scm('H/5 * * * *')
-                  cron('H 3 * * *')
-                }
-                definition {
-                  cpsScm {
-                    scm {
-                      git {
-                        remote { url('https://github.com/iam-sebastien/mnmsw-k8s.git') }
-                        branch('*/main')
-                      }
-                    }
-                    scriptPath('Jenkinsfile')
-                    lightweight(true)
-                  }
-                }
-              }
-      repo-security-job: |
-        jobs:
-          - script: |
-              pipelineJob('mnmsw-k8s-security') {
-                description('Security scans of this repository: Trivy (dependencies, misconfigurations, licences) and SonarQube (static analysis). The pipeline is Jenkinsfile.security. MANUAL only, report-only for now; pick the scanner with "Build with Parameters", one at a time the first time (each pulls its own big image).')
-                logRotator { numToKeep(20) }
-                // No trigger on purpose. The scanners' images are big and the 7 nodes share one HDD, so the first
-                // runs are started by a person, one scanner at a time. A nightly cron is added once they are proven.
-                definition {
-                  cpsScm {
-                    scm {
-                      git {
-                        remote { url('https://github.com/iam-sebastien/mnmsw-k8s.git') }
-                        branch('*/main')
-                      }
-                    }
-                    scriptPath('Jenkinsfile.security')
-                    lightweight(true)
-                  }
-                }
-              }
-      sample-app-job: |
-        jobs:
-          - script: |
-              pipelineJob('mnmsw-api-spec') {
-                description('CI/CD of the sample service (github.com/iam-sebastien/mnmsw-api-spec): tests, Kaniko build and push to the Nexus registry, Trivy scan and SBOM, Cosign signature, and with UP_TO=deliver the hand-over to mnmsw-api-spec-deliver. The pipeline is the Jenkinsfile in that repository. MANUAL only: "Build with Parameters", UP_TO one stage further per run, because each stage pulls its own tool image onto the shared HDD.')
-                logRotator { numToKeep(20) }
-                // No trigger on purpose, same as mnmsw-k8s-security. A poll or a nightly cron is added once all four
-                // stages have run clean by hand and the Trivy gate has been decided.
+                triggers { scm('H/5 * * * *') }
                 definition {
                   cpsScm {
                     scm {
@@ -230,28 +147,7 @@ controller:
                         branch('*/main')
                       }
                     }
-                    scriptPath('Jenkinsfile')
-                    lightweight(true)
-                  }
-                }
-              }
-      sample-app-deliver-job: |
-        jobs:
-          - script: |
-              pipelineJob('mnmsw-api-spec-deliver') {
-                description('DELIVERY of the sample service: checks the image signature, opens a pull request that deploys it to dev, waits for it to run there, does the same for staging, scans staging with OWASP ZAP, waits for a person to approve in this page, then opens the pull request for production. Started by mnmsw-api-spec with UP_TO=deliver, or by hand with an IMAGE_REF and IMAGE_TAG from a finished build. The pipeline is Jenkinsfile.deliver in the mnmsw-api-spec repository. It needs the Secrets cosign-key, registry-push and github-app (the credentials of a GitHub App, not a personal token).')
-                logRotator { numToKeep(20) }
-                // No trigger: a run is started by the build job or by a person, and then waits for people (two pull
-                // requests and one approval), so it is never started by a poll.
-                definition {
-                  cpsScm {
-                    scm {
-                      git {
-                        remote { url('https://github.com/iam-sebastien/mnmsw-api-spec.git') }
-                        branch('*/main')
-                      }
-                    }
-                    scriptPath('Jenkinsfile.deliver')
+                    scriptPath('jenkins/seed.Jenkinsfile')
                     lightweight(true)
                   }
                 }

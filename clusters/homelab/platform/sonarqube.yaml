@@ -57,8 +57,8 @@
 #   e. In SonarQube create the group `sonarqube-admins` and give it Administer System (Administration ->
 #      Security -> Global Permissions) so that the Keycloak group means something; then sign in with Keycloak.
 #      The first SAML login creates the user and adds it to the groups named in the `groups` attribute.
-# Follow-ups: a scanner stage in the Jenkinsfile (the tools image has no Java or scanner yet), and the ephemeral
-# index: a restart rebuilds it from the database.
+# The application scanner pipeline is maintained in mnmsw-api-spec; this Application owns only the cluster service.
+# The search index is ephemeral; a restart rebuilds it from the database.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

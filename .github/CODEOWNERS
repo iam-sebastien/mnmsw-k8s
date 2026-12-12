@@ -12,10 +12,9 @@
 /platform/kyverno/              @iam-sebastien
 /platform/argocd-config/        @iam-sebastien
 
-# How an image reaches production, and the pipelines and workflows that run it
+# How an image reaches production, and GitOps-specific checks
 /scripts/promote-image.sh       @iam-sebastien
 /scripts/wait-for-promotion.sh  @iam-sebastien
 /scripts/github-app-token.sh    @iam-sebastien
 /platform/jenkins/              @iam-sebastien
-/Jenkinsfile*                   @iam-sebastien
 /.github/                       @iam-sebastien

@@ -16,8 +16,8 @@
 #      on that one repository, so it can push, read and list, and nothing else).
 #   4. Security, Users: a user for the pipeline (say `ci-registry`) with that role and a long random password.
 # Then run this script and give it that user and password. Nothing is echoed, and the password is never written to
-# disk unencrypted. (This user is separate from `nexus-deployer`, the one that uploads the manifest bundle: each
-# credential can do one job.)
+# disk unencrypted. This credential is limited to the Docker registry; Jenkins job configuration and
+# pipeline code are maintained in mnmsw-api-spec.
 #
 # Non-interactive (for testing): REGISTRY_USER and REGISTRY_PASSWORD in the environment.
 # Safe to re-run: an existing file is kept; `--rotate` replaces it (new password in Nexus first, then here, commit,
