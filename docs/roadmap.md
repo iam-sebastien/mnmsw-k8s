@@ -511,8 +511,8 @@ script. To switch it on you need:
      administrator, and `main` requires one approving review (switched on 2026-12-12, after the App opened its first pull
      request), so a person must approve what the pipeline proposes, and the pipeline cannot approve its own pull request. Its
      credentials are the Secret `ci/github-app` (`scripts/seal-github-app.sh`: App ID, installation ID, private key); a pod
-     trades them for a one-hour installation token (`scripts/github-app-token.sh`). By hand, before the first run: create and
-     install the App on this one repository (contents and pull requests: read and write), seal it, label ONE node
+     trades them for a one-hour installation token (`mnmsw-api-spec/scripts/github-app-token.sh`). By hand, before the first
+     run: create and install the App on this one repository (contents and pull requests: read and write), seal it, label ONE node
      `lab.internal/zap-ready=true` (the ZAP image is ~1 GiB: it is pulled once, there, with the control plane calm; k8s-wrk4
      already holds the agent and CI tools images, and is not the SonarQube node), and sync the `jenkins` Application to
      create the job. Not yet: a Slack message when a pull request or the approval is waiting, an OpenAPI file with
