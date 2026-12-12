@@ -1,0 +1,18 @@
+# The Linkerd demo (platform/linkerd/demo): the one namespace that is meshed. The two annotations are what a namespace
+# does to join:
+#   linkerd.io/inject: enabled                       every pod CREATED here gets the Linkerd proxy (the webhook adds it;
+#                                                    pods that already exist are not touched until they are restarted).
+#   config.linkerd.io/default-inbound-policy: deny   a meshed pod accepts NO connection that no policy allows. The default for
+#                                                    the rest of the cluster is "all-unauthenticated" (platform/linkerd/values.yaml).
+# No Pod Security labels, on purpose: the proxy's init container needs NET_ADMIN, which `baseline` forbids (see ns-linkerd.yaml).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mesh-demo
+  annotations:
+    linkerd.io/inject: enabled
+    config.linkerd.io/default-inbound-policy: deny
+  labels:
+    type: platform
+    app.kubernetes.io/name: mesh-demo
+    app.kubernetes.io/part-of: kubernetes-platform

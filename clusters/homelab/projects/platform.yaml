@@ -27,6 +27,7 @@ spec:
     - https://jaegertracing.github.io/helm-charts
     - https://seaweedfs.github.io/seaweedfs/helm
     - https://SonarSource.github.io/helm-chart-sonarqube
+    - https://helm.linkerd.io/edge
   destinations:
     - server: https://kubernetes.default.svc
       namespace: "*"

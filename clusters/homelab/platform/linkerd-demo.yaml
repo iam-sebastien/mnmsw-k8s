@@ -1,0 +1,26 @@
+# Linkerd demo (wave 6): one server and three clients, one allowed by identity, one denied, one unmeshed.
+# What it shows and how to read it: platform/linkerd/demo/mesh-demo.yaml.
+#
+# MANUAL sync, only after the `linkerd` control plane is running: the namespace `mesh-demo` is annotated to be meshed, and a
+# pod created before the injector exists would start WITHOUT a proxy (the webhook fails open) and stay that way until restarted.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: linkerd-demo
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+    targetRevision: main
+    path: platform/linkerd/demo
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mesh-demo
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true

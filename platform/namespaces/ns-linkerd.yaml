@@ -1,0 +1,20 @@
+# Linkerd's control plane. The labels and the annotation are Linkerd's own (its install docs ask for exactly these when the
+# namespace is created outside the chart): this namespace is never injected with a proxy by the webhook (the control plane
+# carries its proxy in its own pod templates), and the admission webhooks skip it so they cannot be asked to inject themselves.
+#
+# No Pod Security labels, on purpose, like backup-system: every meshed pod's init container needs NET_ADMIN and NET_RAW to set
+# up the traffic redirect, which the `baseline` level forbids. See platform/linkerd/values.yaml for what that means for the
+# namespaces that ARE labelled baseline.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: linkerd
+  annotations:
+    linkerd.io/inject: disabled
+  labels:
+    type: platform
+    app.kubernetes.io/name: linkerd
+    app.kubernetes.io/part-of: kubernetes-platform
+    linkerd.io/is-control-plane: "true"
+    linkerd.io/control-plane-ns: linkerd
+    config.linkerd.io/admission-webhooks: disabled
