@@ -1,0 +1,21 @@
+# Who has to look at a change. Today that is one maintainer; the file names the sensitive paths, and a
+# second reviewer is one line away. GitHub enforces it only while "Require review from Code Owners" is on
+# in the branch protection of `main` (it is not, because a sole maintainer could then never merge).
+
+*                               @iam-sebastien
+
+# What the cluster runs, and who may act on it
+/clusters/                      @iam-sebastien
+/bootstrap/                     @iam-sebastien
+/platform/rbac/                 @iam-sebastien
+/platform/admission-policies/   @iam-sebastien
+/platform/kyverno/              @iam-sebastien
+/platform/argocd-config/        @iam-sebastien
+
+# How an image reaches production, and the pipelines and workflows that run it
+/scripts/promote-image.sh       @iam-sebastien
+/scripts/wait-for-promotion.sh  @iam-sebastien
+/scripts/github-app-token.sh    @iam-sebastien
+/platform/jenkins/              @iam-sebastien
+/Jenkinsfile*                   @iam-sebastien
+/.github/                       @iam-sebastien
