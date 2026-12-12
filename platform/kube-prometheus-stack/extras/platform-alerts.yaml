@@ -168,3 +168,23 @@ spec:
           annotations:
             summary: "The SonarQube database has no ready instance"
             description: "`kubectl -n sonarqube get cluster sonarqube-db`."
+    - name: platform.backups
+      rules:
+        # Velero reports per Schedule. The series only exist once a schedule has run, so the two paused schedules
+        # (platform/velero/extras/schedules.yaml) raise nothing until they are unpaused. Both alerts are for a
+        # backup that RAN and failed or one that stopped running; "never ran" is the unpause checklist's job.
+        # Velero counts a partially failed backup (some item could not be saved) as a failure here.
+        - alert: VeleroBackupFailed
+          expr: velero_backup_last_status{schedule!=""} == 0
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: "The last Velero backup of schedule {{ $labels.schedule }} failed"
+            description: "`kubectl -n backup-system get backups --sort-by=.metadata.creationTimestamp`, then `kubectl -n backup-system describe backup <name>`; the errors are in its logs in the bucket (`velero backup logs`) and in the Velero pod's log."
+        - alert: VeleroBackupStale
+          expr: time() - velero_backup_last_successful_timestamp{schedule!=""} > 36 * 3600
+          for: 30m
+          labels: { severity: warning }
+          annotations:
+            summary: "No successful Velero backup of schedule {{ $labels.schedule }} for over 36 hours"
+            description: "Daily schedules: one missed run is tolerated, two are not. Is the Velero pod running, is the BackupStorageLocation `Available` (`kubectl -n backup-system get backupstoragelocations`), is the Schedule paused?"

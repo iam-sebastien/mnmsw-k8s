@@ -1,0 +1,70 @@
+# Two Schedules. Both are CREATED PAUSED in git on purpose (spec.paused: true): a Schedule that fires before the
+# BackupStorageLocation reads Available only produces failed backups, and the first run of the second one reads
+# volumes. Unpausing is a deliberate step after the first on-demand backup and restore have worked
+# (docs/phase-4-resilience.md): edit `paused: false` in a PR, or `kubectl patch` it for the drill.
+#
+# Neither schedule backs up Secrets or events:
+#   - Secrets would land in the bucket as plain JSON (the Sealed Secrets private key included). They come back
+#     from git as SealedSecrets; the sealing key has its own procedure (docs/phase-4-resilience.md).
+#   - Events are noise that expires on its own.
+#
+# SkipDryRunOnMissingResource: the Schedule CRD arrives with the chart in the same sync.
+---
+# OBJECTS, every namespace, no volumes. Cheap (a few MB of JSON), so it runs daily and is kept 30 days.
+apiVersion: velero.io/v1
+kind: Schedule
+metadata:
+  name: manifests-daily
+  namespace: backup-system
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  paused: true
+  schedule: "30 3 * * *"        # 03:30 UTC, an hour before Longhorn's 04:30 nightly backups
+  template:
+    storageLocation: default
+    ttl: 720h0m0s
+    includedNamespaces: ["*"]
+    includeClusterResources: true
+    snapshotVolumes: false
+    excludedResources:
+      - secrets
+      - events
+      - events.events.k8s.io
+---
+# OBJECTS + VOLUMES of the four namespaces that hold the data that matters: artifacts (Nexus), ci (Jenkins),
+# identity (Keycloak's database), sonarqube (its database). Each of them has exactly ONE PersistentVolumeClaim,
+# and it is one of the four volumes Longhorn already backs up nightly, so this adds an incremental backup an
+# hour after the nightly one, not a first full read of anything new. That is the rule for this list: a
+# namespace may be added only if every volume in it is one Longhorn already backs up. (monitoring, logging,
+# tracing and storage-system hold volumes that are NOT backed up: Prometheus, Loki and Tempo data is
+# rebuildable, SeaweedFS must never back itself up.)
+#
+# Kept 7 days, like Longhorn's retention: expiring a Velero backup deletes its Longhorn backup too
+# (the VolumeSnapshotClass uses deletionPolicy Delete).
+#
+# csiSnapshotTimeout: with `type: bak` a snapshot is only ReadyToUse once Longhorn FINISHED the backup, so
+# Velero must wait for the upload, not for a point-in-time marker. The default of 10 minutes is for local
+# snapshots. itemOperationTimeout bounds the whole wait.
+apiVersion: velero.io/v1
+kind: Schedule
+metadata:
+  name: data-nightly
+  namespace: backup-system
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  paused: true
+  schedule: "30 5 * * *"        # 05:30 UTC, after Longhorn's 04:30 job has finished
+  template:
+    storageLocation: default
+    ttl: 168h0m0s
+    includedNamespaces: [artifacts, ci, identity, sonarqube]
+    includeClusterResources: false
+    snapshotVolumes: true
+    csiSnapshotTimeout: 30m0s
+    itemOperationTimeout: 2h0m0s
+    excludedResources:
+      - secrets
+      - events
+      - events.events.k8s.io
