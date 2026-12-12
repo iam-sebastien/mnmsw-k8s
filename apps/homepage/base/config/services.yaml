@@ -29,6 +29,10 @@
         icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/seaweedfs/default.svg
         href: "{{HOMEPAGE_VAR_SEAWEEDFS_VOLUME_URL}}"
         description: backup store, disk detail
+    - Velero:
+        icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/velero/default.svg
+        href: "{{HOMEPAGE_VAR_VELERO_URL}}"
+        description: backups and restores (third-party UI)
     # MinIO community edition is not used.
     # - MinIO:
     #     icon: https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/minio/default.svg

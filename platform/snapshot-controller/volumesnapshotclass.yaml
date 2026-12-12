@@ -1,0 +1,27 @@
+# The one VolumeSnapshotClass: a VolumeSnapshot of a Longhorn PVC through this class makes a Longhorn BACKUP
+# (type: bak) in the backup target (the longhorn-backups bucket of the in-cluster SeaweedFS), not a local
+# snapshot. The VolumeSnapshotContent then carries the handle bak://<volume>/<backup>, and a PVC whose
+# dataSource is that VolumeSnapshot restores the volume from it. Without `type: bak` the same request would
+# make a local Longhorn snapshot, which lives on the same disks as the volume and is not a backup.
+#
+# The label is Velero's: it picks THIS class for every CSI volume of the driver `driver.longhorn.io`. Only one
+# class per driver may carry it. It is deliberately not the cluster-default class (no
+# snapshot.storage.kubernetes.io/is-default-class annotation), so nothing else starts making Longhorn
+# backups by accident.
+#
+# deletionPolicy Delete: when Velero expires a backup it deletes the VolumeSnapshotContent, and this makes
+# that delete the Longhorn backup too. A backup that can never be expired fills the bucket.
+#
+# SkipDryRunOnMissingResource: the CRD for this kind is created by the same sync.
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata:
+  name: longhorn-backup
+  labels:
+    velero.io/csi-volumesnapshot-class: "true"
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+driver: driver.longhorn.io
+deletionPolicy: Delete
+parameters:
+  type: bak

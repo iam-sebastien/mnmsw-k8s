@@ -74,6 +74,8 @@ s3:
     requests: { cpu: 100m, memory: 256Mi }
     limits: { memory: 512Mi }
   # Created once after install by a hook Job (idempotent). One bucket per consumer; add the next consumer's
-  # bucket here when it is wired (pg-backups, velero).
+  # bucket here when it is wired (pg-backups). `velero` holds Velero's object backups only (a few MB of JSON per
+  # backup); the VOLUME data of a Velero backup is a Longhorn backup in longhorn-backups.
   createBuckets:
     - name: longhorn-backups
+    - name: velero

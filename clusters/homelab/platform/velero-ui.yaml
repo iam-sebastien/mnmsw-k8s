@@ -1,0 +1,27 @@
+# Velero UI (wave 6): the web page over Velero's backups, schedules and restores, with its homepage tile. What it is, what
+# it is allowed to do, and why it is on the tailnet only: platform/velero-ui/velero-ui.yaml. Third-party (otwld/velero-ui),
+# pinned by image tag.
+#
+# MANUAL sync, after `velero` is synced (it reads Velero's objects): one Deployment, one Service, one Ingress, the RBAC and
+# the sealed login, plus one Tailscale proxy pod. Nothing here reads a disk.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: velero-ui
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+    targetRevision: main
+    path: platform/velero-ui
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: backup-system
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true

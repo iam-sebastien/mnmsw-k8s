@@ -1,0 +1,27 @@
+# The tailnet link for the Velero UI, for its homepage tile: https://velero-ui.<tailnet>.ts.net/. A Tailscale Ingress, so
+# the Tailscale operator starts one small proxy pod for it (namespace tailscale). Tailnet only, not lab.internal: this
+# page can start a Restore, and through Velero a Restore is cluster-admin; the LAN does not need to be able to reach a login
+# form for that. The page has its own login on top (Secret velero-ui-auth).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: velero-ui
+  namespace: backup-system
+  labels:
+    app.kubernetes.io/name: velero-ui
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts:
+        - velero-ui
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: velero-ui
+                port:
+                  number: 80

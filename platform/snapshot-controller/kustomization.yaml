@@ -1,0 +1,70 @@
+# CSI snapshot support for Longhorn: the snapshot CRDs, the snapshot controller, and one VolumeSnapshotClass.
+#
+# WHY: Kubernetes does not ship the VolumeSnapshot API. Longhorn's CSI driver can answer it (its csi-snapshotter
+# sidecar is already running), but nothing creates the CRDs or runs the controller that turns a VolumeSnapshot
+# into a VolumeSnapshotContent. Velero's volume path (platform/velero) and CloudNativePG volume-snapshot
+# backups both need exactly this, and neither works without it.
+#
+# VERSION: v8.4.0 on purpose, the same as the csi-snapshotter sidecar Longhorn 1.10.1 ships (v8.4.0), so the
+# controller and the sidecar are a tested pair. Both upstream bases are pinned by tag, nothing floats.
+# Upstream's own manifest still names the v8.2.1 controller image at this tag, so the image is set below.
+#
+# Not here: the snapshot validation webhook. v8 moved that validation into the CRDs (CEL), so the webhook
+# upstream used to ask for is gone and there is no extra admission dependency to break Ingress-style.
+#
+# Manual sync (clusters/homelab/platform/snapshot-controller.yaml): six CRDs and one small Deployment, nothing
+# that reads a disk. It needs no IO gate, but it is still a cluster-scoped change, so it waits for a go-ahead.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# The controller and its RBAC land in backup-system, not kube-system: this repo owns that namespace
+# (platform/namespaces), and the namespace transformer also rewrites the ClusterRoleBinding subject and the
+# leader-election Role/RoleBinding that upstream hardcodes to kube-system.
+namespace: backup-system
+
+resources:
+  - https://github.com/kubernetes-csi/external-snapshotter/client/config/crd?ref=v8.4.0
+  - https://github.com/kubernetes-csi/external-snapshotter/deploy/kubernetes/snapshot-controller?ref=v8.4.0
+  - volumesnapshotclass.yaml
+
+images:
+  - name: registry.k8s.io/sig-storage/snapshot-controller
+    newTag: v8.4.0
+
+patches:
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: snapshot-controller
+    patch: |-
+      # One replica, not upstream's two: the controller only acts while a snapshot is being taken (a few
+      # minutes a night), leader election is on anyway, and a restarted pod loses nothing. Two pods would be
+      # two more pulls and two more things to schedule on small workers.
+      - op: replace
+        path: /spec/replicas
+        value: 1
+      # Upstream logs at --v=5; that is a lot of lines for Loki to keep. Level 2 still logs every snapshot.
+      - op: replace
+        path: /spec/template/spec/containers/0/args
+        value:
+          - --v=2
+          - --leader-election=true
+      - op: add
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests: { cpu: 10m, memory: 32Mi }
+          limits: { cpu: 200m, memory: 128Mi }
+      - op: add
+        path: /spec/template/spec/containers/0/securityContext
+        value:
+          allowPrivilegeEscalation: false
+          capabilities: { drop: [ALL] }
+      # A numeric non-root user, not just runAsNonRoot: the image does not promise a non-root USER, and the
+      # kubelet would refuse to start it. The controller writes nothing to disk.
+      - op: add
+        path: /spec/template/spec/securityContext
+        value:
+          runAsNonRoot: true
+          runAsUser: 65534
+          seccompProfile: { type: RuntimeDefault }

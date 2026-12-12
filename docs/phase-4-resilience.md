@@ -29,7 +29,8 @@ apiserver `/readyz` once. Two consequences, and they sort every item below:
 1. **The S3 store exists, and it is in-cluster.** SeaweedFS was synced on 2026-12-10 under a stop line, because
 the older, bigger copy of it took control-plane IO from 15% to 51%; this one peaked at 311 slow-fsync lines per
 30 s on one control plane for about two minutes and settled. Longhorn backups to it are declared (item 7);
-CloudNativePG WAL archiving and Velero are not wired yet. It is a copy on the same host, not an off-host one.
+CloudNativePG WAL archiving is not wired yet, and Velero is declared in git but not synced (see "Decisions you can
+defend"). It is a copy on the same host, not an off-host one.
 This document does not pretend otherwise.
 2. **Anything that reads a lot of disk is GATED**, even when its target is off-host. A backup reads
 the same spindle etcd writes to. A backup procedure that makes the control plane flap is worse than having
@@ -123,12 +124,36 @@ load) happens on the laptop, not on the Proxmox host. That costs the fragile dis
 so losing its database costs users, group membership and MFA enrolments, not configuration. A pulled
 `pg_dump` gives RPO 24 hours, works without S3, and restores into any compatible PostgreSQL on a laptop. WAL
 archiving (RPO minutes, point-in-time recovery) is the production answer and is blocked.
-- **No Velero for now.** Velero exists for clusters whose desired state is *not* in git. Ours mostly
-is. What is missing is stateful data, which Longhorn and CloudNativePG back up natively, and Velero's volume
-path (a privileged node agent reading every volume file) is exactly the heavy disk read this hardware cannot
-afford. Its one real use here is a stopgap for namespaces not yet adopted into git; adopting them is the
-better backup. The `backup-system` namespace and the `velero` bucket (declared in
-`platform/seaweedfs/values.yaml`) stay unused.
+- **Velero, without its node agent.** An earlier version of this document said no Velero, on two grounds: this
+cluster's desired state is mostly in git, and Velero's volume path, a privileged node agent that reads every file
+of every volume, is exactly the heavy disk read this hardware cannot afford (and privileged plus hostPath is what
+the admission policies flag). The decision to deploy it anyway keeps the first ground as a limit and removes the
+second by not using that path: `deployNodeAgent` is off, and volume data moves the way Longhorn already moves
+it. Velero asks for a CSI `VolumeSnapshot`; a `VolumeSnapshotClass` of type `bak` turns that into an incremental
+Longhorn BACKUP in the existing `longhorn-backups` bucket; Velero records the handle. That needs the CSI snapshot
+CRDs and a snapshot controller, which this cluster did not have (`platform/snapshot-controller`, Longhorn's own
+sidecar version, v8.4.0, which also unblocks option B of item 8). What Velero adds over Longhorn's nightly job
+and git: one backup that ties a namespace's objects to the volume state taken with them, and one `Restore` that
+puts both back. Its own bucket, `velero`, holds only object JSON (megabytes).
+  Limits to say out loud: **Secrets are excluded** from every schedule (a Velero backup is plain JSON, so it would
+copy the Sealed Secrets private key and every credential into a bucket; Secrets come back from git as
+SealedSecrets, the sealing key has item 2's procedure); the server holds **cluster-admin** (it has to be able to
+restore anything) plus an S3 key, so a compromised Velero pod can read the cluster and delete its own backups
+(risk 6 in the table above, unchanged); a snapshot of a running PostgreSQL is crash-consistent, not a dump; only
+the four namespaces whose single volume Longhorn already backs up are in the data schedule, so no new volume gets
+a first full read; and both schedules are created paused, to be unpaused after the first on-demand backup and
+restore have worked.
+- **Velero UI, one local account, tailnet only.** Velero has no page of its own; the community project
+`otwld/velero-ui` (Apache-2.0, third-party, pinned to 0.12.0) is the page that lists backups, schedules and restores,
+shows their logs, and can create and delete them (`platform/velero-ui`). Its upstream manifests are not used as
+published: they ask for the `latest` tag, have no limits, and a Role that reads Secrets in Velero's namespace, which
+is the S3 key. This version has one Role in `backup-system` without Secrets and a cluster-wide read-only role for the
+namespace list and CSI snapshots. The risk to say out loud: **whoever can log in can start a Restore, and a Restore
+runs as Velero, which is cluster-admin.** So the page is on the tailnet only, behind a login, with one local account
+whose password nobody has seen: `scripts/seal-velero-ui.sh` creates it unprinted, and you read it from the cluster
+when you need it. Single sign-on through Keycloak is the better answer and is not done: the `homelab` realm was
+imported once and is not managed from git, so a client for it has to be created in the Keycloak admin console (your
+admin login, not mine), and then the page needs that client's secret and an RBAC policy file. That is the follow-up.
 - **Local Longhorn snapshots are called snapshots, not backups.** Cheap insurance against the most
 likely failure (a mistake), and honest about not being protection against the least likely and most total
 one.
@@ -149,8 +174,8 @@ about corruption or the host.
 | 5 | **etcd** | API objects not in git, and Longhorn's inventory | Snapshot, pull to the Mac, validate there | none | none (S3 would only add a same-host copy) |
 | 6 | **Argo CD** | `argocd-secret`, the record of how it was installed | Export, write the install down | none | none |
 | 7 | **Longhorn volume data** | The data | `Retain` patch, opt-in local snapshots | Backup to NFS on **another machine**, one volume at a time | Backup target in the in-cluster S3 (**running since 2026-12-10**; first backup done, Nexus restored once into a scratch volume, files only), plus copy-out still to do |
-| 8 | **Keycloak database** | Users, passwords, MFA, sessions | Logical dump pulled to the Mac | CNPG volume-snapshot backups (needs CSI snapshot CRDs, not installed; see below) | WAL archiving and base backups (point-in-time recovery) |
-| 9 | **Hand-applied workloads** (homepage in `default`, ingress-nginx, the MetalLB install) | Probably the data you care most about | Adopt into git; logical dumps of their databases | as item 7 | Velero as a stopgap, optional |
+| 8 | **Keycloak database** | Users, passwords, MFA, sessions | Logical dump pulled to the Mac | CNPG volume-snapshot backups (the CSI snapshot CRDs are declared in `platform/snapshot-controller`, not synced yet; see below) | WAL archiving and base backups (point-in-time recovery) |
+| 9 | **Hand-applied workloads** (homepage in `default`, ingress-nginx, the MetalLB install) | Probably the data you care most about | Adopt into git; logical dumps of their databases | as item 7 | Velero (`platform/velero`, declared, not synced): object backup of every namespace, daily |
 | 10 | **Disposable** (Prometheus, Loki, Tempo) | History, not function | Nothing, by design | none | none |
 
 ### 1. The git repo
@@ -362,7 +387,7 @@ so size is not the constraint yet.
 | Option | RPO | Needs | State |
 |---|---|---|---|
 | A. Base backups plus WAL archiving to object storage | Minutes, point-in-time | The S3 store. Check the CNPG docs for 1.30: native `barmanObjectStore` support is being replaced by the Barman Cloud plugin, which is more moving parts | **BLOCKED** |
-| B. CNPG backups as Longhorn volume snapshots | The schedule | CSI snapshot CRDs and a snapshot controller (not installed: the cluster has only Longhorn's own `snapshots.longhorn.io`, checked 2026-12-05); becomes off-host only with a Longhorn backup target | **BLOCKED** until they are installed |
+| B. CNPG backups as Longhorn volume snapshots | The schedule | CSI snapshot CRDs and a snapshot controller (declared in `platform/snapshot-controller`, not synced yet; until then the cluster has only Longhorn's own `snapshots.longhorn.io`, checked 2026-12-05); becomes off-host only with a Longhorn backup target | **BLOCKED** until that is synced |
 | C. `pg_dump` pulled to the Mac | 24 hours | Nothing in the cluster | **NOW** |
 
 Recommendation: C now, A when the store exists, B only if A proves too heavy. Sketch for C (untested; run it
