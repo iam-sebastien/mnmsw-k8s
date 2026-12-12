@@ -20,3 +20,4 @@ resources:
   - slack-ci.sealed.yaml
   - github-app.sealed.yaml
   - registry-push.sealed.yaml
+  - cosign-key.sealed.yaml
