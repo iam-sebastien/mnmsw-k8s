@@ -17,7 +17,7 @@ metadata:
     gethomepage.dev/enabled: "true"
     gethomepage.dev/name: Homepage
     gethomepage.dev/description: Dynamically Detected Homepage
-    gethomepage.dev/group: Cluster Management
+    gethomepage.dev/group: "Application & Identity Plane"
     gethomepage.dev/icon: Homepage.png
 spec:
   ingressClassName: tailscale

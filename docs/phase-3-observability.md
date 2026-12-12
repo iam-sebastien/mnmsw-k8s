@@ -146,7 +146,7 @@ metric** sent to `otel-collector.tracing:4318` (OTLP/HTTP, through the API serve
 IP, which `kubectl port-forward` cannot reach) were each found at the other end: the span in Tempo by trace id, the log line in Loki
 under `service_name`, the metric in Prometheus (value 7) via the ServiceMonitor, about 30 s later. The pod uses about 8m CPU and
 51 Mi. Not tested: a real application's SDK, the `k8s_attributes` enrichment (the test sender is not a pod), sampling.
-The homepage's **OpenTelemetry** tile (in the SRE group, with Loki and Tempo) opens Grafana's Explore on the collector's own counters: accepted per
+The homepage's **OpenTelemetry** tile (in the Governance & Observability Plane, with Loki and Tempo) opens Grafana's Explore on the collector's own counters: accepted per
 signal, and refused. It sits at zero until something sends; nothing but the test above has.
 
 Left out on purpose: **Tempo's metrics generator** (service graph and span metrics). It writes to Prometheus over
