@@ -143,6 +143,17 @@ restore anything) plus an S3 key, so a compromised Velero pod can read the clust
 the four namespaces whose single volume Longhorn already backs up are in the data schedule, so no new volume gets
 a first full read; and both schedules are created paused, to be unpaused after the first on-demand backup and
 restore have worked.
+- **Velero UI, one local account, tailnet only.** Velero has no page of its own; the community project
+`otwld/velero-ui` (Apache-2.0, third-party, pinned to 0.12.0) is the page that lists backups, schedules and restores,
+shows their logs, and can create and delete them (`platform/velero-ui`). Its upstream manifests are not used as
+published: they ask for the `latest` tag, have no limits, and a Role that reads Secrets in Velero's namespace, which
+is the S3 key. This version has one Role in `backup-system` without Secrets and a cluster-wide read-only role for the
+namespace list and CSI snapshots. The risk to say out loud: **whoever can log in can start a Restore, and a Restore
+runs as Velero, which is cluster-admin.** So the page is on the tailnet only, behind a login, with one local account
+whose password nobody has seen: `scripts/seal-velero-ui.sh` creates it unprinted, and you read it from the cluster
+when you need it. Single sign-on through Keycloak is the better answer and is not done: the `homelab` realm was
+imported once and is not managed from git, so a client for it has to be created in the Keycloak admin console (your
+admin login, not mine), and then the page needs that client's secret and an RBAC policy file. That is the follow-up.
 - **Local Longhorn snapshots are called snapshots, not backups.** Cheap insurance against the most
 likely failure (a mistake), and honest about not being protection against the least likely and most total
 one.
