@@ -4,16 +4,17 @@
 # after scripts/promote-image.sh opened the pull request, then goes on to the next stage.
 #
 #   scripts/wait-for-promotion.sh --url http://mnmsw-sample-app.app-staging.svc.cluster.local:8080/ --version <tag> \
-#       --timeout-min 240 [--pr NUMBER (--token-file FILE | --app-dir DIR --token-helper FILE)]
+#       --timeout-min 240 [--pr NUMBER (--token-file FILE | --app-dir DIR [--token-helper FILE])]
 #
 # The service's `/` answers {"service": ..., "version": ...}, and the version IS the image tag (set at image build time),
 # so a matching version is proof that the new image is the one answering. With --pr the pull request is watched too, so
 # a PR that is CLOSED without being merged ends the wait at once instead of after the timeout.
 # It prints a line only when the situation changes, so a four-hour wait is a handful of lines in the build log.
 #
-# GitHub credentials for --pr: either --token-file (a fixed token, for tests), or --app-dir plus --token-helper. The latter
-# uses the API repo's token helper to mint a fresh installation token every 45 minutes; a token lives one hour and this can
-# wait for four.
+# GitHub credentials for --pr: either --token-file (a fixed token, for tests), or --app-dir with an optional --token-helper.
+# In Jenkins, the helper defaults to the API repo checkout at $WORKSPACE/scripts/github-app-token.sh. Outside Jenkins, pass
+# --token-helper explicitly. It mints a fresh installation token every 45 minutes; a token lives one hour and this can wait
+# for four.
 #
 # Exit codes: 0 the environment runs the version, 5 the pull request was closed without merging, 6 timed out,
 # 2 bad usage, 1 no GitHub token could be obtained at the start. The token is sent in a header FILE, never on a command line.
@@ -47,8 +48,12 @@ printf '%s' "$TIMEOUT_MIN" | grep -Eq '^[0-9]{1,5}$' || die "--timeout-min must 
 if [ -n "$PR" ]; then
   printf '%s' "$PR" | grep -Eq '^[0-9]{1,9}$' || die "--pr must be a pull request number" 2
   if [ -n "$APP_DIR" ] || [ -n "$TOKEN_HELPER" ]; then
-    [ -n "$APP_DIR" ] && [ -n "$TOKEN_HELPER" ] || die "--app-dir and --token-helper must be given together" 2
+    [ -n "$APP_DIR" ] || die "--token-helper needs --app-dir" 2
     [ -z "$TOKEN_FILE" ] || die "give --app-dir/--token-helper or --token-file, not both" 2
+    if [ -z "$TOKEN_HELPER" ]; then
+      [ -n "${WORKSPACE:-}" ] || die "--app-dir needs --token-helper outside Jenkins" 2
+      TOKEN_HELPER="$WORKSPACE/scripts/github-app-token.sh"
+    fi
     [ -x "$TOKEN_HELPER" ] || die "--token-helper must be an executable file: $TOKEN_HELPER" 2
   else
     [ -r "$TOKEN_FILE" ] && [ -s "$TOKEN_FILE" ] || die "--pr needs --token-file or --app-dir with --token-helper" 2
