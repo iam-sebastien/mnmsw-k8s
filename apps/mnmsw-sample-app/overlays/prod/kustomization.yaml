@@ -1,0 +1,18 @@
+# PRODUCTION: only ever gets a digest that staging already runs (scripts/promote-image.sh refuses anything else), after
+# OWASP ZAP has scanned it there and a person has approved it in Jenkins. The one line that changes is the digest below,
+# through a pull request the pipeline opens; merging that PR is what applies it. To roll back, put the previous digest
+# back in a pull request.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: app-prod
+
+images:
+  - name: registry.lab.internal/mnmsw-sample-app
+    # PLACEHOLDER (all zeros) until a first image has passed staging. A pod that asks for it cannot start.
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+# `resources:` stays LAST on purpose: scripts/seal-registry-pull.sh appends the sealed pull Secret to the end of this file.
+resources:
+  - ../../base
+  - ingress.yaml

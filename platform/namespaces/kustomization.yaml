@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - ns-app-dev.yaml
   - ns-app-prod.yaml
+  - app-prod-guardrails.yaml
   - ns-app-staging.yaml
   - app-staging-guardrails.yaml
   - ns-artifacts.yaml
