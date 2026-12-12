@@ -1,0 +1,10 @@
+# The sample service (github.com/iam-sebastien/mnmsw-sample-app), the app the Jenkins pipeline builds, scans and signs.
+# This base is the same in every environment; an overlay per environment (../overlays/<env>) sets the namespace, the
+# image DIGEST the pipeline promoted to that environment, and the hostname.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - serviceaccount.yaml
+  - deployment.yaml
+  - service.yaml

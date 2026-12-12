@@ -1,0 +1,82 @@
+# One replica: this is a stateless demo service, and the point is the delivery path, not availability.
+#
+# Everything the image allows is switched on, because the image was built for it (its Dockerfile): a numeric non-root
+# user (10001) so `runAsNonRoot` can be checked, no writes outside /tmp (gunicorn's heartbeat files, an emptyDir), so the
+# root filesystem is read-only, no capabilities, the runtime's default seccomp profile. That meets Pod Security
+# `restricted`, which app-* namespaces only warn about today (platform/namespaces/kustomization.yaml).
+#
+# The image reference has no tag or digest here on purpose: each overlay pins ONE digest (`images:` in
+# ../overlays/<env>/kustomization.yaml). A digest, not a tag, because a tag can be moved and a digest cannot; the
+# pipeline promotes the digest it built, scanned and signed.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mnmsw-sample-app
+  labels:
+    app.kubernetes.io/name: mnmsw-sample-app
+    app.kubernetes.io/part-of: mnmsw-sample-app
+spec:
+  replicas: 1
+  # Start the new pod and wait for it to be ready before stopping the old one, so a promotion never takes the service down.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mnmsw-sample-app
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mnmsw-sample-app
+        app.kubernetes.io/part-of: mnmsw-sample-app
+    spec:
+      serviceAccountName: mnmsw-sample-app
+      automountServiceAccountToken: false
+      # The kubelet pulls this image itself, through the node's container runtime, which trusts the private CA and
+      # resolves registry.lab.internal only on a node that was prepared (scripts/node-registry-trust.sh). Only such
+      # nodes carry this label, so the pod waits (Pending) instead of failing to pull on an unprepared one.
+      nodeSelector:
+        lab.internal/registry-ready: "true"
+      # Credential of a read-only Nexus user (anonymous access is off): SealedSecret made by
+      # scripts/seal-registry-pull.sh. Missing Secret = the pull fails with a clear 401 in the pod events.
+      imagePullSecrets:
+        - name: registry-pull
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: registry.lab.internal/mnmsw-sample-app
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          # /healthz answers "ok" without touching anything else (see app/main.py in the sample app).
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 250m, memory: 192Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi

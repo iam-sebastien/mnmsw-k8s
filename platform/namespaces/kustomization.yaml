@@ -5,6 +5,7 @@ resources:
   - ns-app-dev.yaml
   - ns-app-prod.yaml
   - ns-app-staging.yaml
+  - app-staging-guardrails.yaml
   - ns-artifacts.yaml
   - artifacts-guardrails.yaml
   - ns-backup-system.yaml

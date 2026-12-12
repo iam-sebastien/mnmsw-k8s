@@ -475,12 +475,16 @@ script. To switch it on you need:
        source or docs, not run.
      **Deploying needs the nodes:** a kubelet resolves names and trusts CAs through its own host, not the cluster's, so
      each of the 7 nodes needs the registry name, the CA file and a containerd `hosts.toml` (and each app namespace a pull
-     secret for the read-only user) before step 3. That is not written yet. Cost of choosing Nexus: it becomes a runtime
+     secret for the read-only user) before step 3. Written, not run: `scripts/node-registry-trust.sh` (per node: check by
+     default, `--apply` writes the hosts entry, the CA and `hosts.toml`, and never restarts containerd) and
+     `scripts/seal-registry-pull.sh` (the read-only login, sealed for `app-staging`). Cost of choosing Nexus: it becomes a runtime
      dependency (one pod on the shared HDD, a cold start of minutes; cached images still run while it is down), and its
      20 Gi volume needs a cleanup policy. The order of the first runs: `UP_TO=test`, then `build` (without the login, to
      prove the Dockerfile), then the login is sealed and `build` again, then `scan`, then the key is sealed and `sign`;
      one at a time, with the control plane calm for ten minutes in between.
-  3. Staging deploy (`services/envs/staging`) and OWASP ZAP against it.
+  3. Staging deploy and OWASP ZAP against it. The environment is in git and not enabled (`apps/mnmsw-sample-app`, a
+     Kustomize base plus one overlay per environment, and `services/envs/staging/mnmsw-sample-app`); the image digest is
+     a placeholder until a first signed image exists. ZAP and the promotion that rewrites the digest are not written.
   4. An approval step, then promotion to `prod` with `scripts/gitops.py`.
   Every new tool image is a cold pull on the shared HDD, so each is introduced alone, after the previous one has
   been calm for ten minutes.

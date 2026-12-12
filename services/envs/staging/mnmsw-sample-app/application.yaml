@@ -1,0 +1,31 @@
+# The sample app in STAGING. Picked up by the app-of-apps `services-staging` (clusters/homelab/services/staging.yaml),
+# which is NOT enabled yet (clusters/homelab/kustomization.yaml): nothing here is applied until that line is switched on.
+#
+# Automated sync with prune and self-heal, because the git state IS the desired state of the environment: a merged
+# promotion (a new image digest) is applied by itself, a manual change in the cluster is put back, and an object removed
+# from git is removed from the namespace. Project `workloads` confines it to this repository and the app-* namespaces.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mnmsw-sample-app-staging
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: services
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: workloads
+  source:
+    repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+    targetRevision: main
+    path: apps/mnmsw-sample-app/overlays/staging
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: app-staging
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+      - PrunePropagationPolicy=foreground
