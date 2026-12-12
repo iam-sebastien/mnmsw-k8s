@@ -38,7 +38,7 @@ for kv in sys.argv[4:]:
     data[key] = base64.b64encode(os.environ[env].encode()).decode()
 print(json.dumps({"apiVersion": "v1", "kind": "Secret",
                   "metadata": {"name": name, "namespace": ns, "labels": labels},
-                  "type": "Opaque", "data": data}))
+                  "type": os.environ.get("SEAL_SECRET_TYPE", "Opaque"), "data": data}))
 PY
   [ -s "$out.tmp" ] || { rm -f "$out.tmp"; echo "sealing $ns/$name failed" >&2; exit 1; }
   mv "$out.tmp" "$out"
