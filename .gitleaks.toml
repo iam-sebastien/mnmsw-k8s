@@ -20,8 +20,9 @@ description = "SealedSecret ciphertext and the Jenkins plugin list are meant to 
 # (`oic-auth:4.737.vb_3d1a_0e7cf0b_`, 72 lines). The same rule sees a plugin NAME with `auth`, `token` or
 # `credentials` in it followed by a random-looking version and reports it as an API key (it did on #41).
 # A line-shape regex was tried first and was too loose once the leading `- ` was dropped: `token:9f8e7d...`
-# would have been allowed in every file. So the exemption is by path, and scripts/validate.sh fails the PR
-# unless EVERY line of that file is a plugin pin, so nothing else can be hidden in it.
+# would have been allowed in every file. So the exemption is by path. The file moved to mnmsw-api-spec on
+# 2026-12-12, but the exemption stays: the Jenkins job scans every commit, and the old ones hold the file.
+# scripts/validate.sh fails the PR if a file by that name ever comes back here, so nothing can hide under it.
 paths = ['''^images/jenkins-controller/plugins\.txt$''']
 regexTarget = "line"
 regexes = [
