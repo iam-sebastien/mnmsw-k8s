@@ -495,14 +495,20 @@ script. To switch it on you need:
   4. An approval step, then promotion to `prod`: the job `mnmsw-sample-app-deliver` (`Jenkinsfile.deliver` in the sample
      app; `UP_TO=deliver` of the build job starts it). Verify the signature, staging pull request, wait, ZAP, approval
      in Jenkins, production pull request, wait. The pipeline only ever changes git; a person merges each pull request and
-     that merge is what Argo CD applies. By hand, before the first run: Secret `github-promote`
-     (`scripts/seal-github-promote.sh`, a fine-grained token for this one repository), label ONE node
+     that merge is what Argo CD applies. The pipeline acts as a GitHub App (`<name>[bot]`), not as you: a personal token
+     acts as its owner, the administrator, so no branch protection could tell the pipeline from the owner. The App is NOT an
+     administrator, so once `main` requires one approving review (not yet switched on: do it only after the App works,
+     below) a person must approve what the pipeline proposes, and the pipeline cannot approve its own pull request. Its
+     credentials are the Secret `ci/github-app` (`scripts/seal-github-app.sh`: App ID, installation ID, private key); a pod
+     trades them for a one-hour installation token (`scripts/github-app-token.sh`). By hand, before the first run: create and
+     install the App on this one repository (contents and pull requests: read and write), seal it, label ONE node
      `lab.internal/zap-ready=true` (the ZAP image is ~1 GiB: it is pulled once, there, with the control plane calm; k8s-wrk4
      already holds the agent and CI tools images, and is not the SonarQube node), and sync the `jenkins` Application to
      create the job. Not yet: a Slack message when a pull request or the approval is waiting, an OpenAPI file with
      `zap-api-scan.py` (the baseline's spider only finds `/` on this service), Kyverno enforcing the signature, a ZAP
-     scan through Traefik's TLS. `main` is protected, but the token acts as its owner and could still merge its own pull
-     request once the checks pass: see `scripts/seal-github-promote.sh`.
+     scan through Traefik's TLS. What the App can still do if its key leaks: push a branch, open pull requests, and approve
+     a pull request YOU opened (never its own); with "approve the latest push by someone other than the pusher" required, it
+     cannot push to your open pull request and then approve that. Revoke by deleting the key on the App's page.
   Every new tool image is a cold pull on the shared HDD, so each is introduced alone, after the previous one has
   been calm for ten minutes.
 
