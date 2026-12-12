@@ -135,6 +135,8 @@ code=$(curl -sS -o "$TMP/resp.json" -w '%{http_code}' -H "@$TMP/headers" -H 'Con
   --data-binary "@$TMP/pr.json" "$API/repos/$REPO/pulls") || die "could not reach $API" 1
 if [ "$code" != 201 ]; then
   msg=$(ruby -rjson -e 'puts (JSON.parse(File.read(ARGV[0])) rescue {})["message"].to_s[0, 200]' "$TMP/resp.json")
+  # Do not leave the branch behind: it is the one this run just created, so deleting it is safe (best effort).
+  PROMOTE_TOKEN_FILE=$TOKEN_FILE GIT_ASKPASS=$TMP/askpass.sh GIT_TERMINAL_PROMPT=0 git push -q origin --delete "$BRANCH" 2>/dev/null || true
   die "GitHub answered $code when opening the pull request: $msg" 1
 fi
 ruby -rjson -e 'r = JSON.parse(File.read(ARGV[0])); puts "PR_NUMBER=#{r["number"]}"; puts "PR_URL=#{r["html_url"]}"' "$TMP/resp.json"

@@ -216,7 +216,7 @@ controller:
         jobs:
           - script: |
               pipelineJob('mnmsw-sample-app') {
-                description('CI/CD of the sample service (github.com/iam-sebastien/mnmsw-sample-app): tests, Kaniko build and push to the Nexus registry, Trivy scan and SBOM, Cosign signature. The pipeline is the Jenkinsfile in that repository. MANUAL only: "Build with Parameters", UP_TO one stage further per run, because each stage pulls its own tool image onto the shared HDD.')
+                description('CI/CD of the sample service (github.com/iam-sebastien/mnmsw-sample-app): tests, Kaniko build and push to the Nexus registry, Trivy scan and SBOM, Cosign signature, and with UP_TO=deliver the hand-over to mnmsw-sample-app-deliver. The pipeline is the Jenkinsfile in that repository. MANUAL only: "Build with Parameters", UP_TO one stage further per run, because each stage pulls its own tool image onto the shared HDD.')
                 logRotator { numToKeep(20) }
                 // No trigger on purpose, same as mnmsw-k8s-security. A poll or a nightly cron is added once all four
                 // stages have run clean by hand and the Trivy gate has been decided.
@@ -229,6 +229,27 @@ controller:
                       }
                     }
                     scriptPath('Jenkinsfile')
+                    lightweight(true)
+                  }
+                }
+              }
+      sample-app-deliver-job: |
+        jobs:
+          - script: |
+              pipelineJob('mnmsw-sample-app-deliver') {
+                description('DELIVERY of the sample service: checks the image signature, opens a pull request that deploys it to staging, waits for it to run there, scans it with OWASP ZAP, waits for a person to approve in this page, then opens the pull request for production. Started by mnmsw-sample-app with UP_TO=deliver, or by hand with an IMAGE_REF and IMAGE_TAG from a finished build. The pipeline is Jenkinsfile.deliver in the sample app repository. It needs the Secrets cosign-key, registry-push and github-promote.')
+                logRotator { numToKeep(20) }
+                // No trigger: a run is started by the build job or by a person, and then waits for people (two pull
+                // requests and one approval), so it is never started by a poll.
+                definition {
+                  cpsScm {
+                    scm {
+                      git {
+                        remote { url('https://github.com/iam-sebastien/mnmsw-sample-app.git') }
+                        branch('*/main')
+                      }
+                    }
+                    scriptPath('Jenkinsfile.deliver')
                     lightweight(true)
                   }
                 }

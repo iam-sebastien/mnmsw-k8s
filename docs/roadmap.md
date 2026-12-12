@@ -486,10 +486,23 @@ script. To switch it on you need:
      20 Gi volume needs a cleanup policy. The order of the first runs: `UP_TO=test`, then `build` (without the login, to
      prove the Dockerfile), then the login is sealed and `build` again, then `scan`, then the key is sealed and `sign`;
      one at a time, with the control plane calm for ten minutes in between.
-  3. Staging deploy and OWASP ZAP against it. The environment is in git and not enabled (`apps/mnmsw-sample-app`, a
-     Kustomize base plus one overlay per environment, and `services/envs/staging/mnmsw-sample-app`); the image digest is
-     a placeholder until a first signed image exists. ZAP and the promotion that rewrites the digest are not written.
-  4. An approval step, then promotion to `prod` with `scripts/gitops.py`.
+  3. Staging deploy and OWASP ZAP against it. The environments are in git and not enabled (`apps/mnmsw-sample-app`, a
+     Kustomize base plus an overlay per environment, and `services/envs/{staging,prod}/mnmsw-sample-app`); each overlay's
+     image digest is a placeholder until a first signed image exists. Promotion is a one-line change in git
+     (`scripts/promote-image.sh`: rewrites the digest, refuses prod unless staging already runs it, opens a pull request
+     from a `promote/*` branch), and `scripts/wait-for-promotion.sh` waits until the service answers with the new
+     version. ZAP is the baseline (passive) scan, in the pipeline below. Written, tested against stubs, never run.
+  4. An approval step, then promotion to `prod`: the job `mnmsw-sample-app-deliver` (`Jenkinsfile.deliver` in the sample
+     app; `UP_TO=deliver` of the build job starts it). Verify the signature, staging pull request, wait, ZAP, approval
+     in Jenkins, production pull request, wait. The pipeline only ever changes git; a person merges each pull request and
+     that merge is what Argo CD applies. By hand, before the first run: Secret `github-promote`
+     (`scripts/seal-github-promote.sh`, a fine-grained token for this one repository), label ONE node
+     `lab.internal/zap-ready=true` (the ZAP image is ~1 GiB: it is pulled once, there, with the control plane calm; k8s-wrk4
+     already holds the agent and CI tools images, and is not the SonarQube node), and sync the `jenkins` Application to
+     create the job. Not yet: a Slack message when a pull request or the approval is waiting, an OpenAPI file with
+     `zap-api-scan.py` (the baseline's spider only finds `/` on this service), Kyverno enforcing the signature, a ZAP
+     scan through Traefik's TLS. `main` is not branch-protected, so the token could push to it: see
+     `scripts/seal-github-promote.sh`.
   Every new tool image is a cold pull on the shared HDD, so each is introduced alone, after the previous one has
   been calm for ten minutes.
 
