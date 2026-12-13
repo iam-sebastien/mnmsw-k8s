@@ -80,11 +80,15 @@ controller:
   #   jenkins-readonly  -> read-only (see jobs and builds)
   # Anyone else can log in to Keycloak but sees nothing in Jenkins.
   #
-  # Two values come from the Secret ci/jenkins-sso (scripts/seal-jenkins-secrets.sh), mounted as files and
-  # referenced in JCasC as ${<secret>-<key>}.
+  # Two values come from the Secret ci/jenkins-sso (scripts/seal-jenkins-secrets.sh), and two from the Secret
+  # ci/jenkins-credentials (scripts/seal-jenkins-credentials.sh); all are mounted as files and referenced in
+  # JCasC as ${<secret>-<key>}. A missing Secret keeps the pod from starting, so each SealedSecret must be
+  # synced BEFORE the change that mounts it.
   additionalExistingSecrets:
     - { name: jenkins-sso, keyName: client-secret }
     - { name: jenkins-sso, keyName: escape-hatch-password }
+    - { name: jenkins-credentials, keyName: slack-ci-token }
+    - { name: jenkins-credentials, keyName: sonarqube-token }
 
   JCasC:
     securityRealm: |-
@@ -179,6 +183,28 @@ controller:
                   disabledStrategies: []
                   enabledStrategies:
                     - org.jenkinsci.plugins.authorizeproject.strategy.SpecificUsersAuthorizationStrategy
+      # Jenkins credentials, from the Secret ci/jenkins-credentials (scripts/seal-jenkins-credentials.sh).
+      # Declaring ANY credential here makes configuration as code the owner of the whole credential store:
+      # it is rebuilt from this YAML at every start, and a credential created in the UI and not listed
+      # below is dropped. Create new credentials here, not in the UI. Both ids are used by name elsewhere:
+      #   slack-ci-token              the `slackSend` calls in the mnmsw-api-spec Jenkinsfile (post section)
+      #   sonarqube-mnmsw-sample-app  the SonarQube server entry in Jenkins' global configuration; the id
+      #                               keeps the service's old name so that entry needs no change
+      credentials: |
+        credentials:
+          system:
+            domainCredentials:
+              - credentials:
+                  - string:
+                      scope: GLOBAL
+                      id: slack-ci-token
+                      description: Slack bot token used by slackSend (sealed in git, Secret ci/jenkins-credentials)
+                      secret: "${jenkins-credentials-slack-ci-token}"
+                  - string:
+                      scope: GLOBAL
+                      id: sonarqube-mnmsw-sample-app
+                      description: Project Analysis Token for mnmsw-api-spec SonarQube integration (sealed in git, Secret ci/jenkins-credentials)
+                      secret: "${jenkins-credentials-sonarqube-token}"
 
   # Jenkins calls keycloak.lab.internal over TLS signed by the private CA, which the JDK does not know.
   # trust-manager puts that CA in ConfigMap `lab-ca` (the `ci` namespace carries the inject label). This
