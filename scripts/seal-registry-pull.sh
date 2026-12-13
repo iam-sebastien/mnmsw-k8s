@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Seal the login a NODE uses to pull the sample app's image from the Nexus registry, for one environment:
 #
-#   app-<env>/registry-pull -> apps/mnmsw-sample-app/overlays/<env>/registry-pull.sealed.yaml
+#   app-<env>/registry-pull -> apps/mnmsw-api-spec/overlays/<env>/registry-pull.sealed.yaml
 #       type kubernetes.io/dockerconfigjson, key .dockerconfigjson: one login for registry.lab.internal. The Deployment
 #       lists it under `imagePullSecrets`, so the kubelet sends it when it pulls. It must be this Secret TYPE: the
 #       kubelet ignores any other type there. Without it the pull fails with a 401 in the pod's events.
@@ -37,7 +37,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 case "$ENV" in dev|staging|prod) ;; *) echo "--env must be dev, staging or prod (got: $ENV)" >&2; exit 2 ;; esac
-DIR=apps/mnmsw-sample-app/overlays/$ENV
+DIR=apps/mnmsw-api-spec/overlays/$ENV
 [ -d "$DIR" ] || { echo "no overlay $DIR yet" >&2; exit 1; }
 OUT=$DIR/registry-pull.sealed.yaml
 if [ -e "$OUT" ] && [ "$ROTATE" -eq 0 ]; then
@@ -65,7 +65,7 @@ PY
 export REGISTRY_PULL_CONFIG
 unset REGISTRY_PULL_USER REGISTRY_PULL_PASSWORD
 SEAL_SECRET_TYPE=kubernetes.io/dockerconfigjson \
-  seal registry-pull "app-$ENV" "$OUT" "app.kubernetes.io/part-of=mnmsw-sample-app" .dockerconfigjson=REGISTRY_PULL_CONFIG
+  seal registry-pull "app-$ENV" "$OUT" "app.kubernetes.io/part-of=mnmsw-api-spec" .dockerconfigjson=REGISTRY_PULL_CONFIG
 unset REGISTRY_PULL_CONFIG
 
 add_resource "$DIR" registry-pull.sealed.yaml

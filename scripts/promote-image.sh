@@ -3,7 +3,7 @@
 #
 # The delivery pipeline of mnmsw-api-spec (its Jenkinsfile.deliver) runs this on an agent pod, in a fresh clone of this
 # repository. Promotion is a one-line change in git: the `digest:` under `images:` in
-# apps/mnmsw-sample-app/overlays/<env>/kustomization.yaml. Argo CD applies it once the pull request is merged, so the
+# apps/mnmsw-api-spec/overlays/<env>/kustomization.yaml. Argo CD applies it once the pull request is merged, so the
 # merge is the approval and git keeps the history (and the rollback: put the previous digest back).
 #
 #   scripts/promote-image.sh --env dev|staging|prod --digest sha256:<64 hex> [--version TAG]   edit the file, print the diff
@@ -59,7 +59,7 @@ if [ "$OPEN_PR" -eq 1 ]; then
   printf '%s' "$REPO" | grep -Eq '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$' || die "GITHUB_REPO must be owner/name" 2
 fi
 
-overlay() { echo "apps/mnmsw-sample-app/overlays/$1/kustomization.yaml"; }
+overlay() { echo "apps/mnmsw-api-spec/overlays/$1/kustomization.yaml"; }
 # The digest an overlay holds now: the only `digest:` line, which must exist exactly once.
 current() {
   [ -f "$(overlay "$1")" ] || die "no overlay $(overlay "$1")" 1
@@ -131,7 +131,7 @@ $NOTE
 }
 To roll back, put the previous digest back in a pull request.
 
-Opened by the delivery pipeline of mnmsw-sample-app."
+Opened by the delivery pipeline of mnmsw-api-spec."
 ruby -rjson -e 'puts JSON.generate(title: ENV["P_TITLE"], head: ENV["P_HEAD"], base: ENV["P_BASE"], body: ENV["P_BODY"])' > "$TMP/pr.json"
 
 code=$(curl -sS -o "$TMP/resp.json" -w '%{http_code}' -H "@$TMP/headers" -H 'Content-Type: application/json' \

@@ -3,10 +3,10 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: mnmsw-sample-app
+  name: mnmsw-api-spec
   labels:
-    app.kubernetes.io/name: mnmsw-sample-app
-    app.kubernetes.io/part-of: mnmsw-sample-app
+    app.kubernetes.io/name: mnmsw-api-spec
+    app.kubernetes.io/part-of: mnmsw-api-spec
   annotations:
     cert-manager.io/cluster-issuer: lab-ca
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
@@ -14,7 +14,7 @@ spec:
   ingressClassName: traefik
   tls:
     - hosts: [sample-dev.lab.internal]
-      secretName: mnmsw-sample-app-dev-tls
+      secretName: mnmsw-api-spec-dev-tls
   rules:
     - host: sample-dev.lab.internal
       http:
@@ -23,5 +23,5 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: mnmsw-sample-app
+                name: mnmsw-api-spec
                 port: { name: http }

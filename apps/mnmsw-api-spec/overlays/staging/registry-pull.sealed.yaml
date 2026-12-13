@@ -10,7 +10,7 @@ spec:
   template:
     metadata:
       labels:
-        app.kubernetes.io/part-of: mnmsw-sample-app
+        app.kubernetes.io/part-of: mnmsw-api-spec
       name: registry-pull
       namespace: app-staging
     type: kubernetes.io/dockerconfigjson

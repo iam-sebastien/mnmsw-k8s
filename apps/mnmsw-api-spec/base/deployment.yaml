@@ -11,10 +11,10 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: mnmsw-sample-app
+  name: mnmsw-api-spec
   labels:
-    app.kubernetes.io/name: mnmsw-sample-app
-    app.kubernetes.io/part-of: mnmsw-sample-app
+    app.kubernetes.io/name: mnmsw-api-spec
+    app.kubernetes.io/part-of: mnmsw-api-spec
 spec:
   replicas: 1
   # Start the new pod and wait for it to be ready before stopping the old one, so a promotion never takes the service down.
@@ -25,14 +25,14 @@ spec:
       maxSurge: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: mnmsw-sample-app
+      app.kubernetes.io/name: mnmsw-api-spec
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: mnmsw-sample-app
-        app.kubernetes.io/part-of: mnmsw-sample-app
+        app.kubernetes.io/name: mnmsw-api-spec
+        app.kubernetes.io/part-of: mnmsw-api-spec
     spec:
-      serviceAccountName: mnmsw-sample-app
+      serviceAccountName: mnmsw-api-spec
       automountServiceAccountToken: false
       # The kubelet pulls this image itself, through the node's container runtime, which trusts the private CA and
       # resolves registry.lab.internal only on a node that was prepared (scripts/node-registry-trust.sh). Only such
@@ -51,7 +51,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: app
-          image: registry.lab.internal/mnmsw-sample-app
+          image: registry.lab.internal/mnmsw-api-spec
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

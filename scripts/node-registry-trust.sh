@@ -21,7 +21,7 @@
 # Then, from the laptop, mark the node as ready (only labelled nodes may run the sample app):
 #   kubectl label node <node> lab.internal/registry-ready=true
 # And prove it from the node with a real pull once an image exists (credentials are the read-only Nexus user's):
-#   sudo crictl pull --creds '<user>:<password>' registry.lab.internal/mnmsw-sample-app@sha256:<digest>
+#   sudo crictl pull --creds '<user>:<password>' registry.lab.internal/mnmsw-api-spec@sha256:<digest>
 #
 # Safe to re-run. Exit 0 = ready, 1 = something is missing (check mode) or refused, 3 = containerd needs its config_path.
 # NODE_ROOT=<dir> prefixes every path, so the script can be tried on a copy of /etc without touching a real node.
