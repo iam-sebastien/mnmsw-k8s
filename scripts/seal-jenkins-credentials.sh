@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# STATUS: not wired into Jenkins at the moment. platform/jenkins/values.yaml declares no credentials: the SonarQube
+# credential lives in the Jenkins home volume and there is no Slack token yet (slackSend has failOnError: false).
+# Use this script once a Slack bot token exists, then declare both credentials again (see the comment above where
+# the `credentials` block used to be in values.yaml).
+#
 # Seal the two tokens that Jenkins keeps as credentials, so they live in git (encrypted) and not only in the Jenkins UI:
 #
 #   ci/jenkins-credentials -> platform/jenkins/extras/jenkins-credentials.sealed.yaml
@@ -9,7 +14,7 @@
 # store and rebuilds it from the YAML on every start. A credential made in the UI and not listed there is dropped.
 # The SonarQube credential was made in the UI, so declaring only the Slack one would silently delete it, and the scan
 # stage would then fail with 401. Both are declared, both come from this Secret. (Jenkins reads them as
-# ${jenkins-credentials-slack-ci-token} and ${jenkins-credentials-sonarqube-token}, see platform/jenkins/values.yaml.)
+# ${jenkins-credentials-slack-ci-token} and ${jenkins-credentials-sonarqube-token}, as wired in PR #133.)
 #
 # First, by hand:
 #   Slack     https://api.slack.com/apps -> Create New App -> From scratch (any name, your workspace).
