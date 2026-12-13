@@ -44,6 +44,11 @@ spec:
         resources: [pods]
   matchImageReferences:
     - glob: registry.lab.internal/mnmsw-api-spec*
+  credentials:
+    # ImageValidatingPolicy does not inherit the workload's imagePullSecrets. This sealed
+    # copy is reconciled into kyverno by the platform kustomization.
+    secrets:
+      - registry-pull
   attestors:
     - name: mnmsw-api-spec-cosign
       cosign:
