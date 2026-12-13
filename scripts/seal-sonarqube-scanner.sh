@@ -7,11 +7,11 @@
 #   With `--project KEY` the Secret is named after the project instead, one per project:
 #   ci/sonarqube-scanner-KEY -> platform/jenkins/extras/sonarqube-scanner-KEY.sealed.yaml. A Project Analysis Token is
 #   bound to ONE project, so every project that Jenkins analyses needs its own token and its own Secret. The sample
-#   app's SonarQube stage reads `sonarqube-scanner-mnmsw-sample-app`:
-#       scripts/seal-sonarqube-scanner.sh --project mnmsw-sample-app
+#   app's SonarQube stage reads `sonarqube-scanner-mnmsw-api-spec`:
+#       scripts/seal-sonarqube-scanner.sh --project mnmsw-api-spec
 #
 # First, in SonarQube (https://sonarqube.lab.internal, as an administrator), by hand:
-#   1. Projects, Create project, Manually: project key for the application (currently `mnmsw-sample-app`),
+#   1. Projects, Create project, Manually: project key for the application (currently `mnmsw-api-spec`),
 #      display name anything, main branch `main`. New code: "Previous version" is fine to start with.
 #   2. On that project: Project Settings, or My Account, Security, "Generate token": type "Project Analysis Token",
 #      the project above, a name like `jenkins`, an expiry you will remember. Copy it once; SonarQube shows it once.

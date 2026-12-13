@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: mnmsw-api-spec
+  labels:
+    app.kubernetes.io/name: mnmsw-api-spec
+    app.kubernetes.io/part-of: mnmsw-api-spec
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: mnmsw-api-spec
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

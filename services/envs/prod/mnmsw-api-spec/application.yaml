@@ -7,7 +7,7 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: mnmsw-sample-app-prod
+  name: mnmsw-api-spec-prod
   namespace: gitops-system
   labels:
     app.kubernetes.io/part-of: services
@@ -18,7 +18,7 @@ spec:
   source:
     repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
     targetRevision: main
-    path: apps/mnmsw-sample-app/overlays/prod
+    path: apps/mnmsw-api-spec/overlays/prod
   destination:
     server: https://kubernetes.default.svc
     namespace: app-prod

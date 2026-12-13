@@ -470,7 +470,7 @@ script. To switch it on you need:
      Gitleaks (fails the run), Trivy on the dependencies, Dockerfile and licences, and SonarQube (both
      report-only), switched by the parameter `SOURCE_CHECKS`. SonarQube runs after the tests, not before as listed
      above, because it reads the coverage report the tests write. It needs its own Project Analysis Token (one project
-     per token), sealed with `scripts/seal-sonarqube-scanner.sh --project mnmsw-sample-app`. Two more optional Secrets
+     per token), sealed with `scripts/seal-sonarqube-scanner.sh --project mnmsw-api-spec`. Two more optional Secrets
      switch the later stages on, like the Nexus and Slack ones: `ci/registry-push` (a Docker `config.json`; `scripts/seal-registry-push.sh`; without it the image is built and
      not pushed) and `ci/cosign-key` (`scripts/seal-cosign-key.sh`, needs `cosign` on the laptop; the public key is
      committed as `platform/jenkins/cosign.pub`). By hand in Nexus first: a Docker hosted repository with an HTTP connector
@@ -507,8 +507,8 @@ script. To switch it on you need:
      20 Gi volume needs a cleanup policy. The order of the first runs: `UP_TO=test`, then `build` (without the login, to
      prove the Dockerfile), then the login is sealed and `build` again, then `scan`, then the key is sealed and `sign`;
      one at a time, with the control plane calm for ten minutes in between.
-  3. Dev and staging deploys, and OWASP ZAP against staging. The environments are in git (`apps/mnmsw-sample-app`, a
-     Kustomize base plus an overlay per environment, and `services/envs/{dev,staging,prod}/mnmsw-sample-app`) and are
+  3. Dev and staging deploys, and OWASP ZAP against staging. The environments are in git (`apps/mnmsw-api-spec`, a
+     Kustomize base plus an overlay per environment, and `services/envs/{dev,staging,prod}/mnmsw-api-spec`) and are
      enabled one at a time (below); each overlay's image digest is a placeholder until a first signed image exists. A
      build travels dev, then staging, then prod. Promotion is a one-line change in git (`scripts/promote-image.sh`:
      rewrites the digest, refuses staging unless dev already runs it and prod unless staging does, opens a pull request
