@@ -12,10 +12,12 @@
 ## Checked
 
 - [ ] `./scripts/validate.sh` passes
+- [ ] `./tests/test.sh` passes
 - [ ] No secret values: sealed, or referenced only
 - [ ] Images pinned by digest or exact version, never `:latest`
 - [ ] Anything with a web UI has a Homepage tile
 - [ ] Rollback: revert this PR (say here if that is not enough)
+- [ ] Release evidence and post-sync observation are recorded when this changes a workload
 
 ## Risk
 

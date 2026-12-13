@@ -1,0 +1,64 @@
+# Release and promotion contract
+
+This repository records deployment intent. It does not build application images.
+
+## Required evidence before promotion
+
+The CI repository must provide:
+
+1. Tests passed for the source revision.
+2. An image built from the reviewed source revision.
+3. Vulnerability scanning completed with the release policy.
+4. An SBOM and build provenance.
+5. A Cosign signature for the immutable image digest.
+6. A registry push that can be resolved by digest.
+7. A rollback digest and release identifier.
+
+The promotion job must verify the signature again before opening a pull request. The GitOps
+repository must never promote a mutable tag or the all-zero placeholder digest.
+
+## Promotion order
+
+```text
+build → scan/sign → dev → verify → staging → verify/security test → approval → prod
+```
+
+`scripts/promote-image.sh` enforces the ordering represented in Git:
+
+- Dev accepts a new valid digest.
+- Staging accepts only the digest already running in dev.
+- Production accepts only the digest already running in staging.
+- Promotion opens a branch and pull request instead of writing to `main`.
+
+The CI repository remains responsible for proving the application and image are valid. This
+repository is responsible for proving that the desired Kubernetes state is valid and auditable.
+
+## Deployment completion
+
+A merged promotion is not the same as a healthy deployment. The delivery pipeline must wait for:
+
+- The Argo CD Application to become Synced and Healthy.
+- The workload rollout to complete.
+- The service health endpoint to report the promoted version.
+- No new critical alerts during the observation window.
+
+`scripts/wait-for-promotion.sh` verifies the version served by the environment and can watch the
+promotion pull request while it is open.
+
+## Rollback
+
+The normal rollback is a pull request that restores the previous known-good digest. If an active
+incident requires immediate mitigation, an operator may use an emergency cluster change, but must
+record the incident and reconcile Git immediately afterward. Do not leave a manual production
+change as the long-term source of truth.
+
+## Evidence to retain
+
+Each release should be traceable across:
+
+```text
+source commit → image digest → signature/provenance → promotion PR → Argo sync → health result
+```
+
+The PR body should state the environments affected, validation commands, rollback digest and
+post-deployment observation result.
