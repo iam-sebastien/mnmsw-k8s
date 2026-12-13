@@ -325,14 +325,17 @@ script. To switch it on you need:
   `clusters/homelab/platform/jenkins.yaml`. **CI ownership migration (merged and applied 2026-12-12, not finished):** this
   repo keeps the Jenkins controller, namespace guardrails, and a small seed-job bootstrap (`mnmsw-api-spec-seed`).
   The application jobs, seed pipeline, and CI tools image live in `mnmsw-api-spec`; the old K8s CI/security jobs
-  and manifest-publishing scripts were removed from this repo (#123, #124). **Checked read-only at 21:40 UTC on
+  and manifest-publishing scripts were removed from this repo (#123, #124). **Checked read-only after the restart on
   2026-12-12:** the Jenkins Application had been synced (the controller pod started 21:22 UTC); the seed job
-  exists but has no build yet, so nothing has proven it; the persisted old jobs `mnmsw-k8s-ci` (failing on every
+  exists, but build #1 failed because the Job DSL sandbox requires a specific build user and the controller did not
+  have Authorize Project installed. No replacement jobs have been seeded yet. The persisted old jobs
+  `mnmsw-k8s-ci` (failing on every
   commit poll with "Unable to find Jenkinsfile"), `mnmsw-k8s-security` and `mnmsw-sample-app-deliver` are still
   in Jenkins, because Job DSL ignores jobs that leave the config; the live Secrets `ci/nexus-deployer` and
   `ci/slack-ci` still exist, and their sealed files are gone from git, so the Application is OutOfSync on
-  exactly those two (a sync that prunes would delete them). Still to do, by a person: run the seed job once and
-  check the replacement jobs, delete the three old jobs in the Jenkins UI, and decide what happens to the two
+  exactly those two (a sync that prunes would delete them). Still to do, by a person: create the Keycloak service
+  user `mnmsw-seed`, add it to `jenkins-seed`, log in once so Jenkins creates its user record, then run the seed
+  job and check the replacement jobs; delete the three old jobs in the Jenkins UI and decide what happens to the two
   Secrets. The following job and artifact-publishing details record the pre-migration state through 2026-12-11.
   A `smoke-test` job is declared as code (Job DSL plugin, JCasC
   `jobs:`), so it survives losing the home volume (which has a nightly backup, first run on 2026-12-10); it starts one agent pod, runs

@@ -19,16 +19,19 @@
 #      imports again. Or add the client by hand (Clients -> Create, same settings as
 #      platform/identity-realm/realm-homelab.yaml),
 #   c. sync this Application (the controller restarts on the image from ghcr.io, plugins included),
-#   d. create your user in Keycloak, add it to `jenkins-admins`, log in. Until then, and whenever
+#   d. create your admin user in Keycloak, add it to `jenkins-admins`, and log in. Until then, and whenever
 #      Keycloak is down, the form on https://jenkins.lab.internal/login with user `breakglass`
 #      (password: ci/jenkins-sso, key escape-hatch-password) is the way in.
+#   e. create the Keycloak service user `mnmsw-seed`, add it to `jenkins-seed`, and log in to Jenkins once
+#      so Jenkins creates its user record. This non-admin identity runs the seed's sandboxed Job DSL.
+#      `homelab` already exists, so add the new group in Keycloak too; KeycloakRealmImport does not update it.
 #
 # The plugins are baked into the controller image (images/jenkins-controller in mnmsw-api-spec), built and
 # pushed to ghcr.io by that repository's .github/workflows/jenkins-image.yaml when a change reaches main. Before a sync:
 # that workflow run must be green for the tag in values.yaml, and the package must be public (no pull
 # secret), or the pod sits in ImagePullBackOff. The first pull fetches one plugin layer on top of the base
 # digest the workers already hold; watch it, and the JVM start after it, under the stop line. The earlier
-# design (the init container downloading 72 plugins on every start) took up to 30 minutes and failed.
+# design (the init container downloading 77 plugins on every start) took up to 30 minutes and failed.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
