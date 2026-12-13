@@ -467,10 +467,12 @@ script. To switch it on you need:
      pod per stage, and the parameter `UP_TO` (test, build, scan, sign) stops a run early so each tool image is pulled
      alone: python (43 MB), Kaniko `v1.29.3-debug` (25 MB), Trivy (already pinned for the repository scan), Cosign
      `v3.1.6-dev`. All pinned by tag and digest. **Source checks in front of it (in the API repo, NOT RUN):**
-     Gitleaks (fails the run), Trivy on the dependencies, Dockerfile and licences, and SonarQube (both
-     report-only), switched by the parameter `SOURCE_CHECKS`. SonarQube runs after the tests, not before as listed
-     above, because it reads the coverage report the tests write. It needs its own Project Analysis Token (one project
-     per token), sealed with `scripts/seal-sonarqube-scanner.sh --project mnmsw-api-spec`. Two more optional Secrets
+     Gitleaks, Trivy on dependencies, Dockerfile and licences, and SonarQube are mandatory checks that fail the run.
+     SonarQube runs after the tests, not before as listed
+     above, because it reads the coverage report the tests write. Its Jenkins global installation is `SonarQube`,
+     with the project-scoped Global credential `sonarqube-mnmsw-sample-app`; `sonar.qualitygate.wait=true` makes the
+     scanner fail the build when the SonarQube quality gate fails. The live Jenkins UI integration is configured,
+     but the revised pipeline has not yet run to verify an analysis and gate result. Two more optional Secrets
      switch the later stages on, like the Nexus and Slack ones: `ci/registry-push` (a Docker `config.json`; `scripts/seal-registry-push.sh`; without it the image is built and
      not pushed) and `ci/cosign-key` (`scripts/seal-cosign-key.sh`, needs `cosign` on the laptop; the public key is
      committed as `platform/jenkins/cosign.pub`). By hand in Nexus first: a Docker hosted repository with an HTTP connector

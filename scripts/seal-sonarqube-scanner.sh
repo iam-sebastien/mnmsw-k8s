@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Seal the project token used by the mnmsw-api-spec Jenkins pipeline to publish SonarQube analysis:
+# Seal a SonarQube project token for a Jenkins workflow that deliberately mounts the token from Kubernetes:
 #
 #   ci/sonarqube-scanner -> platform/jenkins/extras/sonarqube-scanner.sealed.yaml
 #       key token: a SonarQube analysis token. The scan pod mounts it at /run/sonarqube-scanner.
 #
+#   This is no longer used by the mnmsw-api-spec Jenkins pipeline, which uses a Jenkins global credential.
+#
 #   With `--project KEY` the Secret is named after the project instead, one per project:
 #   ci/sonarqube-scanner-KEY -> platform/jenkins/extras/sonarqube-scanner-KEY.sealed.yaml. A Project Analysis Token is
 #   bound to ONE project, so every project that Jenkins analyses needs its own token and its own Secret. The sample
-#   app's SonarQube stage reads `sonarqube-scanner-mnmsw-api-spec`:
+#   app's legacy K8s-mounted-token setup used `sonarqube-scanner-mnmsw-api-spec`:
 #       scripts/seal-sonarqube-scanner.sh --project mnmsw-api-spec
 #
 # First, in SonarQube (https://sonarqube.lab.internal, as an administrator), by hand:
