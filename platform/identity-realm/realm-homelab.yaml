@@ -64,6 +64,7 @@ spec:
       - name: grafana-editors
       - name: grafana-viewers
       - name: jenkins-admins
+      - name: jenkins-seed
       - name: jenkins-readonly
       - name: sonarqube-admins
 
