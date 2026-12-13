@@ -13,7 +13,7 @@ images:
   - name: registry.lab.internal/mnmsw-api-spec
     # PLACEHOLDER (all zeros) until the pipeline has pushed and promoted a first image. A pod that asks for this
     # digest cannot start, which is the safe failure: nothing runs by accident before a real, signed image exists.
-    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    digest: sha256:84e3204e216915ae5903b3cc30e5350a54fe50c81fabf3c8c764576ae7f2ec75 # 0.1.0-7326809cecc3-15
 
 # `resources:` stays LAST on purpose: scripts/seal-registry-pull.sh appends the sealed pull Secret to the end of this file.
 resources:
