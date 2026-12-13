@@ -7,7 +7,7 @@
 # merge is the approval and git keeps the history (and the rollback: put the previous digest back).
 #
 #   scripts/promote-image.sh --env dev|staging|prod --digest sha256:<64 hex> [--version TAG]   edit the file, print the diff
-#   scripts/promote-image.sh ... --open-pr --token-file FILE [--build-url URL] [--note TEXT]
+#   scripts/promote-image.sh ... --open-pr --token-file FILE [--build-url URL] [--note TEXT] [--supersede-open]
 #                                   also: branch promote/<env>-<digest>-<time>, commit, push, open the pull request
 #
 # Rules it enforces, so the pipeline cannot be talked out of them:
@@ -30,7 +30,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-ENVN= DIGEST= VERSION= OPEN_PR=0 TOKEN_FILE= BUILD_URL= NOTE=
+ENVN= DIGEST= VERSION= OPEN_PR=0 SUPERSEDE_OPEN=0 TOKEN_FILE= BUILD_URL= NOTE=
 API=${GITHUB_API:-https://api.github.com}
 REPO=${GITHUB_REPO:-iam-sebastien/mnmsw-k8s}
 BASE=${PROMOTE_BASE:-main}
@@ -46,6 +46,7 @@ while [ $# -gt 0 ]; do
     --build-url)  need "$@"; BUILD_URL=$2; shift 2 ;;
     --note)       need "$@"; NOTE=$2; shift 2 ;;
     --open-pr)    OPEN_PR=1; shift ;;
+    --supersede-open) SUPERSEDE_OPEN=1; shift ;;
     *) die "unknown argument: $1" 2 ;;
   esac
 done
@@ -57,6 +58,8 @@ if [ -n "$VERSION" ]; then printf '%s' "$VERSION" | grep -Eq '^[A-Za-z0-9._-]{1,
 if [ "$OPEN_PR" -eq 1 ]; then
   [ -r "$TOKEN_FILE" ] && [ -s "$TOKEN_FILE" ] || die "--open-pr needs a readable, non-empty --token-file" 2
   printf '%s' "$REPO" | grep -Eq '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$' || die "GITHUB_REPO must be owner/name" 2
+elif [ "$SUPERSEDE_OPEN" -eq 1 ]; then
+  die "--supersede-open requires --open-pr" 2
 fi
 
 overlay() { echo "apps/mnmsw-api-spec/overlays/$1/kustomization.yaml"; }
@@ -102,6 +105,28 @@ EOS
 chmod 700 "$TMP/askpass.sh"
 printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\nX-GitHub-Api-Version: 2022-11-28\n' "$(cat "$TOKEN_FILE")" > "$TMP/headers"
 chmod 600 "$TMP/headers"
+
+if [ "$SUPERSEDE_OPEN" -eq 1 ]; then
+  # A newer delivery aborts an older one, but Jenkins cannot clean up a PR from a post block after its agent pod is gone.
+  # Close only open promotion PRs for this environment, whose branch prefix is owned by this script. Never touch a human
+  # branch or a PR in another environment. The API response is parsed without jq because ruby is part of ci-tools.
+  prefix="promote/$ENVN-"
+  old_prs=$(curl -fsS -H "@$TMP/headers" "$API/repos/$REPO/pulls?state=open&per_page=100" \
+    | ruby -rjson -e 'j = JSON.parse(STDIN.read); prefix = ARGV.fetch(0); j.each { |p| puts "#{p["number"]}\t#{p.dig("head", "ref")}" if p.dig("head", "ref").to_s.start_with?(prefix) }' "$prefix") \
+    || die "could not list open promotion pull requests" 1
+  while IFS=$'\t' read -r number ref; do
+    [ -n "$number" ] || continue
+    curl -fsS -X PATCH -H "@$TMP/headers" -H 'Content-Type: application/json' \
+      --data '{"state":"closed"}' "$API/repos/$REPO/pulls/$number" >/dev/null \
+      || die "could not close superseded pull request #$number" 1
+    # Branches are disposable pipeline output. Delete only the exact branch returned by the filtered API response.
+    GIT_ASKPASS="$TMP/askpass.sh" GIT_TERMINAL_PROMPT=0 PROMOTE_TOKEN_FILE="$TOKEN_FILE" \
+      git push -q origin --delete "$ref" 2>/dev/null || true
+    echo "closed superseded promotion pull request #$number ($ref)"
+  done <<EOF
+$old_prs
+EOF
+fi
 
 SHORT=${DIGEST#sha256:}; SHORT=${SHORT:0:12}
 BRANCH="promote/$ENVN-$SHORT-$(date -u +%Y%m%dT%H%M%SZ)"

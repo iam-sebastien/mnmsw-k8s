@@ -13,7 +13,7 @@ controller:
   image:
     registry: ghcr.io
     repository: iam-sebastien/jenkins-controller
-    tag: "2.580.3-b98abdf7d448"
+    tag: "2.580.3-22987ebaffeb"
     # The chart default is Always: a registry round trip on every start. The tag is immutable (content
     # hash), so IfNotPresent is safe and avoids a pull on a cluster whose workers share one HDD.
     pullPolicy: IfNotPresent
@@ -43,7 +43,7 @@ controller:
   javaOpts: "-Xms512m -Xmx1g -Djavax.net.ssl.trustStore=/truststore/cacerts -Djavax.net.ssl.trustStorePassword=changeit"
 
   # Plugins: baked into the image (see `image` above), not installed at start. The chart's init container used
-  # to run jenkins-plugin-cli on every start into an emptyDir: 86 downloads, 35 seconds on a good day and
+  # to run jenkins-plugin-cli on every start into an emptyDir: 87 downloads, 35 seconds on a good day and
   # 25+ minutes when the update-center mirrors failed (one failed download killed the init container, which
   # restarted and began again). Empty list = the chart skips that step and does not mount an emptyDir over
   # the image's plugin directory. The list itself is images/jenkins-controller/plugins.txt in mnmsw-api-spec:
@@ -80,9 +80,8 @@ controller:
   #   jenkins-readonly  -> read-only (see jobs and builds)
   # Anyone else can log in to Keycloak but sees nothing in Jenkins.
   #
-  # Two values come from the Secret ci/jenkins-sso (scripts/seal-jenkins-secrets.sh); they are mounted as files
-  # and referenced in JCasC as ${<secret>-<key>}. A missing Secret keeps the pod from starting, so each
-  # SealedSecret must be synced BEFORE the change that mounts it.
+  # Two values come from the Secret ci/jenkins-sso (scripts/seal-jenkins-secrets.sh), mounted as files and
+  # referenced in JCasC as ${<secret>-<key>}.
   additionalExistingSecrets:
     - { name: jenkins-sso, keyName: client-secret }
     - { name: jenkins-sso, keyName: escape-hatch-password }
@@ -176,21 +175,10 @@ controller:
         security:
           queueItemAuthenticator:
             authenticators:
-              - project:
-                  disabledStrategies: []
-                  enabledStrategies:
-                    - org.jenkinsci.plugins.authorizeproject.strategy.SpecificUsersAuthorizationStrategy
-      # No `credentials:` block on purpose. Declaring ANY credential here would make configuration as code the
-      # owner of the whole credential store: it is rebuilt from this YAML at every start, and a credential made
-      # in the UI and not listed here is dropped. Today there is exactly one credential and it lives in the
-      # Jenkins home volume, so it survives restarts:
-      #   sonarqube-mnmsw-sample-app  Project Analysis Token for the SonarQube server entry in Jenkins' global
-      #                               configuration (made in the UI; used by withSonarQubeEnv in the Jenkinsfile)
-      # There is no Slack token yet: both slackSend calls in the mnmsw-api-spec Jenkinsfile have
-      # `failOnError: false`, so a build only logs that it could not post. To add one later, seal it with
-      # scripts/seal-jenkins-credentials.sh and declare BOTH credentials here (the old `credentials` block and
-      # the two jenkins-credentials entries in additionalExistingSecrets are in the history of PR #133),
-      # syncing the SealedSecret before the change that mounts it.
+              - $class: org.jenkinsci.plugins.authorizeproject.ProjectQueueItemAuthenticator
+                enabledStrategies:
+                  - org.jenkinsci.plugins.authorizeproject.strategy.SpecificUsersAuthorizationStrategy
+                disabledStrategies: []
 
   # Jenkins calls keycloak.lab.internal over TLS signed by the private CA, which the JDK does not know.
   # trust-manager puts that CA in ConfigMap `lab-ca` (the `ci` namespace carries the inject label). This

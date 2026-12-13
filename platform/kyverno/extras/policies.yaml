@@ -1,4 +1,4 @@
-# Three policies, chosen because native admission policy CANNOT do them or does them badly. None repeats the six in
+# Four policies, chosen because native admission policy CANNOT do them or does them badly. None repeats the six in
 # platform/admission-policies (latest tag, limits, non-root, privileged, hostPath, host namespaces).
 #
 # They use Kyverno's CEL policy types (apiGroup policies.kyverno.io, v1): a ValidatingPolicy is the same idea as the native
@@ -6,11 +6,62 @@
 # older kind) is still served but is the legacy API.
 #
 # SCOPE: pods in the three application namespaces only (app-dev, app-staging, app-prod). Nothing runs there yet, so merging
-# this changes nothing today, and no platform namespace is in reach of any of the three.
-# ACTION: the two validating policies WARN (the client prints it) and AUDIT (an Event and a metric). Neither denies. The
-# mutating one changes a pod; it only fills a field that is empty, so a workload that sets it keeps what it set.
+# this changes nothing today, and no platform namespace is in reach of any of the three. The image policy below is the one
+# exception to the WARN/AUDIT posture: an unsigned application image must not be admitted.
+# ACTION: the two ordinary validating policies WARN (the client prints it) and AUDIT (an Event and a metric). The image
+# policy DENIES unsigned application images. The mutating one changes a pod; it only fills a field that is empty, so a
+# workload that sets it keeps what it set.
 # CEL IS CHECKED BY KYVERNO WHEN THE POLICY IS ADMITTED, not by the cluster before: this is why the policies sync last, on
 # their own go-ahead, with the status read straight after (`kubectl get validatingpolicy,mutatingpolicy`).
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-mnmsw-api-spec-signature
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    policies.kyverno.io/title: Application images carry a Cosign signature
+    policies.kyverno.io/description: >-
+      The Jenkins delivery job verifies this key before opening a promotion pull request; admission repeats the check so a
+      signed digest cannot be replaced by an unsigned image through a later GitOps change.
+spec:
+  webhookConfiguration:
+    timeoutSeconds: 15
+  validationActions: [Deny]
+  failurePolicy: Fail
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - { key: kubernetes.io/metadata.name, operator: In, values: [app-dev, app-staging, app-prod] }
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  matchImageReferences:
+    - glob: registry.lab.internal/mnmsw-api-spec*
+  credentials:
+    # ImageValidatingPolicy does not inherit the workload's imagePullSecrets. This sealed
+    # copy is reconciled into kyverno by the platform kustomization.
+    secrets:
+      - registry-pull
+  attestors:
+    - name: mnmsw-api-spec-cosign
+      cosign:
+        key:
+          data: |
+            -----BEGIN PUBLIC KEY-----
+            MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEMiQoYep6Y0FONe1cbF2DyQi7gnf
+            WVLEP8JQOAOYAot0zmD9TeRLnY+Y5CI4t+/SIWuDmJstPbrdXsjcYMrzqA==
+            -----END PUBLIC KEY-----
+  validations:
+    - expression: "images.containers.map(image, verifyImageSignatures(image, [attestors['mnmsw-api-spec-cosign']])).all(e, e > 0)"
+      message: "mnmsw-api-spec images must have a valid Cosign signature from the platform key."
+---
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:

@@ -111,7 +111,7 @@ if [ -n "$ROOT" ]; then
   echo "skipped  containerd config_path check (NODE_ROOT is set)"
 elif ! command -v containerd >/dev/null 2>&1; then
   echo "skipped  containerd config_path check (no containerd binary here: is this a node?)"
-elif containerd config dump 2>/dev/null | grep -Eq "config_path *= *['\"][^'\"]*/etc/containerd/certs.d"; then
+elif containerd config dump 2>/dev/null | grep -Eq "config_path *= *['\"]/etc/containerd/certs\.d['\"]([[:space:]]|$)"; then
   ok "containerd reads /etc/containerd/certs.d"
 else
   rc=3

@@ -17,7 +17,7 @@ description = "SealedSecret ciphertext is intended to be committed; the historic
 # still reported.
 #
 # Second entry: one FILE, images/jenkins-controller/plugins.txt: a generated list of Jenkins plugin pins
-# (`oic-auth:4.737.vb_3d1a_0e7cf0b_`, 72 lines). The same rule sees a plugin NAME with `auth`, `token` or
+# (`oic-auth:4.737.vb_3d1a_0e7cf0b_`, 87 lines). The same rule sees a plugin NAME with `auth`, `token` or
 # `credentials` in it followed by a random-looking version and reports it as an API key (it did on #41).
 # A line-shape regex was tried first and was too loose once the leading `- ` was dropped: `token:9f8e7d...`
 # would have been allowed in every file. So the exemption is by path. The file moved to mnmsw-api-spec on

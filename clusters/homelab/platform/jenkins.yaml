@@ -31,7 +31,7 @@
 # that workflow run must be green for the tag in values.yaml, and the package must be public (no pull
 # secret), or the pod sits in ImagePullBackOff. The first pull fetches one plugin layer on top of the base
 # digest the workers already hold; watch it, and the JVM start after it, under the stop line. The earlier
-# design (the init container downloading the full plugin list on every start) took up to 30 minutes and failed.
+# design (the init container downloading 87 plugins on every start) took up to 30 minutes and failed.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

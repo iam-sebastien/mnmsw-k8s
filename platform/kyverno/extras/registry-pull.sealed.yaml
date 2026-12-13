@@ -1,0 +1,16 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: registry-pull
+  namespace: kyverno
+spec:
+  encryptedData:
+    .dockerconfigjson: AgCpTTY8sD96ZOznKC3aelu3lUmpJckIDEAlxF26ZjceVn5eGrYeL5vWjQlUGVHeVplSvVQrYpQbrbjlXbpDyJR61TeBend7A9b6fksPudEW8aVVlEeoHyv9w0qpUSk+o4WFigckwySf5YcInbE09YevlsY+MyMcjpgzV87TD0Km9+ETNQcAqFR7+5M/wbAqJWHUxl6BXKKMy7JpgPEfciIx1b8cqeaqJkcC0Xb6vpmikKRPpMb63xxN4a2xmlD0I7p47NLYt5fcmBYX0JRAGOWvlHBY/AsSB6A+nrfuYeW9ONANlyjXbDop74wne7wA7YTB1tBm+j6lZQeBhh+1aSp2x7XejzECoq+Ud/9iBveveBDLBfuVTqnoiAP6L26zPYpSlnRYW6O0U2+yrKWqBiikHzLOo7OT9ZuswF1MrMbt2nujGE+c2agWWFtuqQtwGB6SyzDTUaSTmtZ6hvTTNoOUvuV04CkxMCU8AaCJJ7orZjn6VNwJ1nCe9zUOMFNZDyezPOyxG5UrKMRZzVkolIrztDetS8G5RO7eJgSZd9SUwaeAhdZWNSEwk8Nje6kNfj9nBTVPrWtDB4EHjf0t0o1C6V07lPcbQF93vXMn92RQ/yZjD8LV4QY4GzIci/5cqdOpZ5AqLGEtVUzYn/4fdVsRrW0vvtVo6qn7UhxjWBc3JlEHeynf9U+hUQRbnZ7rhHyMajNWgqeDvaocb0V+jrkutc9AkVd3BKn515i5PwGVYJQbQ/wIeqY/1g15VEeuH0oOzkOLykSztyMm98gTT0wfOR8m93UkCdqdKhha+gh6/wToxZy4Wp4JucY=
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: mnmsw-api-spec
+      name: registry-pull
+      namespace: kyverno
+    type: kubernetes.io/dockerconfigjson

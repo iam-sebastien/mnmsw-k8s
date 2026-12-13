@@ -1,8 +1,8 @@
 name: validate
 
-# Gate for `main`: Argo CD syncs whatever is merged, so PRs must prove manifests still build and
-# no credential slipped in. NOTE: written alongside the restructure and not yet run on GitHub
-# (the `charts` job also needs outbound network access to the chart repositories).
+# Gate for `main`: Argo CD syncs whatever is merged, so PRs must prove local tests, manifests and
+# charts still build and no credential slipped in. The charts job needs outbound network access to
+# the pinned chart repositories.
 on:
   pull_request:
   push:
@@ -12,6 +12,13 @@ permissions:
   contents: read
 
 jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Run local repository tests
+        run: ./tests/test.sh
+
   manifests:
     runs-on: ubuntu-latest
     steps:

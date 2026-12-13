@@ -1,0 +1,15 @@
+# Trivy's vulnerability database is shared by the two sequential scans in the Jenkins pipeline and survives agent pods.
+# It is a cache only: losing it is safe, but a cold rebuild downloads the database again.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: trivy-cache
+  namespace: ci
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn-single
+  resources:
+    requests:
+      storage: 5Gi
