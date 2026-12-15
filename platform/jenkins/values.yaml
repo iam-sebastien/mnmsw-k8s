@@ -175,10 +175,10 @@ controller:
         security:
           queueItemAuthenticator:
             authenticators:
-              - $class: org.jenkinsci.plugins.authorizeproject.ProjectQueueItemAuthenticator
-                enabledStrategies:
-                  - org.jenkinsci.plugins.authorizeproject.strategy.SpecificUsersAuthorizationStrategy
-                disabledStrategies: []
+              - project:
+                  disabledStrategies: []
+                  enabledStrategies:
+                    - org.jenkinsci.plugins.authorizeproject.strategy.SpecificUsersAuthorizationStrategy
 
   # Jenkins calls keycloak.lab.internal over TLS signed by the private CA, which the JDK does not know.
   # trust-manager puts that CA in ConfigMap `lab-ca` (the `ci` namespace carries the inject label). This
