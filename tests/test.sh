@@ -56,6 +56,62 @@ else
   fail "node-registry-trust applies and rechecks a node fixture"
 fi
 
+# Promotion rules, on a copy of the three overlays so nothing in the working tree changes. Dev and staging run
+# digest A, production runs B; the build to promote is C (staging has moved on from it) or A.
+fx="$tmp/promote"
+digest_a="sha256:$(printf 'a%.0s' {1..64})"
+digest_b="sha256:$(printf 'b%.0s' {1..64})"
+digest_c="sha256:$(printf 'c%.0s' {1..64})"
+make_fixture() {
+  rm -rf "$fx"; mkdir -p "$fx/scripts"
+  cp scripts/promote-image.sh "$fx/scripts/"
+  for e in dev staging prod; do
+    mkdir -p "$fx/apps/mnmsw-api-spec/overlays/$e"
+    printf 'images:\n  - name: registry.lab.internal/mnmsw-api-spec\n    digest: %s\n' "$([ "$e" = prod ] && echo "$digest_b" || echo "$digest_a")" \
+      > "$fx/apps/mnmsw-api-spec/overlays/$e/kustomization.yaml"
+  done
+}
+promote() { (cd "$fx" && scripts/promote-image.sh "$@" >"$tmp/promote.out" 2>&1); }
+held() { awk '/digest:/ { print $2; exit }' "$fx/apps/mnmsw-api-spec/overlays/$1/kustomization.yaml"; }
+
+make_fixture
+rc=0; promote --env prod --digest "$digest_c" || rc=$?
+if [ "$rc" -eq 4 ] && [ "$(held prod)" = "$digest_b" ]; then
+  pass "promote-image: prod refuses a digest staging does not run"
+else
+  fail "promote-image: prod refuses a digest staging does not run (exit $rc)"
+fi
+
+rc=0; promote --env prod --digest "$digest_c" --qa-passed || rc=$?
+if [ "$rc" -eq 0 ] && [ "$(held prod)" = "$digest_c" ] && [ "$(held staging)" = "$digest_a" ] && [ "$(held dev)" = "$digest_a" ]; then
+  pass "promote-image: prod --qa-passed takes the QA-verified digest and changes nothing else"
+else
+  fail "promote-image: prod --qa-passed takes the QA-verified digest and changes nothing else (exit $rc)"
+fi
+
+make_fixture
+rc=0; promote --env prod --digest "$digest_a" || rc=$?
+if [ "$rc" -eq 0 ] && [ "$(held prod)" = "$digest_a" ]; then
+  pass "promote-image: prod still takes the digest staging runs, without the flag"
+else
+  fail "promote-image: prod still takes the digest staging runs, without the flag (exit $rc)"
+fi
+
+make_fixture
+rc=0; promote --env staging --digest "$digest_c" --qa-passed || rc=$?
+if [ "$rc" -eq 2 ] && [ "$(held staging)" = "$digest_a" ]; then
+  pass "promote-image: --qa-passed is refused for staging"
+else
+  fail "promote-image: --qa-passed is refused for staging (exit $rc)"
+fi
+
+rc=0; promote --env staging --digest "$digest_c" || rc=$?
+if [ "$rc" -eq 4 ] && [ "$(held staging)" = "$digest_a" ]; then
+  pass "promote-image: staging refuses a digest dev does not run"
+else
+  fail "promote-image: staging refuses a digest dev does not run (exit $rc)"
+fi
+
 if [ "$failures" -eq 0 ]; then
   printf 'ALL LOCAL TESTS PASSED\n'
 else

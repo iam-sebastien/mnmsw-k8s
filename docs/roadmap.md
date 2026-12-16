@@ -514,7 +514,9 @@ script. To switch it on you need:
      enabled one at a time (below); each overlay's image digest is a placeholder until a first signed image exists. A
      build travels dev, then staging, then prod. Promotion is a one-line change in git (`scripts/promote-image.sh`:
      rewrites the digest, refuses staging unless dev already runs it and prod unless staging does, opens a pull request
-     from a `promote/*` branch), and `scripts/wait-for-promotion.sh` waits until the service answers with the new
+     from a `promote/*` branch; the one exception is `prod --qa-passed`, for a digest whose signed QA attestation the
+     pipeline has verified, so QA and production can be separate promotions even if staging has moved on to a newer
+     build), and `scripts/wait-for-promotion.sh` waits until the service answers with the new
      version. ZAP is the baseline (passive) scan, in the pipeline below. Written, tested against stubs, never run.
   4. An approval step, then promotion to `prod`: the job `mnmsw-api-spec-deliver` (`Jenkinsfile.deliver` in
      `mnmsw-api-spec`; `UP_TO=deliver` of the build job starts it). Verify the signature, dev pull request, wait, staging pull request, wait,
