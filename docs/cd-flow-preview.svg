@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="auto" viewBox="0 0 1700 900" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="title desc">
+  <title id="title">mnmsw-k8s CD and GitOps flow</title>
+  <desc id="desc">A hand-drawn CD diagram showing the signed CI artifact entering the mnmsw-k8s GitOps repository, digest promotion through dev, staging and production overlays, Argo CD synchronization, Kubernetes health checks, Kyverno admission and Git rollback.</desc>
+  <defs>
+    <filter id="rough"><feTurbulence type="fractalNoise" baseFrequency=".018" numOctaves="1" seed="71" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.5"/></filter>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="4" orient="auto"><path d="M1 1L10 4 1 8" fill="none" stroke="#f5eef7" stroke-width="1.5"/></marker>
+    <style>
+      .ink{fill:none;stroke:#f5eef7;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;filter:url(#rough)}.thin{fill:none;stroke:#968a9e;stroke-width:1.5;stroke-linecap:round;filter:url(#rough)}.arrow{fill:none;stroke:#f5eef7;stroke-width:2.3;stroke-linecap:round;marker-end:url(#arrow);filter:url(#rough)}.txt{font:700 23px 'Chalkboard SE','Comic Sans MS',cursive;fill:#f5eef7;text-anchor:middle}.sub{font:17px 'Chalkboard SE','Comic Sans MS',cursive;fill:#d1c6d5;text-anchor:middle}.tiny{font:14px 'Chalkboard SE','Comic Sans MS',cursive;fill:#a89eae;text-anchor:middle}.note{font:700 19px 'Chalkboard SE','Comic Sans MS',cursive;fill:#ffd36e;text-anchor:middle}.repo{fill:#2089d7;stroke:#f5eef7;stroke-width:2}.argo{fill:#8068ed;stroke:#f5eef7;stroke-width:2}.env{fill:#43c994;stroke:#f5eef7;stroke-width:2}.security{fill:#db5b79;stroke:#f5eef7;stroke-width:2}.warn{fill:#f47b55;stroke:#f5eef7;stroke-width:2}
+    </style>
+  </defs>
+  <rect width="1700" height="900" fill="#17131d"/>
+  <path d="M45 75Q425 55 850 72T1655 65M45 840Q425 825 850 840T1655 832" class="thin" opacity=".55"/>
+  <text x="850" y="58" class="txt" style="font-size:34px">mnmsw-k8s</text>
+  <text x="850" y="91" class="sub">CD · GitOps deployment and environment state</text>
+
+  <!-- artifact boundary -->
+  <g transform="translate(55 200)"><path d="M62 5l49 27v52L62 110 13 84V32Z" class="security"/><path d="M34 58l20 20 35-43" class="ink"/><text x="62" y="145" class="txt">CI artifact</text><text x="62" y="170" class="tiny">signed digest + SBOM</text></g>
+  <path d="M180 265Q225 245 270 265" class="arrow"/><text x="225" y="235" class="tiny">handoff</text>
+
+  <!-- GitOps repository -->
+  <g transform="translate(275 180)"><path d="M15 35L65 8 115 35 65 62Z M15 35v55l50 28 50-28V35" class="repo"/><circle cx="65" cy="35" r="8" fill="#17131d" stroke="#f5eef7" stroke-width="2"/><circle cx="30" cy="78" r="8" fill="#17131d" stroke="#f5eef7" stroke-width="2"/><circle cx="100" cy="78" r="8" fill="#17131d" stroke="#f5eef7" stroke-width="2"/><path d="M65 43v20M65 63L30 78M65 63l35 15" class="thin"/><text x="65" y="145" class="txt">mnmsw-k8s</text><text x="65" y="170" class="sub">GitOps repository</text></g>
+  <path d="M410 265Q450 245 490 265" class="arrow"/><text x="450" y="235" class="tiny">PR: one digest line</text>
+  <g transform="translate(495 195)"><path d="M65 5l33 18v32q-33 32-66 0V23Z" class="warn"/><path d="M46 48l13 13 24-30" class="ink"/><text x="65" y="140" class="txt">Review</text><text x="65" y="165" class="tiny">merge = desired state</text></g>
+  <path d="M575 265Q615 245 655 265" class="arrow"/>
+  <g transform="translate(660 195)"><path d="M65 5l49 28v49L65 110 16 82V33Z" class="argo"/><path d="M41 60h48M65 34v52" class="ink"/><text x="65" y="140" class="txt">Argo CD</text><text x="65" y="165" class="tiny">sync + self-heal</text></g>
+
+  <!-- environment path -->
+  <path d="M725 355Q725 410 640 445H250Q175 410 175 355" class="arrow"/>
+  <text x="850" y="400" class="note">digest promotion path</text>
+  <g transform="translate(120 490)"><circle cx="65" cy="55" r="50" class="env"/><path d="M39 57l15 15 29-36" class="ink"/><text x="65" y="145" class="txt">DEV</text><text x="65" y="170" class="tiny">first environment</text><text x="65" y="191" class="tiny">health + version</text></g>
+  <path d="M235 545Q285 525 335 545" class="arrow"/>
+  <g transform="translate(340 490)"><circle cx="65" cy="55" r="50" class="env"/><path d="M39 57l15 15 29-36" class="ink"/><text x="65" y="145" class="txt">STAGING</text><text x="65" y="170" class="tiny">dev digest only</text><text x="65" y="191" class="tiny">health + version</text></g>
+  <path d="M455 545Q505 525 555 545" class="arrow"/>
+  <g transform="translate(560 490)"><circle cx="65" cy="55" r="50" class="env"/><path d="M39 57l15 15 29-36" class="ink"/><text x="65" y="145" class="txt">PROD</text><text x="65" y="170" class="tiny">staging digest only</text><text x="65" y="191" class="tiny">reviewed promotion</text></g>
+
+  <!-- runtime -->
+  <path d="M680 545Q730 525 780 545" class="arrow"/>
+  <g transform="translate(785 490)"><path d="M65 5l43 24v45L65 98 22 74V29Z" class="repo"/><path d="M43 57l17 17 28-35" class="ink"/><text x="65" y="145" class="txt">Kubernetes</text><text x="65" y="170" class="tiny">app-* namespaces</text></g>
+  <path d="M900 545Q950 525 1000 545" class="arrow"/>
+  <g transform="translate(1005 490)"><path d="M65 5l33 18v32q-33 32-66 0V23Z" class="security"/><path d="M46 48l13 13 24-30" class="ink"/><text x="65" y="145" class="txt">Kyverno</text><text x="65" y="170" class="tiny">Cosign admission</text></g>
+  <path d="M1120 545Q1170 525 1220 545" class="arrow"/>
+  <g transform="translate(1225 490)"><path d="M65 5l49 28v49L65 110 16 82V33Z" class="warn"/><path d="M43 58l18 18 29-36" class="ink"/><text x="65" y="145" class="txt">Service</text><text x="65" y="170" class="tiny">health probes</text></g>
+
+  <!-- rollback and observability -->
+  <path d="M1300 355Q1300 410 1260 440" class="arrow"/>
+  <g transform="translate(1170 195)"><path d="M30 50q35-40 70 0M100 50l-15-2M100 50l-5-15" class="ink"/><text x="65" y="125" class="txt">Rollback</text><text x="65" y="150" class="tiny">revert digest in Git</text></g>
+  <path d="M1400 545Q1450 525 1500 545" class="arrow"/>
+  <g transform="translate(1505 490)"><path d="M65 5L113 31v47L65 104 17 78V31Z" class="argo"/><path d="M42 57h46M65 33v49" class="ink"/><text x="65" y="140" class="txt">Observe</text><text x="65" y="165" class="tiny">Argo + Slack</text></g>
+
+  <text x="850" y="760" class="sub">CD responsibility: consume a signed digest, change Git, sync safely, verify runtime health, and roll back through Git.</text>
+  <text x="850" y="800" class="tiny">CI does not appear here except at the signed-artifact handoff.</text>
+</svg>
