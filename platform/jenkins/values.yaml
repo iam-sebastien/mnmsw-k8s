@@ -76,7 +76,8 @@ controller:
   # People log in through Keycloak (realm `homelab`, client `jenkins`, platform/identity-realm); Jenkins
   # keeps no password database for them. Membership of a Keycloak group decides what they can do:
   #   jenkins-admins    -> Overall/Administer
-  #   jenkins-seed      -> create/configure/read jobs, without build or system-admin rights
+  #   jenkins-seed      -> create/configure/read jobs and run the seed build on an agent, without
+  #                        Job/Build or system-admin rights
   #   jenkins-readonly  -> read-only (see jobs and builds)
   # Anyone else can log in to Keycloak but sees nothing in Jenkins.
   #
@@ -132,6 +133,11 @@ controller:
                 - Job/Configure
                 - Job/Read
                 - View/Read
+                # The seed pipeline asks for an agent. Jenkins checks that the user a build runs as
+                # (authorize-project: mnmsw-seed) may use that agent; without this the build waits for
+                # ever with "'mnmsw-seed' lacks permission to run on '<agent>'". In the UI this is
+                # Agent/Build; it is written as the plain permission id, the form Jenkins stores in config.xml.
+                - hudson.model.Computer.Build
           - group:
               name: jenkins-readonly
               permissions:
