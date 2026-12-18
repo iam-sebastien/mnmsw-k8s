@@ -44,12 +44,13 @@ the adopted ones (`platform-namespaces`, `platform-rbac`, `metallb-config`, `tai
 `trust-manager`; `kube-prometheus-stack`, `loki`, `tempo` and `alloy` were removed on 2026-12-09, and `seaweedfs` was removed and re-added as a lean backup store on 2026-12-10; see
 [phase-3-observability.md](phase-3-observability.md)), plus five added later: `lab-ingress` (the `lab.internal`
 front door of Proxmox, automated), `admission-policies` (native Warn/Audit policies, manual;
-see [policy.md](policy.md)), `jenkins` (CI server, manual), `nexus` (artifact repository, manual), and `sonarqube` (code quality, manual); `eck-operator` and `elastic` were added and removed again on 2026-12-10. It creates **Application objects only**. The adopted
+see [policy.md](policy.md)), `jenkins` (CI server, manual at first, automated since 2026-12-13), `nexus` (artifact repository, manual), and `sonarqube` (code quality, manual); `eck-operator` and `elastic` were added and removed again on 2026-12-10. It creates **Application objects only**. The adopted
 ones, apart from `longhorn`, are manual-sync so nothing existing changes yet. The Phase 1, 2 and 3
 infrastructure Applications are automated because they install new things and adopt nothing, so they
 start deploying as soon as they are on `main`; `identity-realm`, `argocd-config` and `admission-policies` stay
-manual because each needs a step on the live cluster first; `jenkins`, `nexus` and `sonarqube` stay manual because each is an
-image pull or a heavy install on the shared HDD.
+manual because each needs a step on the live cluster first; `nexus` and `sonarqube` stay manual because each is an
+image pull or a heavy install on the shared HDD. `jenkins` was manual for the same reason until automated sync was
+switched on in the Argo CD UI on 2026-12-13; a merge now deploys it (see the comment in `clusters/homelab/platform/jenkins.yaml`).
 `tailscale-subnet-router` needs nothing created first (no Secret): its `Connector` was already
 applied by hand from this same manifest during the key retirement, so syncing it only adopts it
 (row 6 in step 3; details in

@@ -4,7 +4,7 @@
 # 24x7 On-Call & Postmortems") for the whole design and docs/roadmap.md for the stack this replaced and the rule for
 # bringing it back. Grafana is the LAST stage below: it needs a 1 Gi Longhorn volume and two sealed secrets.
 #
-# MANUAL SYNC, like jenkins, nexus and sonarqube: merging this file creates the Application object and
+# MANUAL SYNC, like nexus and sonarqube: merging this file creates the Application object and
 # nothing else. The control-plane VMs and the workers share one HDD, and starting the first monitoring stack
 # made the control plane flap. A person syncs it, stage by stage, with the stop line in force: abort and
 # stop the stage if /readyz fails twice in a row, or control-plane IO pressure (avg10) stays above 30% for
