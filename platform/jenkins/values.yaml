@@ -177,6 +177,16 @@ controller:
                   }
                 }
               }
+      # Whose rights a build has (in the UI: Manage Jenkins > Security > Access Control for Builds). Jenkins
+      # tries these in order. With neither, every build runs as SYSTEM: full control of Jenkins, its
+      # credentials and its configuration, whoever pressed Build.
+      #   project: a job that names its own identity keeps it (the seed job runs as mnmsw-seed).
+      #   global:  every other build runs as the person who started it. A build started by another build
+      #            (the build job hands over to mnmsw-api-spec-deliver) runs as the person who started the
+      #            first one. So a build can do only what that person may do.
+      # A build with no person behind it (a timer or an SCM trigger on a job without its own identity) still
+      # falls back to SYSTEM. No job has one: the only trigger is the seed job's, and it runs as mnmsw-seed.
+      # The `global` shape is the plugin's own test fixture for authorize-project 534.v2f208c45e11c.
       authorize-project: |
         security:
           queueItemAuthenticator:
@@ -185,6 +195,8 @@ controller:
                   disabledStrategies: []
                   enabledStrategies:
                     - org.jenkinsci.plugins.authorizeproject.strategy.SpecificUsersAuthorizationStrategy
+              - global:
+                  strategy: "triggeringUsersAuthorizationStrategy"
 
   # Jenkins calls keycloak.lab.internal over TLS signed by the private CA, which the JDK does not know.
   # trust-manager puts that CA in ConfigMap `lab-ca` (the `ci` namespace carries the inject label). This
