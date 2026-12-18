@@ -79,6 +79,10 @@ controller:
   #   jenkins-seed      -> create/configure/read jobs and run the seed build on an agent, without
   #                        Job/Build or system-admin rights
   #   jenkins-readonly  -> read-only (see jobs and builds)
+  #   jenkins-qa-approvers, jenkins-release-approvers
+  #                     -> read-only, plus answering the QA sign-off or the production release prompt.
+  #                        Jenkins always lets an admin answer a prompt too, so the split means something
+  #                        only for people who are not in jenkins-admins.
   # Anyone else can log in to Keycloak but sees nothing in Jenkins.
   #
   # Two values come from the Secret ci/jenkins-sso (scripts/seal-jenkins-secrets.sh), mounted as files and
@@ -140,6 +144,21 @@ controller:
                 - hudson.model.Computer.Build
           - group:
               name: jenkins-readonly
+              permissions:
+                - Overall/Read
+                - Job/Read
+                - View/Read
+          # Approvers: read access is all the input step needs, because the Jenkinsfile names the group as
+          # the prompt's `submitter` (mnmsw-api-spec: Jenkinsfile.signoff, Jenkinsfile.release). Without
+          # Job/Build they cannot start, replay or abort builds, only answer the prompt meant for them.
+          - group:
+              name: jenkins-qa-approvers
+              permissions:
+                - Overall/Read
+                - Job/Read
+                - View/Read
+          - group:
+              name: jenkins-release-approvers
               permissions:
                 - Overall/Read
                 - Job/Read

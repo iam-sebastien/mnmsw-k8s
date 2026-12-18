@@ -66,6 +66,12 @@ spec:
       - name: jenkins-admins
       - name: jenkins-seed
       - name: jenkins-readonly
+      # The only groups, besides jenkins-admins, that may answer the two approval prompts: the QA sign-off
+      # (mnmsw-api-spec-signoff) and the production release (mnmsw-api-spec-release). Separate groups so
+      # the person who signs off QA need not be the one who releases. Added after the realm existed, so on
+      # the running realm create them in the admin console (see the note at the top of this file).
+      - name: jenkins-qa-approvers
+      - name: jenkins-release-approvers
       - name: sonarqube-admins
 
     clients:
