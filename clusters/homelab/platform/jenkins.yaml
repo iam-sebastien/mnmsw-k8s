@@ -1,9 +1,13 @@
 # Jenkins CI server (wave 5). Three sources: the chart, this repo's values, and `platform/jenkins/extras`
 # (the sealed admin login). Reached at https://jenkins.lab.internal.
 #
-# MANUAL sync, on purpose: merging this must not start a JVM and pull a ~300 MiB image on a cluster
-# whose control plane shares one HDD with the workers (docs/roadmap.md, "Parked: Phase 3"). Sync it
-# when the control plane is calm, one step at a time:
+# AUTOMATED sync (syncPolicy below): merging a change under platform/jenkins deploys it. A values change
+# restarts the controller about 2.5 minutes after the merge, so merge when no build is running or waiting
+# at a prompt. A new controller image tag also pulls the image on a cluster whose control plane shares one
+# HDD with the workers (docs/roadmap.md, "Parked: Phase 3"): merge that one when the control plane is calm
+# and watch control-plane IO and /readyz while it pulls. It was manual until it was switched on in the
+# Argo CD UI on 2026-12-13; it is declared here so git says what the cluster does.
+# First install, one step at a time:
 #   1. sync `platform-namespaces` (creates `ci`; this Application does not create it),
 #   2. sync `jenkins`, watching control-plane IO and /readyz while the image pulls,
 #   3. read the admin password from the cluster (see scripts/seal-jenkins-secrets.sh),
@@ -60,6 +64,11 @@ spec:
     server: https://kubernetes.default.svc
     namespace: ci
   syncPolicy:
+    # Exactly what runs since 2026-12-13. prune false: a resource removed from git stays until a person
+    # deletes it. selfHeal false: a change made by hand in the cluster is not reverted; a new commit is.
+    automated:
+      prune: false
+      selfHeal: false
     syncOptions:
       - CreateNamespace=false     # owned by platform-namespaces; sync that app first
       - ServerSideApply=true
