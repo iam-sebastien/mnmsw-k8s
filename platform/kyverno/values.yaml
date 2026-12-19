@@ -72,5 +72,26 @@ admissionController:
     resources:
       requests: { cpu: 100m, memory: 160Mi }
       limits: { cpu: 500m, memory: 384Mi }
+    # SSL_CERT_DIR ADDS /etc/lab-ca to the roots Kyverno trusts; the image's own bundle (/etc/ssl/certs/ca-certificates.crt)
+    # is still read. See extraVolumes below.
+    extraEnvVars:
+      - name: SSL_CERT_DIR
+        value: /etc/lab-ca
+  # The private CA. Kyverno fetches an image's Cosign signature from registry.lab.internal (verify-mnmsw-api-spec-signature in
+  # extras/policies.yaml), whose certificate the private CA signs. Without it the policy fails with "x509: certificate signed by
+  # unknown authority" and denies every application rollout (first seen 2026-12-19, the first rollout after the policy).
+  # trust-manager publishes the CA as ConfigMap `lab-ca` here because the namespace is labelled trust.lab.internal/inject=true
+  # (platform/namespaces/ns-kyverno.yaml). Not the chart's `caCertificates` value: that REPLACES the image's bundle with this
+  # one file. The same mount and variable as the Cosign container in the Jenkins pipeline.
+  # Rollout: the new pod waits until the ConfigMap exists; the old one keeps serving meanwhile (maxUnavailable rounds to 0).
+  extraVolumes:
+    - name: lab-ca
+      configMap:
+        name: lab-ca
+  extraVolumeMounts:
+    - name: lab-ca
+      mountPath: /etc/lab-ca/ca.crt
+      subPath: ca.crt
+      readOnly: true
   serviceMonitor:
     enabled: true

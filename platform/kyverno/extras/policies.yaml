@@ -58,6 +58,13 @@ spec:
             MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEMiQoYep6Y0FONe1cbF2DyQi7gnf
             WVLEP8JQOAOYAot0zmD9TeRLnY+Y5CI4t+/SIWuDmJstPbrdXsjcYMrzqA==
             -----END PUBLIC KEY-----
+        # The pipeline signs with this key and uploads NOTHING to the public transparency log (Rekor): the registry is private,
+        # and its image names should not be published (see the header of Jenkinsfile in mnmsw-api-spec, which verifies with
+        # --insecure-ignore-tlog for the same reason). Without this, Kyverno 1.20 requires a Rekor entry and fetches Sigstore's
+        # public trust root to check it, so every signature from the pipeline would be refused. With a key and this flag it
+        # uses no Sigstore service at all. What still holds: the signature must verify against the key above.
+        ctlog:
+          insecureIgnoreTlog: true
   validations:
     - expression: "images.containers.map(image, verifyImageSignatures(image, [attestors['mnmsw-api-spec-cosign']])).all(e, e > 0)"
       message: "mnmsw-api-spec images must have a valid Cosign signature from the platform key."

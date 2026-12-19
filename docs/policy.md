@@ -291,9 +291,12 @@ carries what they cannot do, all scoped to `app-dev`, `app-staging`, `app-prod` 
 | `default-seccomp-runtime-default` | MutatingPolicy | fills `seccompProfile: RuntimeDefault` when a pod sets none; a pod that sets its own is untouched |
 
 **Kyverno 1.20 no longer runs the old `ClusterPolicy` kind**, so these are the new CEL-based `policies.kyverno.io` types,
-the same expression language as the native policies. **Not here, and why:** image *signature* verification, the thing
-Kyverno is best for. The pipeline signs with Cosign, but the public key (`platform/jenkins/cosign.pub`) does not exist until
-`scripts/seal-cosign-key.sh` has run; the policy that checks it is a next step, written once there is a key to put in it.
+the same expression language as the native policies. **Image signatures:** `verify-mnmsw-api-spec-signature`
+(ImageValidatingPolicy, Deny) refuses an application pod whose `registry.lab.internal/mnmsw-api-spec` image has no Cosign
+signature from the pipeline's key. Two things it needs that are easy to miss: Kyverno must trust the private CA to read the
+signature from the registry (the `lab-ca` ConfigMap, mounted in `platform/kyverno/values.yaml`), and the attestor sets
+`ctlog.insecureIgnoreTlog`, because the pipeline signs without the public transparency log. Missing either, every rollout
+is denied (seen on 2026-12-19).
 
 **Not checked:** that the CEL in the three policies compiles (Kyverno compiles it when the policy is admitted; a mistake
 shows as `Ready: False`, so the policies sync last and the status is read straight away), that the generated webhook
