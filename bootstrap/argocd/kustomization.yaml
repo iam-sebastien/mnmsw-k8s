@@ -1,0 +1,47 @@
+# Argo CD ITSELF, in its high-availability (HA) shape. Applied BY HAND, never by Argo CD: it is the one component
+# you cannot afford to break mid-sync (platform/argocd-config/kustomization.yaml), and the `root` app only syncs
+# clusters/homelab/, so nothing here is picked up automatically. What Argo CD does manage of itself stays in
+# platform/argocd-config (SSO, RBAC, server.insecure, notifications, the Ingress).
+#
+# What HA changes compared with the standard install of the same version (upstream manifests/install.yaml):
+#   - Redis, Argo CD's cache, becomes 3 Redis servers with Sentinel failover (StatefulSet argocd-redis-ha-server)
+#     behind 3 HAProxy pods (argocd-redis-ha-haproxy), each on a different node (required anti-affinity), all
+#     in memory (emptyDir): losing it costs a re-render, never data.
+#   - argocd-server and argocd-repo-server run 2 replicas each, on different nodes.
+#   - argocd-cmd-params-cm gets `redis.server: argocd-redis-ha-haproxy:6379`. Only that key: `server.insecure` in
+#     the same ConfigMap belongs to argocd-config, and server-side apply keeps the two owners apart.
+# The application controller stays at 1 replica (upstream's HA default; more replicas only shard Applications
+# across controllers, which 30-odd Applications do not need). Kubernetes restarts it if it dies.
+#
+# Pinned by COMMIT, not tag: v3.5.10 is commit 9f26424eebe5c2e719a1528b576bcd42a018e641, and the file had
+# sha256 a6d203a593c7aea4b51f905ceafd074407f6d51e16be8351a387876be8883560 on 2026-12-19. To upgrade, change the
+# commit (docs/argocd-upgrade.md), render, diff, apply. The runbook is the "High availability" section there.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Sets the namespace of every namespaced object and of RoleBinding subjects. It does NOT rewrite the three
+# ClusterRoleBinding subjects, which upstream hardcodes as `argocd` (finding 2 in docs/argocd-upgrade.md): they
+# stay exactly as they are live today. Fixing them widens what argocd-server may do, so it is a separate change.
+namespace: gitops-system
+
+resources:
+  - https://raw.githubusercontent.com/argoproj/argo-cd/9f26424eebe5c2e719a1528b576bcd42a018e641/manifests/ha/install.yaml
+  - pdb.yaml
+
+# The install never writes Secrets. Upstream ships two EMPTY ones: argocd-secret (live, it holds the server's signing
+# key and the local admin's password hash) and argocd-notifications-secret (sealed in platform/argocd-config). A
+# server-side apply leaves objects that are not in the file alone, so dropping them here keeps both untouched, and
+# scripts/validate.sh refuses any rendered Secret anyway.
+patches:
+  - patch: |
+      $patch: delete
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: argocd-secret
+  - patch: |
+      $patch: delete
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: argocd-notifications-secret
