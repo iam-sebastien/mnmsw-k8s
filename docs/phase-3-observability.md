@@ -125,8 +125,13 @@ wiring, and why it is a separate decision and not part of deploying Tempo:
   where a slow page spent its time. It speaks OTLP natively (`tracing.otlp` in its static configuration, with a sample
   rate), but changing static configuration **restarts the ingress controller**, the front door of everything, so it is
   its own PR and its own go-ahead.
-- Keycloak (`tracing-enabled`) and the Jenkins OpenTelemetry plugin are the other two candidates; both restart a
-  service people sign in through.
+- Keycloak (`tracing-enabled`) is the other candidate; it restarts a service people sign in through.
+- **Jenkins** (added 2026-12-19, `platform/jenkins/values.yaml`): the OpenTelemetry plugin sends one trace per build, a
+  span per stage and step, through the collector below to Tempo, and a build page links to its trace in Grafana. The
+  same file turns on the Prometheus plugin's metrics (the chart's ServiceMonitor), four alerts (Jenkins down, builds
+  stuck waiting for an agent, a failed job, a seed job that did not succeed) and the dashboard **CI/CD: Jenkins**
+  (`platform/jenkins/extras/dashboards/jenkins.json`). Its logs needed nothing: Alloy already ships the controller's and
+  every agent pod's output to Loki.
 
 **The OpenTelemetry Collector (`platform/opentelemetry`; first sync 2026-12-12 crash-looped, see the end of this paragraph).** One gateway pod in `tracing`
 that an application sends OTLP to (`otel-collector.tracing.svc`, :4317 gRPC or :4318 HTTP), and that forwards traces to

@@ -12,3 +12,18 @@ resources:
   - github-app.sealed.yaml
   - registry-push.sealed.yaml
   - cosign-key.sealed.yaml
+
+# Jenkins's Grafana dashboard. Grafana's sidecar loads every ConfigMap labelled grafana_dashboard: "1" in the
+# `monitoring` namespace (the only one it watches), so this one is created there even though the rest of this app
+# lives in `ci`. No name hash: Grafana finds it by label, and a hashed name would leave the old one behind.
+configMapGenerator:
+  - name: dashboard-jenkins
+    namespace: monitoring
+    files: [jenkins.json=dashboards/jenkins.json]
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/part-of: kubernetes-platform
+  annotations:
+    grafana_folder: "CI/CD"

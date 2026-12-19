@@ -3,7 +3,7 @@
 # `helm template` (unknown keys are ignored), which is why scripts/render-charts.sh renders it in CI.
 
 controller:
-  # The controller image is OURS: the upstream jenkins/jenkins image plus the 87 plugins, built in the
+  # The controller image is OURS: the upstream jenkins/jenkins image plus the 91 plugins, built in the
   # mnmsw-api-spec repository (images/jenkins-controller) and pushed to ghcr.io by its workflow
   # .github/workflows/jenkins-image.yaml. The tag is a hash of the Dockerfile and plugins.txt
   # (scripts/jenkins-image-tag.sh there), so it is known before the image exists. scripts/validate.sh here checks
@@ -13,7 +13,7 @@ controller:
   image:
     registry: ghcr.io
     repository: iam-sebastien/jenkins-controller
-    tag: "2.580.3-22987ebaffeb"
+    tag: "2.580.3-0040bbd175ac"
     # The chart default is Always: a registry round trip on every start. The tag is immutable (content
     # hash), so IfNotPresent is safe and avoids a pull on a cluster whose workers share one HDD.
     pullPolicy: IfNotPresent
@@ -216,6 +216,104 @@ controller:
                     - org.jenkinsci.plugins.authorizeproject.strategy.SpecificUsersAuthorizationStrategy
               - global:
                   strategy: "triggeringUsersAuthorizationStrategy"
+      # Observability. Metrics: the `prometheus` plugin serves /prometheus/, which the ServiceMonitor below scrapes.
+      # It is readable WITHOUT logging in (useAuthenticatedEndpoint: false), by anyone who can reach Jenkins (the
+      # tailnet): job names, results and durations, no secrets. The production alternative is to require the
+      # Metrics/View permission and give Prometheus a token. collectDiskUsage: false, because measuring it walks all
+      # of JENKINS_HOME, which on this cluster is IO on the shared disk the control plane depends on.
+      # Traces: the `opentelemetry` plugin sends one trace per build (a span per stage and step) to the in-cluster
+      # collector, which forwards it to Tempo; a build page links to its trace in Grafana. Only traces: metrics come
+      # from the plugin above and logs from Alloy (it already ships the controller's and every agent pod's output to
+      # Loki), so each signal has one source. exportOtelConfigurationAsEnvironmentVariables stays false: true would
+      # put OTEL_* variables into every build, and the app's own tests would start exporting too.
+      # The keys are the plugins' own (opentelemetry 3.1605.v37c3e29857e5 JCasC test fixture and GrafanaBackend;
+      # prometheus 886.v7c990f6321f3 PrometheusConfiguration). A wrong key stops Jenkins at start.
+      observability: |
+        unclassified:
+          prometheusConfiguration:
+            collectDiskUsage: false
+            useAuthenticatedEndpoint: false
+          openTelemetry:
+            endpoint: "http://otel-collector.tracing.svc:4317"
+            serviceName: "jenkins"
+            serviceNamespace: "ci"
+            exportOtelConfigurationAsEnvironmentVariables: false
+            configurationProperties: |-
+              otel.exporter.otlp.protocol=grpc
+              otel.metrics.exporter=none
+              otel.logs.exporter=none
+            observabilityBackends:
+              - grafana:
+                  grafanaBaseUrl: "https://grafana.lab.internal"
+                  tempoDataSourceIdentifier: "tempo"
+                  grafanaOrgId: "1"
+
+  # The chart's ServiceMonitor (scrapes /prometheus/ every 60 s; the trailing slash avoids a redirect) and
+  # PrometheusRule. Prometheus picks up every ServiceMonitor and rule in the cluster (empty selectors in
+  # kube-prometheus-stack), and Alertmanager sends these to Slack by `severity` like the platform's other alerts.
+  # Metric names: prometheus plugin docs/metrics/index.md (prefix `default_jenkins`, job label `jenkins_job`).
+  # The dashboard is extras/dashboards/jenkins.json (Grafana folder "CI/CD").
+  prometheus:
+    enabled: true
+    scrapeInterval: 60s
+    scrapeEndpoint: /prometheus/
+    alertingRulesAdditionalLabels:
+      app.kubernetes.io/part-of: kubernetes-platform
+    alertingrules:
+      - name: jenkins
+        rules:
+          - alert: JenkinsDown
+            # 10 minutes, not 5: a config change restarts the controller, and on this cluster a start takes 1 to 3
+            # minutes, during which /prometheus/ answers 503.
+            expr: up{namespace="ci", service="jenkins"} == 0 or absent(up{namespace="ci", service="jenkins"})
+            for: 10m
+            labels: { severity: warning }
+            annotations:
+              summary: "Jenkins has not answered Prometheus for 10 minutes"
+              description: >-
+                No build can start, and no image can be built, scanned, signed or delivered. Check the pod
+                (kubectl -n ci get pod jenkins-0, then its logs: a JCasC error stops it at start) and the Argo CD
+                app `jenkins`. Running deployments are not affected.
+          - alert: JenkinsBuildsStuckInQueue
+            # Items that could run but have no executor. Here every executor is an agent pod, so a build waits in
+            # the queue while its pod cannot start: an image that does not exist or cannot run, a quota, no node
+            # with room. If the Kubernetes plugin gives up first, it cancels the build (ABORTED), which
+            # JenkinsJobFailing catches; that is what happened to builds #20 and #21 after ~9 minutes.
+            expr: default_jenkins_executors_queue_length > 0
+            for: 15m
+            labels: { severity: warning }
+            annotations:
+              summary: "{{ $value }} Jenkins build(s) waiting for an agent for 15 minutes"
+              description: >-
+                The agent pods for these builds are not starting. kubectl -n ci get pods and kubectl -n ci get
+                events show why; the build's console log lists each failed pod with its reason.
+          - alert: JenkinsJobFailing
+            # 2 = FAILURE, 4 = ABORTED. ABORTED counts only for the build job: rejecting an approval prompt aborts a
+            # sign-off or release build on purpose, but the build job asks nothing, so an abort there means someone
+            # cancelled it or its agent pod could not start.
+            expr: |
+              default_jenkins_builds_last_build_result_ordinal == 2
+                or default_jenkins_builds_last_build_result_ordinal{jenkins_job="mnmsw-api-spec"} == 4
+            for: 5m
+            labels: { severity: warning }
+            annotations:
+              summary: "The last build of Jenkins job {{ $labels.jenkins_job }} failed or was aborted"
+              description: >-
+                Open the job in Jenkins (https://jenkins.lab.internal/job/{{ $labels.jenkins_job }}/lastBuild/console)
+                and its trace in Grafana (Explore, Tempo, service.name = jenkins). Fix it or run it again; the
+                alert clears when the next build of the job succeeds.
+          - alert: JenkinsSeedJobNotSucceeding
+            # The seed job rewrites every job from jenkins/jobs.groovy. If it fails or is aborted, the jobs in
+            # Jenkins no longer match git.
+            expr: default_jenkins_builds_last_build_result_ordinal{jenkins_job="mnmsw-api-spec-seed"} > 0
+            for: 15m
+            labels: { severity: warning }
+            annotations:
+              summary: "The Jenkins seed job's last run did not succeed"
+              description: >-
+                The job definitions in Jenkins may not match jenkins/jobs.groovy in mnmsw-api-spec. Read the seed
+                job's last console log; the usual causes are a Job DSL error in jobs.groovy or a Jenkinsfile
+                parameter that jobs.groovy does not declare (tests/test_jenkins_parameters.py checks that).
 
   # Jenkins calls keycloak.lab.internal over TLS signed by the private CA, which the JDK does not know.
   # trust-manager puts that CA in ConfigMap `lab-ca` (the `ci` namespace carries the inject label). This
