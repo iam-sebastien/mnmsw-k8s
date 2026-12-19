@@ -1,0 +1,43 @@
+# Upstream's HA manifests have no PodDisruptionBudgets. Without them a node drain (the Kubernetes upgrade, a
+# Longhorn maintenance) may evict both replicas of a component at once, which defeats running two. Each budget
+# lets a drain take ONE pod at a time; the drain waits until the replacement is ready elsewhere.
+# Redis: 3 servers with Sentinel need 2 to keep a quorum, so one at a time is exactly the limit.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: argocd-server
+  labels: { app.kubernetes.io/part-of: argocd }
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: argocd-server }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: argocd-repo-server
+  labels: { app.kubernetes.io/part-of: argocd }
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: argocd-repo-server }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: argocd-redis-ha-server
+  labels: { app.kubernetes.io/part-of: argocd }
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: argocd-redis-ha }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: argocd-redis-ha-haproxy
+  labels: { app.kubernetes.io/part-of: argocd }
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: argocd-redis-ha-haproxy }

@@ -272,7 +272,7 @@ back at all, the cluster keeps running: Argo CD is not in the data path of anyth
    `ServerSideDiff=false` on the Server-Side Apply Applications (or accepting the load on control planes with
    HDD-backed etcd). 3.5 means a second upgrade within about five months, before 3.8 ships on 2027-05-04 and
    3.5 loses patches. That cost is accepted, and it is why decision 3 (keeping the render in git) matters.
-3. **Keep the render in git?** A small kustomization pinned to a release tag, applied by hand, would make the next
+3. **Keep the render in git? Done 2026-12-19, as `bootstrap/argocd/` (see "High availability").** A small kustomization pinned to a release tag, applied by hand, would make the next
    upgrade a pull request plus a diff. It would not be synced by Argo CD, on purpose.
 4. **When, and who watches.** An evening, with the IO gate; my estimate is a few hours of preparation and
    about an hour of cluster work with the waits.
@@ -283,6 +283,51 @@ back at all, the cluster keeps running: Argo CD is not in the data path of anyth
    upstream intends, and it widens what they may do. My recommendation is to keep it out of the upgrade
    evening, so that one change at a time can fail, and to do it afterwards as its own reviewed pull request or
    documented hand patch, once the UI's missing pod logs and actions are seen to matter.
+
+## High availability (planned 2026-12-19)
+
+Decision 3 above, taken: the install is now in git as `bootstrap/argocd/` (upstream's **HA** manifest of v3.5.10,
+pinned by commit, plus PodDisruptionBudgets), still applied by hand and never synced by Argo CD. The comments in
+`bootstrap/argocd/kustomization.yaml` say what HA changes; in short: Redis becomes 3 servers with Sentinel behind 3
+HAProxy pods (in memory, no volumes), `argocd-server` and `argocd-repo-server` run 2 replicas each, and
+`argocd-cmd-params-cm` gains `redis.server: argocd-redis-ha-haproxy:6379`. It needs 3 schedulable nodes (required
+anti-affinity); the 4 workers qualify. Running workloads never depend on Argo CD, so the worst case of a failed
+cutover is a few minutes without syncs or the UI.
+
+**Gate:** as in Phase C, start only when IO wait on all three control planes is below 15% and `/readyz` passes on all
+three; stop if `/readyz` fails twice or IO stays above 30%. On 2026-12-19 the 5-minute IO wait was about 16% on each
+control plane, so even the dry-run diff was left for the cutover window.
+
+1. **Back up** what Phase B lists (the Secrets above all), and take the Application baseline.
+2. **Render and compare.** `kubectl kustomize bootstrap/argocd > render-ha.yaml`, then
+   `kubectl diff --server-side --force-conflicts --field-manager=argocd-install -f render-ha.yaml`. Expected: the new
+   `argocd-redis-ha*` objects and the four PodDisruptionBudgets; `redis.server` added to `argocd-cmd-params-cm`;
+   `argocd-server` and `argocd-repo-server` at 2 replicas with the new anti-affinity (and `ARGOCD_API_SERVER_REPLICAS`
+   on the server). Anything else, especially in `argocd-cm`, `argocd-rbac-cm` or the ClusterRoleBindings, stops here.
+3. **Apply.** `kubectl apply --server-side --force-conflicts --field-manager=argocd-install -f render-ha.yaml`
+   (the same field manager as every earlier install, so a later apply can remove what upstream drops).
+4. **Wait for the new Redis first**: `rollout status statefulset/argocd-redis-ha-server` (3/3, one pod after the
+   other) and `deploy/argocd-redis-ha-haproxy` (3/3), then `deploy/argocd-repo-server` and `deploy/argocd-server`.
+5. **Restart the application controller.** It reads `redis.server` from the ConfigMap at start, and its own spec does
+   not change, so the apply alone leaves it on the old Redis while the server reads the new one (the UI would show
+   stale resource trees): `kubectl -n gitops-system rollout restart statefulset argocd-application-controller`.
+   Expect one full re-render of every Application (the new cache starts empty): watch IO for ten minutes.
+6. **Check**: every Application back to its baseline state; `https://argocd.lab.internal` and the Tailscale Ingress
+   answer, and login works through Keycloak and through the local `admin`; HAProxy reports one Redis master
+   (`kubectl -n gitops-system logs deploy/argocd-redis-ha-haproxy | tail`).
+7. **Remove the standard install's Redis**, which no render contains any more: Deployment, Service, ServiceAccount,
+   Role, RoleBinding and NetworkPolicy `argocd-redis` (`kubectl -n gitops-system delete ...`). Keep the **Secret**
+   `argocd-redis`: it holds the Redis password, and the HA pods use it too.
+8. **Prove it**: delete one `argocd-server` pod and one `argocd-redis-ha-server` pod, one at a time, and check the UI
+   keeps answering and the Applications keep reconciling while each comes back.
+
+**Rollback:** render the same kustomization with `manifests/install.yaml` in place of `manifests/ha/install.yaml`
+and apply it the same way. Because the field manager is the same, that apply also removes `redis.server` from
+`argocd-cmd-params-cm` and the server's extra env. Then restart the controller (step 5), and delete the
+`argocd-redis-ha*` objects and the four PodDisruptionBudgets.
+
+**Left out on purpose:** fixing the three ClusterRoleBindings (decision 6, it widens rights); resource requests
+(upstream sets none, and the cluster has no quota on `gitops-system`); sharding the controller.
 
 ## Related, but not part of the upgrade
 
