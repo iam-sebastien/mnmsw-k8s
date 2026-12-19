@@ -10,3 +10,6 @@ metadata:
     app.kubernetes.io/part-of: kubernetes-platform
     pod-security.kubernetes.io/warn: restricted
     pod-security.kubernetes.io/audit: restricted
+    # trust-manager copies the private CA into every namespace carrying this label (ConfigMap `lab-ca`), so Kyverno can
+    # verify registry.lab.internal's certificate when it reads an image's signature (platform/kyverno/values.yaml).
+    trust.lab.internal/inject: "true"
