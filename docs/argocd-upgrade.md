@@ -23,7 +23,7 @@ reading the upstream notes.
 | Applications | 29: 28 tracked by the `root` app-of-apps (so they are in git), plus `root` itself, applied by hand. 24 use Server-Side Apply, 20 sync automatically, 5 are parked (`skip-reconcile`, Phase 3) |
 | Helm-based Applications | 13: cert-manager, cnpg-operator, longhorn, metrics-server, prometheus-operator-crds, sealed-secrets, traefik, trust-manager (live) and alloy, kube-prometheus-stack, loki, seaweedfs, tempo (parked). All from plain HTTPS Helm repositories; none sets `helm.version` |
 | Other objects | no ApplicationSets; three AppProjects (`default`, `platform`, `workloads`) with no signature keys and no `destinationServiceAccounts`; no repository Secrets (the repo is public, HTTPS) |
-| Replicas | one of everything |
+| Replicas | one of everything (high availability since 2026-12-19: see "High availability") |
 | Break-glass | the local `admin` user and the Tailscale Ingress, both unchanged by SSO |
 
 ## Findings that shape the plan
@@ -284,7 +284,7 @@ back at all, the cluster keeps running: Argo CD is not in the data path of anyth
    evening, so that one change at a time can fail, and to do it afterwards as its own reviewed pull request or
    documented hand patch, once the UI's missing pod logs and actions are seen to matter.
 
-## High availability (planned 2026-12-19)
+## High availability (done 2026-12-19)
 
 Decision 3 above, taken: the install is now in git as `bootstrap/argocd/` (upstream's **HA** manifest of v3.5.10,
 pinned by commit, plus PodDisruptionBudgets), still applied by hand and never synced by Argo CD. The comments in
@@ -297,6 +297,13 @@ cutover is a few minutes without syncs or the UI.
 **Gate:** as in Phase C, start only when IO wait on all three control planes is below 15% and `/readyz` passes on all
 three; stop if `/readyz` fails twice or IO stays above 30%. On 2026-12-19 the 5-minute IO wait was about 16% on each
 control plane, so even the dry-run diff was left for the cutover window.
+
+**The gate used, and why it changed:** 15% turned out to be below this cluster's normal level. Over the 12 hours
+before the cutover, no control plane went below 15% even once (lowest 15.1 to 16.4%, median 16.7 to 18.1%), so the
+gate could never open. Decided 2026-12-19: start at **20% or less** on all three (5-minute average), **and** five
+minutes with no probe warning from the API servers and `/readyz` passing throughout. The outages on this cluster
+come from bursts (image pulls, a Jenkins start), not from the steady level, and the second condition is what waits
+a burst out. The stop line is unchanged.
 
 1. **Back up** what Phase B lists (the Secrets above all), and take the Application baseline.
 2. **Render and compare.** `kubectl kustomize bootstrap/argocd > render-ha.yaml`, then
@@ -328,6 +335,29 @@ and apply it the same way. Because the field manager is the same, that apply als
 
 **Left out on purpose:** fixing the three ClusterRoleBindings (decision 6, it widens rights); resource requests
 (upstream sets none, and the cluster has no quota on `gitops-system`); sharding the controller.
+
+### How the cutover went (2026-12-19)
+
+| Step | Time (UTC) | Result |
+|---|---|---|
+| Gate | 21:55 | open at 17 to 20% IO wait, five calm minutes |
+| 1. Back up | 21:55 | Phase B's list into a new mode 0700 folder next to the Kubernetes backups; baseline 47 Applications (42 Synced/Healthy, 3 OutOfSync/Healthy, 2 Synced/Degraded) |
+| 2. Diff | 21:55 | exactly the expected 24 objects: the `argocd-redis-ha*` objects, the four budgets, `redis.server`, and `argocd-server`/`argocd-repo-server` at 2 replicas with the new anti-affinity and `ARGOCD_API_SERVER_REPLICAS`. Nothing in `argocd-cm`, `argocd-rbac-cm`, the ClusterRoleBindings or the controller |
+| 3. Apply | 21:56 | 72 objects applied |
+| 4. Wait | 21:57 to 22:05 | Redis 3/3, HAProxy 3/3, repo-server 2/2, server 2/2. **The stop line was hit**: `/readyz` failed on and off from 21:57:42 to 22:04:36 (see below). Nothing more was done until it had passed three times in a row |
+| 5. Restart the controller | 22:18 | after the gate opened again; it reads `REDIS_SERVER=argocd-redis-ha-haproxy:6379`. All 47 Applications reconciled again by 22:23, every one in its baseline state |
+| 6. Check | 22:22 | the UI and `/api/version` answer on `argocd.lab.internal` and on the Tailscale Ingress (v3.5.10); `/auth/login` redirects to Keycloak; Sentinel reports one master, 2 replicas, quorum 2 |
+| 7. Remove the old Redis | 22:23 | only after `CLIENT LIST` on it showed no client but the check itself. The Secret `argocd-redis` is kept |
+| 8. Prove it | 22:23 to 22:28 | one `argocd-server` pod deleted: the UI answered 40 of 40 checks (every 2 s) while it was replaced. Then the Redis **master** deleted: Sentinel promoted another Redis within 30 s, the UI answered 45 of 45 checks, the controller logged no Redis error, and the old pod came back as a replica |
+
+**What caused the stall in step 4:** required anti-affinity put a new `argocd-server` and `argocd-repo-server` on
+`k8s-wrk4`, which had never pulled `quay.io/argoproj/argocd:v3.5.10` (about 1.5 minutes), while three nodes pulled
+HAProxy and one pulled Redis. Image pulls on the shared HDD are what stall etcd here, as with every Jenkins image
+change. For the next change of this kind, check `kubectl get nodes -o json` (`.status.images`) first: a node that
+lacks the image will pull it, and anti-affinity decides which nodes get the new pods, not image locality.
+
+**Still one replica, on purpose:** the application controller (more than one needs sharding, left out above), Dex,
+the ApplicationSet controller and the notifications controller. None of them is in the path of a running workload.
 
 ## Related, but not part of the upgrade
 
