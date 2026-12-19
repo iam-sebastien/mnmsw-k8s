@@ -26,4 +26,5 @@ generatorOptions:
     grafana_dashboard: "1"
     app.kubernetes.io/part-of: kubernetes-platform
   annotations:
-    grafana_folder: "CI/CD"
+    # No slash: the Grafana sidecar treats it as a path, and "CI/CD" became a folder CD inside a folder CI.
+    grafana_folder: "CI-CD"

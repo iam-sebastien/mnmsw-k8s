@@ -1,4 +1,6 @@
-# Values for the Jenkins chart (https://charts.jenkins.io, chart 5.14.10 = Jenkins 2.580.3 LTS).
+# Values for the Jenkins chart (https://charts.jenkins.io, chart 5.14.10). The controller runs our own image (below),
+# on Jenkins 2.594, a weekly release, on JDK 21, not the chart's default 2.580.3 LTS. How it got there and the way
+# back to LTS: images/jenkins-controller/Dockerfile in mnmsw-api-spec.
 # Only what differs from the chart's defaults is set here. The chart's schema is not checked by
 # `helm template` (unknown keys are ignored), which is why scripts/render-charts.sh renders it in CI.
 
@@ -13,7 +15,7 @@ controller:
   image:
     registry: ghcr.io
     repository: iam-sebastien/jenkins-controller
-    tag: "2.580.3-0040bbd175ac"
+    tag: "2.594-8bd77e97ff13"
     # The chart default is Always: a registry round trip on every start. The tag is immutable (content
     # hash), so IfNotPresent is safe and avoids a pull on a cluster whose workers share one HDD.
     pullPolicy: IfNotPresent
@@ -252,7 +254,7 @@ controller:
   # PrometheusRule. Prometheus picks up every ServiceMonitor and rule in the cluster (empty selectors in
   # kube-prometheus-stack), and Alertmanager sends these to Slack by `severity` like the platform's other alerts.
   # Metric names: prometheus plugin docs/metrics/index.md (prefix `default_jenkins`, job label `jenkins_job`).
-  # The dashboard is extras/dashboards/jenkins.json (Grafana folder "CI/CD").
+  # The dashboard is extras/dashboards/jenkins.json (Grafana folder "CI-CD").
   prometheus:
     enabled: true
     scrapeInterval: 60s
