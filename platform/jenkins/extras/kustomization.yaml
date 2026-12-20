@@ -12,6 +12,7 @@ resources:
   - github-app.sealed.yaml
   - registry-push.sealed.yaml
   - cosign-key.sealed.yaml
+  - qa-cosign-key.sealed.yaml
 
 # Jenkins's Grafana dashboard. Grafana's sidecar loads every ConfigMap labelled grafana_dashboard: "1" in the
 # `monitoring` namespace (the only one it watches), so this one is created there even though the rest of this app

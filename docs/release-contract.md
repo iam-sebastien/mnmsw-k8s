@@ -11,8 +11,9 @@ The CI repository must provide:
 3. Vulnerability scanning completed with the release policy.
 4. An SBOM and build provenance.
 5. A Cosign signature for the immutable image digest.
-6. A registry push that can be resolved by digest.
-7. A rollback digest and release identifier.
+6. For production, a separately signed QA attestation for the exact digest.
+7. A registry push that can be resolved by digest.
+8. A rollback digest and release identifier.
 
 The promotion job must verify the signature again before opening a pull request. The GitOps
 repository must never promote a mutable tag or the all-zero placeholder digest.
@@ -27,7 +28,8 @@ build → scan/sign → dev → verify → staging → verify/security test → 
 
 - Dev accepts a new valid digest.
 - Staging accepts only the digest already running in dev.
-- Production accepts only the digest already running in staging.
+- Production accepts a digest with a verified QA attestation; staging may have moved on,
+  but the release job must prove that this exact digest passed QA.
 - Promotion opens a branch and pull request instead of writing to `main`.
 
 The CI repository remains responsible for proving the application and image are valid. This
@@ -57,7 +59,7 @@ change as the long-term source of truth.
 Each release should be traceable across:
 
 ```text
-source commit → image digest → signature/provenance → promotion PR → Argo sync → health result
+source commit → image digest → signature/SBOM → QA attestation → promotion PR → Argo sync → health result
 ```
 
 The PR body should state the environments affected, validation commands, rollback digest and
