@@ -88,8 +88,12 @@ should volunteer before they find it.
   A backup copy has to leave the cluster, and ideally the host.
 - **Capacity trap I found before it bit:** usable space is about 60 GiB (3 x 40 GiB, every object on two
   servers), but about 153 GiB of volumes exist. Longhorn backups would not fit without growing it.
-- **Status:** **PARKED** with the rest of Phase 3, so right now no store is running. Real backups
-  (Longhorn, Postgres, etcd, Velero and one restore drill) are Phase 4 and **PLANNED**.
+- **Status:** the original store was **PARKED** with the rest of Phase 3 and removed on 2026-12-09. A
+  lean single-node SeaweedFS came back on 2026-12-10, and it is still in-cluster, so the reasoning above
+  holds. In Phase 4 so far: a nightly Longhorn backup into it, one Longhorn restore
+  (2026-12-11), and Velero's first backup and restore, of `app-dev`'s objects into a scratch namespace
+  (2026-12-20, objects only, [results](phase-4-resilience.md#velero-drill-objects-only-2026-12-20)). Postgres
+  WAL archiving, etcd snapshots and a copy that leaves the cluster are still **PLANNED**.
 
 ### D5. Traefik replacing ingress-nginx
 

@@ -6,8 +6,10 @@ failure each piece of state must survive, what can be protected **today** on thi
 protected by software at all: it is one host.
 
 > **Status: a design, partly blocked, with the first pieces applied.** Applied so far: the in-cluster backup
-> store, the Longhorn backup target, the nightly job, and one restore of the Nexus volume into a scratch volume
-> (2026-12-11, see [section 7](#7-longhorn-volume-data)). Every other command here is a sketch for you to run
+> store, the Longhorn backup target, the nightly job, one restore of the Nexus volume into a scratch volume
+> (2026-12-11, see [section 7](#7-longhorn-volume-data)), and one Velero backup and restore of `app-dev`'s
+> objects into a scratch namespace (2026-12-20, objects only, see [the drill](#velero-drill-objects-only-2026-12-20)).
+> Every other command here is a sketch for you to run
 > (read-only unless stated). The one exception
 > is the `kubeseal --recovery-unseal` flow in [Drill 1](#drill-1-restore-from-nothing-but-the-off-host-copies),
 > exercised on this Mac with a throwaway key (kubeseal v0.41.2); the real key was never touched. It builds
@@ -29,8 +31,8 @@ apiserver `/readyz` once. Two consequences, and they sort every item below:
 1. **The S3 store exists, and it is in-cluster.** SeaweedFS was synced on 2026-12-10 under a stop line, because
 the older, bigger copy of it took control-plane IO from 15% to 51%; this one peaked at 311 slow-fsync lines per
 30 s on one control plane for about two minutes and settled. Longhorn backups to it are declared (item 7);
-CloudNativePG WAL archiving is not wired yet, and Velero is declared in git but not synced (see "Decisions you can
-defend"). It is a copy on the same host, not an off-host one.
+CloudNativePG WAL archiving is not wired yet, and Velero runs with both schedules paused; its first backup and
+restore, objects only, worked on 2026-12-20 (see "Decisions you can defend" and [the drill](#velero-drill-objects-only-2026-12-20)). It is a copy on the same host, not an off-host one.
 This document does not pretend otherwise.
 2. **Anything that reads a lot of disk is GATED**, even when its target is off-host. A backup reads
 the same spindle etcd writes to. A backup procedure that makes the control plane flap is worse than having
@@ -142,7 +144,8 @@ restore anything) plus an S3 key, so a compromised Velero pod can read the clust
 (risk 6 in the table above, unchanged); a snapshot of a running PostgreSQL is crash-consistent, not a dump; only
 the four namespaces whose single volume Longhorn already backs up are in the data schedule, so no new volume gets
 a first full read; and both schedules are created paused, to be unpaused after the first on-demand backup and
-restore have worked.
+restore have worked. That has now worked **for objects only** ([2026-12-20](#velero-drill-objects-only-2026-12-20));
+no Velero backup has moved volume data yet, and both schedules are still paused.
 - **Velero UI, one local account, tailnet only.** Velero has no page of its own; the community project
 `otwld/velero-ui` (Apache-2.0, third-party, pinned to 0.12.0) is the page that lists backups, schedules and restores,
 shows their logs, and can create and delete them (`platform/velero-ui`). Its upstream manifests are not used as
@@ -175,7 +178,7 @@ about corruption or the host.
 | 6 | **Argo CD** | `argocd-secret`, the record of how it was installed | Export, write the install down | none | none |
 | 7 | **Longhorn volume data** | The data | `Retain` patch, opt-in local snapshots | Backup to NFS on **another machine**, one volume at a time | Backup target in the in-cluster S3 (**running since 2026-12-10**; first backup done, Nexus restored once into a scratch volume, files only), plus copy-out still to do |
 | 8 | **Keycloak database** | Users, passwords, MFA, sessions | Logical dump pulled to the Mac | CNPG volume-snapshot backups (the CSI snapshot CRDs are declared in `platform/snapshot-controller`, not synced yet; see below) | WAL archiving and base backups (point-in-time recovery) |
-| 9 | **Hand-applied workloads** (homepage in `default`, ingress-nginx, the MetalLB install) | Probably the data you care most about | Adopt into git; logical dumps of their databases | as item 7 | Velero (`platform/velero`, declared, not synced): object backup of every namespace, daily |
+| 9 | **Hand-applied workloads** (homepage in `default`, ingress-nginx, the MetalLB install) | Probably the data you care most about | Adopt into git; logical dumps of their databases | as item 7 | Velero (`platform/velero`, running, both schedules paused): object backup of every namespace, daily once unpaused; one on-demand backup and restore of `app-dev`'s objects worked on 2026-12-20 |
 | 10 | **Disposable** (Prometheus, Loki, Tempo) | History, not function | Nothing, by design | none | none |
 
 ### 1. The git repo
@@ -514,6 +517,62 @@ Longhorn), waits for the SSD.
 | Retain re-adoption (B2) | | | | |
 | Longhorn nightly backup, first run, 3 volumes (extra to this drill) | 2026-12-10 | 46 s, 33 s, 18 s | Completed; control plane stalled about 45 s | 660, 938, 536 MiB used; see section 7 |
 | Longhorn restore of the Nexus backup into a scratch volume (extra to this drill) | 2026-12-11 | 59 s restore; pod mounted it 34 s later | Files match the live volume | Files only; Nexus not started on it |
+| Velero backup of `app-dev`'s objects, restored into the scratch namespace `restore-drill` (extra to this drill) | 2026-12-20 | 11 s backup; 16 s restore | 18/18 items backed up, 11/11 restored, the copies match the live objects; two findings | Objects only: no Secrets, no volumes, no pods started; see [the drill](#velero-drill-objects-only-2026-12-20) |
+
+### Velero drill, objects only (2026-12-20)
+
+The first Velero backup and restore, run with the user's approval on 2026-12-20 as an objects-only drill of
+`app-dev`: copy the namespace's objects into a scratch namespace, start nothing, compare, and delete the copy.
+Both are on-demand objects named `drill-app-dev-20261220` in `backup-system`. The API servers were checked
+before each step and did not restart.
+
+**Backup** (13:50:24 to 13:50:35 UTC): `includedNamespaces: [app-dev]`, `includeClusterResources: false`,
+`snapshotVolumes: false`, `defaultVolumesToFsBackup: false`, and `excludedResources` of `secrets`, `events` and
+`events.events.k8s.io`, the same exclusions as the schedules. `ttl: 168h`, so it expires on 2026-12-27.
+Result: **18 of 18 items, 0 warnings, 0 errors.**
+
+**Restore** (13:51:47 to 13:52:03 UTC) into a new namespace, `restore-drill`, with `namespaceMapping`
+`app-dev: restore-drill` and `restorePVs: false`. Excluded: Ingresses and cert-manager Certificates and
+CertificateRequests (so the copy could not claim the live host name or ask for a certificate), ReplicaSets and
+Pods (their controllers own them), Endpoints and EndpointSlices (the Service controller makes them), and events.
+A `resourceModifier` ConfigMap, `drill-replicas-zero`, held one merge-patch rule that set every Deployment to
+`replicas: 0`. Result: **11 of 11 items, 1 warning** (`kube-root-ca.crt` already existed, because Kubernetes
+puts that ConfigMap in every new namespace); the `default` ServiceAccount was skipped; **no pod started.**
+
+**Compared with the live `app-dev` objects:**
+
+- **Identical:** the Deployment's pod template; the Service's ports and selector (it got a new ClusterIP, as
+any new Service does); the ServiceAccount; the RoleBindings `group-developers-app-dev-edit` and
+`group-sre-app-dev-edit`; the LimitRange; the ResourceQuota.
+- **Argo CD did not notice the copy.** `mnmsw-api-spec-dev` stayed Synced and Healthy. Argo CD tracks what it
+owns by annotation, so the restored copies were not adopted into the Application.
+
+**Findings:**
+
+1. **A SealedSecret does not survive a move to another namespace.** `registry-pull` came back with its
+encrypted data byte for byte, but the controller could not decrypt it in `restore-drill` ("no key could decrypt
+secret (.dockerconfigjson)"). That is the strict scope working as designed: the namespace and name are part of
+the encryption, so a copy in another namespace cannot be read by whoever controls that namespace. A restore into
+a **different** namespace needs the value resealed for that namespace (`scripts/seal-registry-pull.sh` only
+seals for `app-dev`, `app-staging` and `app-prod`); a restore into the original namespace should decrypt, but
+this drill did not test that.
+2. **The namespace came back without `app-dev`'s Pod Security labels.** The backup excluded cluster-scoped
+objects, so Velero created a bare `restore-drill` namespace. In this cluster namespaces come from git (the
+`platform-namespaces` Application), and `manifests-daily` sets `includeClusterResources: true`. **For a real
+restore: sync the namespaces from git first, then restore with Velero**, so every object lands in a namespace
+that already enforces its Pod Security level.
+
+**Cleanup** (13:52:58 UTC): the `restore-drill` namespace and the `drill-replicas-zero` ConfigMap were deleted.
+The Backup and Restore objects were kept as the record (the backup expires on 2026-12-27). **Both schedules,
+`manifests-daily` and `data-nightly`, are still paused.** This drill meets the precondition in
+`platform/velero/extras/schedules.yaml` ("after the first on-demand backup and restore have worked") **for
+objects only**; unpausing is a separate decision.
+
+**What it does not prove:** any volume data through Velero (no CSI snapshot, so the path `data-nightly` uses,
+a snapshot turned into a Longhorn backup, has not run once); Secrets (excluded by design); cluster-scoped
+objects; a restore into the original namespace, which is the real-incident case; that pods start from the
+restored objects (no pod ran, and the image pull secret could not be decrypted); or a restore from a copy
+outside the cluster (the `velero` bucket is in the same in-cluster store).
 
 ## Verify (ongoing)
 
@@ -539,9 +598,10 @@ Longhorn), waits for the SSD.
 
 ## Limits (say these out loud in an interview)
 
-- **Only one thing has been restored on real infrastructure:** the Nexus volume, into a scratch volume, with
-its files compared to the live copy (2026-12-11). Nexus was not started on it and nothing else has been
-restored. The targets are guesses until the drill measures them. A plan that has never been run is not a
+- **Only two things have been restored on real infrastructure:** the Nexus volume, into a scratch volume, with
+its files compared to the live copy (2026-12-11), and `app-dev`'s objects, through Velero into a scratch
+namespace where no pod started (2026-12-20). Nexus was not started on its volume, no Velero restore has moved
+volume data, and nothing else has been restored. The targets are guesses until the drill measures them. A plan that has never been run is not a
 recovery capability.
 - **The nightly backup can stall the control plane.** The first run did, for about 45 s. It repeats at 04:30 UTC
 every night; later runs are incremental and unmeasured. Until the disk caps or an SSD, check the control-plane
