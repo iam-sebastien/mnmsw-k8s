@@ -1,0 +1,120 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: platform-lab-api
+  labels:
+    app.kubernetes.io/name: platform-lab-api
+    app.kubernetes.io/part-of: mnmsw-api-spec
+automountServiceAccountToken: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: platform-lab-api
+  labels:
+    app.kubernetes.io/name: platform-lab-api
+    app.kubernetes.io/part-of: mnmsw-api-spec
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: platform-lab-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: platform-lab-api
+        app.kubernetes.io/part-of: mnmsw-api-spec
+    spec:
+      serviceAccountName: platform-lab-api
+      automountServiceAccountToken: true
+      nodeSelector:
+        lab.internal/registry-ready: "true"
+      imagePullSecrets:
+        - name: registry-pull
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: registry.lab.internal/mnmsw-api-spec
+          imagePullPolicy: IfNotPresent
+          command: ["gunicorn"]
+          args:
+            - "--bind"
+            - "0.0.0.0:8081"
+            - "--workers"
+            - "1"
+            - "--threads"
+            - "4"
+            - "--timeout"
+            - "30"
+            - "--graceful-timeout"
+            - "30"
+            - "--keep-alive"
+            - "5"
+            - "--access-logfile"
+            - "-"
+            - "app.dashboard_api:app"
+          env:
+            - name: DASHBOARD_NAMESPACES
+              value: app-dev,app-staging,app-prod
+            - name: DASHBOARD_CACHE_SECONDS
+              value: "10"
+            - name: OIDC_RATE_LIMIT_MAX
+              value: "30"
+            - name: PROMETHEUS_URL
+              value: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+            - name: OIDC_ISSUER
+              value: https://keycloak.lab.internal/realms/homelab
+            - name: OIDC_USERINFO_URL
+              value: https://keycloak.lab.internal/realms/homelab/protocol/openid-connect/userinfo
+            - name: OIDC_CLIENT_ID
+              value: platform-lab
+            - name: OIDC_REQUIRED_GROUP
+              value: platform-lab-ops-readonly
+            - name: DASHBOARD_REVIEW_ARGOCD_URL
+              value: https://argocd.lab.internal/applications
+            - name: DASHBOARD_REVIEW_JENKINS_URL
+              value: https://jenkins.lab.internal/
+            - name: DASHBOARD_REVIEW_GRAFANA_URL
+              value: https://grafana.lab.internal/
+            - name: DASHBOARD_REVIEW_HOMEPAGE_URL
+              value: https://reviewer-homepage.taila775f0.ts.net/
+            - name: OIDC_CA_FILE
+              value: /etc/platform-ca/ca.crt
+          ports:
+            - name: http
+              containerPort: 8081
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: lab-ca, mountPath: /etc/platform-ca, readOnly: true }
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: lab-ca
+          configMap:
+            name: lab-ca
+            items:
+              - key: ca.crt
+                path: ca.crt

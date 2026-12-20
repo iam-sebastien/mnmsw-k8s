@@ -1,0 +1,18 @@
+# INERT COMPONENT: the parent dev overlay does not include this directory yet.
+# Activate only after a signed image digest containing app.dashboard_api is available,
+# platform-rbac and app-dev CA trust have been synced, and the Keycloak client/group exists.
+# Kubernetes RBAC is limited to nodes; Argo, workload, and pod state is read from Prometheus metrics.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: app-dev
+
+resources:
+  - dashboard-api-deployment.yaml
+  - dashboard-api-service.yaml
+  - dashboard-api-ingress.yaml
+
+images:
+  - name: registry.lab.internal/mnmsw-api-spec
+    # Fail closed until CI/Jenkins publishes and promotes a digest containing the dashboard API.
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000

@@ -1,0 +1,16 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mnmsw-api-spec
+spec:
+  template:
+    spec:
+      containers:
+        - name: app
+          env:
+            - name: DASHBOARD_API_PUBLIC_URL
+              value: http://platform-lab-api.app-dev.svc:8081/api/public/status
+            - name: OIDC_ISSUER
+              value: https://keycloak.lab.internal/realms/homelab
+            - name: OIDC_CLIENT_ID
+              value: platform-lab

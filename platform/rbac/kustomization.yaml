@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - cluster/cluster-platform-admins.yaml
   - cluster/cluster-readonly.yaml
+  - cluster/platform-lab-api-node-reader.yaml
   - namespaces/app-dev/developers-edit.yaml
   - namespaces/app-dev/sre-edit.yaml
   - namespaces/app-prod/developers-view.yaml

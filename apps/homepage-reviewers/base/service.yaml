@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: reviewer-homepage
+  labels:
+    app.kubernetes.io/name: reviewer-homepage
+    app.kubernetes.io/part-of: reviewer-portal
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: reviewer-homepage
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http

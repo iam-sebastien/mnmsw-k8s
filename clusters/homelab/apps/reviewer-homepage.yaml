@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: reviewer-homepage
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: reviewer-portal
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+    targetRevision: main
+    path: apps/homepage-reviewers/overlays/prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: platform
+  # Manual sync only; this component remains inert until reviewed and explicitly activated.
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=false
+      - ServerSideApply=true
