@@ -1,5 +1,5 @@
 # The `homelab` realm, as code: realm hardening, the groups that drive authorisation, the OIDC
-# clients for Argo CD, Grafana and Jenkins, and the SAML client for SonarQube.
+# clients for Argo CD, Grafana, Jenkins and Proxmox VE, and the SAML client for SonarQube.
 #
 # READ THIS BEFORE EDITING: KeycloakRealmImport only CREATES a realm. If `homelab` already exists
 # the import is skipped, so changing this file later does NOT change a running realm. For day-2
@@ -177,6 +177,33 @@ spec:
           post.logout.redirect.uris: https://jenkins.lab.internal/
         defaultClientScopes: [web-origins, acr, profile, roles, basic, email]
         protocolMappers: *groupsMapper
+
+      # Proxmox VE: its login page gets a second realm, "keycloak", next to pam and pve (root@pam stays as the
+      # way back in). Confidential client, authorization-code flow. Built by hand in the admin console on
+      # 2026-12-20 and recorded here; this block has NOT been imported anywhere (the realm exists, so the import
+      # would skip it). There is no `secret` on purpose: the live one lives on the Proxmox host only, and a fresh
+      # import would make Keycloak generate a new one, which then has to be set on the host again with
+      # `pveum realm modify keycloak --client-key ...` (docs/phase-2-identity.md, "Proxmox login through Keycloak").
+      # The redirect URI is the bare origin: Proxmox sends it without a trailing slash and Keycloak compares the
+      # strings, so `https://proxmox.lab.internal/` is refused. It must change when Proxmox gets a public name.
+      # Proxmox already sends a PKCE challenge, but the live client does not require one, so none is set here.
+      # Scopes are the realm defaults, as on the live client.
+      - clientId: proxmox
+        name: Proxmox VE
+        enabled: true
+        protocol: openid-connect
+        publicClient: false
+        clientAuthenticatorType: client-secret
+        standardFlowEnabled: true
+        implicitFlowEnabled: false
+        directAccessGrantsEnabled: false
+        serviceAccountsEnabled: false
+        rootUrl: https://proxmox.lab.internal
+        baseUrl: /
+        redirectUris:
+          - https://proxmox.lab.internal
+        webOrigins:
+          - https://proxmox.lab.internal
 
       # SonarQube Community Build: SAML, because that edition has no OpenID Connect login. The browser
       # does the talking (SonarQube is sent to Keycloak and back), so no client secret exists and SonarQube
