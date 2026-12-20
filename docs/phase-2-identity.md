@@ -192,7 +192,8 @@ way back in. Nothing here is applied by Argo CD: it is Keycloak's admin console 
 host, and the client is only recorded in `platform/identity-realm/realm-homelab.yaml`.
 
 1. In the admin console, create the `proxmox` client (confidential, standard flow only, redirect
-   `https://proxmox.lab.internal` with **no trailing slash**) and copy its secret.
+   `https://proxmox.lab.internal` with **no trailing slash**, "Require PKCE" on; Proxmox sends the
+   challenge itself) and copy its secret.
 2. The host must trust the lab CA, or the login fails with a 500 and a TLS error in the journal.
    Take the root from `scripts/export-lab-ca.sh` and run
    `install -m 0644 lab-ca.crt /usr/local/share/ca-certificates/lab-internal-root-ca.crt && update-ca-certificates`.
