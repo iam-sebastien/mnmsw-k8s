@@ -4,4 +4,3 @@ kind: Kustomization
 resources:
   - longhorn-db.yaml
   - longhorn-single.yaml
-  - longhorn-single-remote.yaml

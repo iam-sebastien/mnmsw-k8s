@@ -1,0 +1,17 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: trivy-server-token
+  namespace: trivy-system
+spec:
+  encryptedData:
+    token: AgCO9zXDue8ZXwktLl9k5cBOod/0on0B8QDzhOaV4eymODKRZ9KjvJpuCmjUKlzFxRzoLVXHYHFcid1ESME8CkBynkJTQUuD5uDCwNwoZ0TE7xtSbjZsa0BfAoHgmGEr+p3j9ONys7PwIi1fMAFeaRNH12ccGAdeoDYKzeYTr6Cd2siwb76qQlC+mr/3o1kvcal96OkoAUCtYZrcT0AJA/glIcSR2rVW5T5CUbeK2J+Hg7ih3UWNljFc1R60Yn/9sCHOrpQY4kr1pP2DHsJRFOCQnEicVYPule5UnCpkhX1Ujz+5q+rrCFaayiG/2cF/A8KgcVPI4fNQ+wnpdrD7sgniS9sNXu7cdmDd779eh0SaJGMtD4lSMd3gvcR7V/ueAJqJY62Atn60ocRO4W8Jl4bkm96LoslcpPF9lrnoGkbpFmG6eGg3kGzXe7j72Rhnn/M8f/ezCglD2lyABs7B7WLOnPsdLtVb+h4F4Jh2LPW8Q8WihUU551JDqlNoZ1b4DxGaPR7X/BH2dIqlUoX+XpqnmzooY8PLX7bYwBTE9cvOzwz+os126pOaZvkE2wE3O08cVKSo5VW2BbU/hRD1TSpYLyV9mVcy47ElQu/6gg4oSr/FmGR9da1cnW2o83p6xugaTGsj/AYOCI76SewDUhOQhYBoQyTXsVFWqOrgBUfaYNXZitwN9jXz2cxjsmtwJdX0yJ99sslxH3dFBme/uK2zqwMcm79XIs/hpxK9mUMvpFlSdv8IoRBAFkAwSg40/Y8=
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: trivy-server
+        app.kubernetes.io/part-of: kubernetes-platform
+      name: trivy-server-token
+      namespace: trivy-system
+    type: Opaque

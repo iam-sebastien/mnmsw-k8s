@@ -1,0 +1,109 @@
+# Trivy in client/server mode: this server holds the vulnerability database, and the CI pipeline's scans
+# (mnmsw-api-spec's Jenkinsfile) are clients that analyse locally and ask it which packages are vulnerable.
+#
+# Why a server, and why in memory. The database is 157 MB to download and 2.02 GB unpacked (December 2026). Every
+# VM's disk is the one HDD that etcd uses, and writing that much at 10-17 MB/s stalls the control plane:
+#   - build #22 (2026-12-19 21:20 UTC) downloaded it into the CI cache volume: IO wait 61-65%;
+#   - build #27 (2026-12-20 13:26 UTC): Longhorn copied that volume (2.3 GB) to the scan pod's node: 61%, two API
+#     servers restarted;
+#   - the nightly refresh tried instead (2026-12-20 16:18 UTC) wrote 1.9 GB in two minutes: 43-51%, etcd unready on
+#     all three API servers; stopped by hand.
+# Here the database lives in memory-backed emptyDirs, so it never touches a disk. The server checks every hour and
+# downloads a new database once a day, in memory too.
+#
+# Memory: the cache holds one database (2.02 GB). An update unpacks the new one into /tmp, then copies it over the
+# old one, so the peak is about two databases plus the download: ~4.3 GB. The limit leaves ~1.7 GB for growth and
+# for the server itself. If the database outgrows it, the container is OOM-killed during an update: raise both the
+# limit and the two sizeLimits. A restart starts from an empty cache and downloads again (into memory).
+#
+# Access: scan and cache requests need the token (Secret trivy-server-token, made by scripts/seal-trivy-server-token.sh;
+# Jenkins has its own copy in `ci`). /healthz and /version are open, by Trivy's design. This cluster's network
+# (flannel) does not enforce NetworkPolicy, so the token is the control; traffic is plain HTTP inside the cluster.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trivy-server
+  labels:
+    app.kubernetes.io/name: trivy-server
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  replicas: 1
+  # The new pod downloads its database and becomes ready before the old one stops: scans never see no server.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: trivy-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: trivy-server
+        app.kubernetes.io/part-of: kubernetes-platform
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: trivy
+          # Same image as the Jenkinsfile's Trivy stages: client and server must agree on the database schema, so bump
+          # both together.
+          image: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          # An OOM kill in the middle of an update leaves a half-unpacked database in /tmp, which survives a container
+          # restart (emptyDir) and would count against memory again: clear it first.
+          command: ["/bin/sh", "-c"]
+          args:
+            - rm -rf /tmp/* && exec trivy server --listen 0.0.0.0:4954 --cache-dir /cache --no-progress
+          env:
+            - { name: HOME, value: /tmp }
+            - { name: TMPDIR, value: /tmp }
+            - name: TRIVY_TOKEN
+              valueFrom:
+                secretKeyRef: { name: trivy-server-token, key: token }
+          ports:
+            - { name: http, containerPort: 4954 }
+          # The server listens only once its database is loaded; the first download takes a minute or two.
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 15
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 30
+            failureThreshold: 4
+          resources:
+            requests: { cpu: 100m, memory: 3Gi }
+            limits: { cpu: "1", memory: 6Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - { name: cache, mountPath: /cache }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        # In memory, not on disk (see the top of this file). Both count against the container's memory limit.
+        - name: cache
+          emptyDir: { medium: Memory, sizeLimit: 3Gi }
+        - name: tmp
+          emptyDir: { medium: Memory, sizeLimit: 3Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trivy-server
+  labels:
+    app.kubernetes.io/name: trivy-server
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  selector:
+    app.kubernetes.io/name: trivy-server
+  ports:
+    - { name: http, port: 4954, targetPort: http }

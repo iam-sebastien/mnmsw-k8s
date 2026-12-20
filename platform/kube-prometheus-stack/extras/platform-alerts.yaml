@@ -201,20 +201,3 @@ spec:
           annotations:
             summary: "No successful Velero backup of schedule {{ $labels.schedule }} for over 36 hours"
             description: "Daily schedules: one missed run is tolerated, two are not. Is the Velero pod running, is the BackupStorageLocation `Available` (`kubectl -n backup-system get backupstoragelocations`), is the Schedule paused?"
-    - name: platform.ci
-      rules:
-        # Trivy's vulnerability database is downloaded by CronJob ci/trivy-db-refresh (platform/namespaces/trivy-cache.yaml),
-        # never by a build. If the refresh stops, the pipeline's scans go on with an older database, and refuse it once it
-        # is three days old (mnmsw-api-spec, scripts/trivy-db-check.sh). This fires well before that. The second half
-        # covers a CronJob that has never succeeded, which has no last-success time at all.
-        - alert: TrivyDatabaseNotRefreshed
-          expr: >-
-            (time() - kube_cronjob_status_last_successful_time{namespace="ci", cronjob="trivy-db-refresh"} > 36 * 3600)
-            or
-            (time() - kube_cronjob_created{namespace="ci", cronjob="trivy-db-refresh"} > 36 * 3600
-              unless on (namespace, cronjob) kube_cronjob_status_last_successful_time{namespace="ci", cronjob="trivy-db-refresh"})
-          for: 30m
-          labels: { severity: warning }
-          annotations:
-            summary: "Trivy's vulnerability database has not been refreshed for over 36 hours"
-            description: "`kubectl -n ci get jobs -l app.kubernetes.io/name=trivy-db-refresh`, then the failed pod's log. Common causes: the volume is attached to a stuck build pod, or mirror.gcr.io cannot be reached. To refresh by hand: `kubectl -n ci create job --from=cronjob/trivy-db-refresh trivy-db-refresh-manual`."

@@ -1,0 +1,26 @@
+# Trivy server for the CI pipeline's scans (wave 5): its vulnerability database is held in memory, never on disk.
+# Manual sync: its first start downloads 157 MB and fills about 2 GB of memory on one worker, a step to watch.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: trivy-server
+  namespace: gitops-system
+  labels:
+    app.kubernetes.io/part-of: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/iam-sebastien/mnmsw-k8s.git
+    targetRevision: main
+    path: platform/trivy-server
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: trivy-system
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=false   # owned by platform-namespaces
+    retry:
+      limit: 5
+      backoff: { duration: 30s, factor: 2, maxDuration: 5m }
