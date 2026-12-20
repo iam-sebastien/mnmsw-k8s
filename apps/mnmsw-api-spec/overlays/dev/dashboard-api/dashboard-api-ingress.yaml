@@ -1,0 +1,28 @@
+# This route exists only on the tailnet. The API also validates the Keycloak token and
+# read-only group; the public Traefik ingress does not route /api/ops to this Service.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: platform-lab-ops
+  labels:
+    app.kubernetes.io/name: platform-lab-api
+    app.kubernetes.io/part-of: mnmsw-api-spec
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts: [platform-lab-ops]
+  rules:
+    - http:
+        paths:
+          - path: /api/ops
+            pathType: Prefix
+            backend:
+              service:
+                name: platform-lab-api
+                port: { name: http }
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: mnmsw-api-spec
+                port: { name: http }

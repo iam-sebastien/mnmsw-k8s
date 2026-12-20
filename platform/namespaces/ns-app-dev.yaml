@@ -6,3 +6,4 @@ metadata:
     type: application
     environment: dev
     app.kubernetes.io/part-of: kubernetes-apps
+    trust.lab.internal/inject: "true"

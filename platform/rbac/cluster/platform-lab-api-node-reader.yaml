@@ -1,0 +1,30 @@
+# The dashboard API reads only node status from the Kubernetes API. Workload and Argo
+# state comes from Prometheus metrics, so the service account cannot read pod/deployment
+# specs or Kubernetes Secret references.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: platform-lab-api-node-reader
+  labels:
+    managed-by: platform
+    app.kubernetes.io/part-of: platform-lab
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: platform-lab-api-node-reader
+  labels:
+    managed-by: platform
+    app.kubernetes.io/part-of: platform-lab
+subjects:
+  - kind: ServiceAccount
+    name: platform-lab-api
+    namespace: app-dev
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: platform-lab-api-node-reader
