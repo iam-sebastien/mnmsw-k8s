@@ -82,7 +82,7 @@ spec:
             - name: DASHBOARD_REVIEW_GRAFANA_URL
               value: https://grafana.lab.internal/
             - name: DASHBOARD_REVIEW_HOMEPAGE_URL
-              value: https://reviewer-homepage.taila775f0.ts.net/
+              value: https://homepage.lab.internal/
             - name: OIDC_CA_FILE
               value: /etc/platform-ca/ca.crt
           ports:

@@ -3,4 +3,3 @@ kind: Kustomization
 
 resources:
   - homepage.yaml
-  - reviewer-homepage.yaml
