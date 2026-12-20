@@ -1,0 +1,15 @@
+# The in-cluster Trivy server (platform/trivy-server): the one place that holds Trivy's vulnerability database, in
+# memory, for the CI pipeline's scans. Its own namespace because it needs more memory per container than `ci`'s
+# LimitRange allows (2Gi) and it should not sit next to the sealing key in security-system. Its pod meets the
+# `restricted` Pod Security level, so that level is enforced here.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: trivy-system
+  labels:
+    type: platform
+    app.kubernetes.io/name: trivy-system
+    app.kubernetes.io/part-of: kubernetes-platform
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
