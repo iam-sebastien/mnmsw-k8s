@@ -1,5 +1,4 @@
-# The sample app in STAGING. Picked up by the app-of-apps `services-staging` (clusters/homelab/services/staging.yaml),
-# which is NOT enabled yet (clusters/homelab/kustomization.yaml): nothing here is applied until that line is switched on.
+# The sample app in STAGING. Picked up by the app-of-apps `services-staging` (clusters/homelab/services/staging.yaml).
 #
 # Automated sync with prune and self-heal, because the git state IS the desired state of the environment: a merged
 # promotion (a new image digest) is applied by itself, a manual change in the cluster is put back, and an object removed

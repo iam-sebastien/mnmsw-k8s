@@ -35,7 +35,7 @@
 # that workflow run must be green for the tag in values.yaml, and the package must be public (no pull
 # secret), or the pod sits in ImagePullBackOff. The first pull fetches one plugin layer on top of the base
 # digest the workers already hold; watch it, and the JVM start after it, under the stop line. The earlier
-# design (the init container downloading 87 plugins on every start) took up to 30 minutes and failed.
+# design (the init container downloading 91 plugins on every start) took up to 30 minutes and failed.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -64,11 +64,11 @@ spec:
     server: https://kubernetes.default.svc
     namespace: ci
   syncPolicy:
-    # Exactly what runs since 2026-12-13. prune false: a resource removed from git stays until a person
-    # deletes it. selfHeal false: a change made by hand in the cluster is not reverted; a new commit is.
+    # Keep self-heal on so controller configuration cannot drift silently. prune stays false because
+    # credentials and other stateful objects require an explicit cleanup decision before deletion.
     automated:
       prune: false
-      selfHeal: false
+      selfHeal: true
     syncOptions:
       - CreateNamespace=false     # owned by platform-namespaces; sync that app first
       - ServerSideApply=true

@@ -289,6 +289,7 @@ carries what they cannot do, all scoped to `app-dev`, `app-staging`, `app-prod` 
 | `require-app-labels` | ValidatingPolicy, Warn + Audit | a pod without `app.kubernetes.io/name` |
 | `restrict-image-registry` | ValidatingPolicy, Warn + Audit | an image not from `registry.lab.internal` (built, scanned and signed by the pipeline) |
 | `default-seccomp-runtime-default` | MutatingPolicy | fills `seccompProfile: RuntimeDefault` when a pod sets none; a pod that sets its own is untouched |
+| `verify-mnmsw-api-spec-qa-attestation` | ImageValidatingPolicy, Deny | production pods require a separately signed QA attestation for the exact image digest |
 
 **Kyverno 1.20 no longer runs the old `ClusterPolicy` kind**, so these are the new CEL-based `policies.kyverno.io` types,
 the same expression language as the native policies. **Image signatures:** `verify-mnmsw-api-spec-signature`
@@ -298,7 +299,11 @@ signature from the registry (the `lab-ca` ConfigMap, mounted in `platform/kyvern
 `ctlog.insecureIgnoreTlog`, because the pipeline signs without the public transparency log. Missing either, every rollout
 is denied (seen on 2026-12-19).
 
-**Not checked:** that the CEL in the three policies compiles (Kyverno compiles it when the policy is admitted; a mistake
+Production also requires the `qa-passed` in-toto attestation, signed with the separate
+`qa-cosign-key`; dev and staging deliberately require only the build signature so QA can
+be performed before production admission.
+
+**Not checked:** that the CEL in the four policies compiles (Kyverno compiles it when the policy is admitted; a mistake
 shows as `Ready: False`, so the policies sync last and the status is read straight away), that the generated webhook
 configurations are all `Ignore`, the memory of the pod, and what it costs the API server per request.
 

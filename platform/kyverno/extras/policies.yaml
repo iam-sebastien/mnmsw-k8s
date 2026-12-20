@@ -70,6 +70,59 @@ spec:
       message: "mnmsw-api-spec images must have a valid Cosign signature from the platform key."
 ---
 apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-mnmsw-api-spec-qa-attestation
+  labels:
+    app.kubernetes.io/part-of: kubernetes-platform
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    policies.kyverno.io/title: Production images carry a signed QA attestation
+    policies.kyverno.io/description: >-
+      Production admission requires the separate QA approval attestation for this exact image digest. Dev and staging are
+      intentionally not matched: QA is recorded only after the staging scan and before production release.
+spec:
+  webhookConfiguration:
+    timeoutSeconds: 15
+  validationActions: [Deny]
+  failurePolicy: Fail
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - { key: kubernetes.io/metadata.name, operator: In, values: [app-prod] }
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  matchImageReferences:
+    - glob: registry.lab.internal/mnmsw-api-spec*
+  credentials:
+    secrets:
+      - registry-pull
+  attestors:
+    - name: qa
+      cosign:
+        key:
+          data: |
+            -----BEGIN PUBLIC KEY-----
+            MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEZWoXZSWQABFw5c/YJ9l8X7WDqXAW
+            L4l/24ugGQDnjrQX1rYmYcQQYsEHLZdHzTGtWq96n0gNpC5BRm+7+P1qLw==
+            -----END PUBLIC KEY-----
+        ctlog:
+          insecureIgnoreTlog: true
+  attestations:
+    - name: qaPassed
+      intoto:
+        type: https://mnmsw.lab.internal/attestations/qa-passed/v1
+  validations:
+    - expression: "images.containers.map(image, verifyAttestationSignatures(image, attestations.qaPassed, [attestors.qa])).all(e, e > 0)"
+      message: "production mnmsw-api-spec images must carry a valid signed QA attestation for this digest."
+---
+apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:
   name: require-app-labels

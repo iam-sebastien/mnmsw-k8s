@@ -1,5 +1,4 @@
-# The sample app in PRODUCTION. Picked up by the app-of-apps `services-prod` (clusters/homelab/services/prod.yaml), which
-# is NOT enabled yet (clusters/homelab/kustomization.yaml).
+# The sample app in PRODUCTION. Picked up by the app-of-apps `services-prod` (clusters/homelab/services/prod.yaml).
 #
 # Automated sync with self-heal: the merged pull request IS the approval, so nothing else is waited for, and a manual
 # change in the cluster is put back. NO prune, unlike staging: a file removed from git does not silently delete an object
