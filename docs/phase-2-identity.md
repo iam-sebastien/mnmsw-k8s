@@ -184,6 +184,45 @@ Kept here on purpose: it is the part of the build worth talking about.
   `kubectl get svc -A | grep LoadBalancer`. The fix was to set it back to what its manifest
   declares.
 
+## Proxmox login through Keycloak (added by hand, 2026-12-20)
+
+Proxmox VE's login page has a realm picker. Besides `pam` and `pve` there is now a `keycloak` realm
+(type OpenID) that sends people to the `homelab` realm's `proxmox` client. `root@pam` stays as the
+way back in. Nothing here is applied by Argo CD: it is Keycloak's admin console plus `pveum` on the
+host, and the client is only recorded in `platform/identity-realm/realm-homelab.yaml`.
+
+1. In the admin console, create the `proxmox` client (confidential, standard flow only, redirect
+   `https://proxmox.lab.internal` with **no trailing slash**) and copy its secret.
+2. The host must trust the lab CA, or the login fails with a 500 and a TLS error in the journal.
+   Take the root from `scripts/export-lab-ca.sh` and run
+   `install -m 0644 lab-ca.crt /usr/local/share/ca-certificates/lab-internal-root-ca.crt && update-ca-certificates`.
+   The host also has to resolve `keycloak.lab.internal` (it already did).
+3. Add the realm, the user and a role. `--autocreate 0` means only accounts you add can sign in. Read
+   the secret at a hidden prompt, so it is not in shell history or in git:
+   ```bash
+   read -rs KEY
+   pveum realm add keycloak --type openid --issuer-url https://keycloak.lab.internal/realms/homelab \
+     --client-id proxmox --client-key "$KEY" --username-claim username --autocreate 0 \
+     --comment "Keycloak (homelab realm)"; unset KEY
+   pveum user add <keycloak-username>@keycloak
+   pveum acl modify / --users <keycloak-username>@keycloak --roles Administrator
+   ```
+
+What cost time:
+
+- **Keycloak sessions are realm-wide.** A browser that already holds a session for another account
+  (here the CI account, from signing in to Jenkins) is signed in as that account silently, without a
+  login form. Proxmox then answers "OpenID login failed ... authentication failure (401)" and
+  `journalctl -u pvedaemon` says `no such user ('<account>@keycloak')`. End the session in the admin
+  console (Sessions) or sign out at `/realms/homelab/account` first. Never give the CI account a role.
+- **The realm picker defaults to `pam`.** `root@pve: no such user` in the same journal means the
+  Proxmox VE realm was picked instead.
+
+Before this is reachable from outside: it needs a public name and a public certificate (the issuer URL
+and the redirect URI both change with them), port 8006 must not be forwarded directly, anyone given
+access gets a narrow role on a pool instead of `Administrator`, and the realm should require MFA.
+Trusting the lab CA on the host also means whoever holds that CA's key could impersonate Keycloak to it.
+
 ## Limits (say these out loud in an interview)
 
 - **`KeycloakRealmImport` only creates.** It will not apply later edits to an existing realm.
