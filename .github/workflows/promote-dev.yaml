@@ -17,9 +17,15 @@ name: promote-dev
 # was checked (commit_id), and auto-merge to the same head (--match-head-commit). The branch protection of main dismisses
 # an approval when anything is pushed after it, so a later push needs a person again.
 #
-# SAFE ON pull_request_target BECAUSE NOTHING FROM THE PULL REQUEST RUNS: no checkout, only `gh` calls ABOUT it, and every
-# value that comes from it reaches the shell as an environment variable, never pasted into the script. The workflow file
-# is read from main, so a pull request cannot change these rules for itself.
+# NOTHING FROM THE PULL REQUEST RUNS: no checkout, only `gh` calls ABOUT it, and every value that comes from it reaches the
+# shell as an environment variable, never pasted into the script.
+# WHY `pull_request` AND NOT `pull_request_target`: GitHub blocks pull_request_target in public repositories by default
+# (the first run here, 2026-12-20, was a startup_failure), and its guidance is to use pull_request when no secret is
+# needed; this job needs only its own GITHUB_TOKEN. The difference to know: pull_request runs the workflow file from the
+# pull request's merge commit, not from main. A promotion pull request never touches .github/, so it runs this file as it
+# is on main. A pull request that edits this file runs its own version, but only from a branch of THIS repository (a fork
+# gets a read-only token and is skipped by the head-repository check), so only someone who can already push here; and the
+# "Allow GitHub Actions to create and approve pull requests" setting lets any workflow on such a branch approve anyway.
 # What still guards dev: the pipeline verified the signature before opening the pull request, the required checks must
 # pass, and Kyverno refuses an image without the pipeline's signature when the pod is created.
 #
@@ -28,7 +34,7 @@ name: promote-dev
 # waits for a person, exactly as before. What a rejected promotion does: docs/release-contract.md.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
     branches: [main]
 
