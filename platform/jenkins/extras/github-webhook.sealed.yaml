@@ -1,0 +1,16 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: github-webhook
+  namespace: ci
+spec:
+  encryptedData:
+    secret: AgAnYwvirabJxH9mUVVX2M+KUJReR4/80+uwtxNqYfimMi50MJgjm/Smvd5i0UXXbgQHzxa5AGE3BmFPbrLnKMo/XBKAwzXyrVZAyVEcTcwlG589HMNOzSJ9tCzOEH/XGv8AAfG/drn3NhxrkuK34HroD0sku8I1JQEzi33zDVIZBAmIuWv9+PRszXGU/PcVbd/vIpg85eJsRfbvwLP582M5X9C+LYcLBbNCRDvjJZ24xH59CdPKnF9Eu56aTDB3NeuN5n/OODHol1PEDZzq10LYRmHj9QZorW7y0s+azxsNmn+MpKGYNZRUAlABZrjx1fneKRwtmf1eyNSC2Gi3DPY6pd2MRxohmWqAZctlS0X5qVaY6kINmg3aeriHi39yPEsEi9LXi+2U6ntA6zAIKANrIL/aZhfDiLBS3GVO5H197zWm37NNkeAEYx7OvmFT9PKzsnSY2jB4y8gbj7PiLj/E89Lnz1Y//I9Ua/ZuPGjtbzRWvmwWloIct+nGaV7jwLaxEEoap1uTPd4OT5xslnhu/doGF7uRTBx1rJkRuCKa2N0YlNdL/znERyLTz/2kNKxWnNBGopB1iOuwXI3decI2wQXwStSv1JJm90YdnZU+5K7O/Gwliw7nX7XQr396RQ7yKldialS/0FjBq+4lwRtlWgKzVqiNnOt7SIywlEEoEaj5wKP33S18D10dd+KuDV0X3U9mmW3MJo3fCIFVh9h+lAsfRUdAN007fnUdjRtRUo1F0TXxirASrkqNCKRUiMg=
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: kubernetes-platform
+      name: github-webhook
+      namespace: ci
+    type: Opaque

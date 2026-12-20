@@ -72,6 +72,10 @@ spec:
       # the running realm create them in the admin console (see the note at the top of this file).
       - name: jenkins-qa-approvers
       - name: jenkins-release-approvers
+      # The account Jenkins runs a build as when no person started it (a GitHub push): user mnmsw-ci, alone in this
+      # group (platform/jenkins/values.yaml, authorize-project). Also added after the realm existed: create it in the
+      # admin console (docs/security.md, section 6).
+      - name: jenkins-ci
       - name: sonarqube-admins
 
     clients:

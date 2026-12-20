@@ -152,3 +152,40 @@ token** (`vault token revoke`); generate a new one only for a break-glass need. 
 file_path=stdout` writes the audit log to the pod's log stream, which Alloy ships to Loki). Every one of these is a manual step
 that the repo cannot do for you, and that is the point of a secrets store.
 
+
+## 6. The only public endpoint: the GitHub webhook (added 2026-12-20)
+
+GitHub has to reach Jenkins to tell it about a push, so one path of Jenkins is on the internet:
+`https://jenkins-webhook.<tailnet>.ts.net/github-webhook/`, published by Tailscale Funnel
+([`platform/jenkins/extras/github-webhook-funnel.yaml`](../platform/jenkins/extras/github-webhook-funnel.yaml)). Three layers
+keep it to that:
+
+- **One path.** The Funnel proxy forwards `/github-webhook/` and answers 404 for anything else, so the login page, the script
+  console and the API stay on the LAN and the tailnet.
+- **A signature.** The GitHub plugin refuses every delivery that is not signed (HMAC SHA-256) with the shared secret in
+  `ci/github-webhook`. `scripts/seal-github-webhook.sh` makes that secret, seals it and gives it to GitHub in one run, so it is
+  never printed or stored unencrypted. A delivery can only ask Jenkins to check `main` for new commits; it carries no code.
+- **No SYSTEM builds.** A build started by a push has no person behind it. Before this change such a build would have run as
+  SYSTEM (full control of Jenkins). It now runs as the `mnmsw-ci` account, which may read, start builds and use an agent,
+  nothing else (`platform/jenkins/values.yaml`, `authorize-project` and the `jenkins-ci` group).
+
+**Left for you, in this order:**
+
+1. **Tailnet policy** (Tailscale admin console, Access controls). Add, beside what is there:
+
+   ```jsonc
+   "tagOwners": {
+     "tag:k8s-funnel": ["tag:k8s-operator"],   // the operator may tag the webhook proxy
+   },
+   "nodeAttrs": [
+     { "target": ["tag:k8s-funnel"], "attr": ["funnel"] },   // only that tag may use Funnel
+   ],
+   ```
+
+   Funnel goes to its own tag and not to `tag:k8s`: every proxy the operator makes has `tag:k8s` (the API server proxy, the
+   subnet router, each UI), and with Funnel on that tag a single annotation would put any of them on the internet.
+2. **Keycloak** (realm `homelab`): create the group `jenkins-ci`, a user `mnmsw-ci` in it with a long random password, then
+   sign in to Jenkins once as `mnmsw-ci` and sign out. Jenkins learns an account's groups at sign-in and keeps them, which is
+   how a build can run as that account later. Until then a push build runs as `anonymous` and waits in the queue: it fails
+   closed. The password is not needed again; keep it in Vault or reset it when you need to sign in.
+3. After this is synced and the Funnel address answers: `scripts/seal-github-webhook.sh --activate`.
