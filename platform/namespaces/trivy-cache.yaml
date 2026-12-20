@@ -1,5 +1,18 @@
-# Trivy's vulnerability database is shared by the two sequential scans in the Jenkins pipeline and survives agent pods.
-# It is a cache only: losing it is safe, but a cold rebuild downloads the database again.
+# Trivy's vulnerability database, read by the two scan stages of the Jenkins pipeline (mnmsw-api-spec's Jenkinsfile)
+# and refreshed once a night by the CronJob below. It is a cache only: losing it is safe, the next refresh downloads
+# it again.
+#
+# Why the builds no longer download it: a download writes several hundred MB in a minute or two, on the HDD that
+# etcd shares with every VM. When build #22 did it (2026-12-19, 21:20-21:22 UTC), control-plane IO wait reached
+# 61-65%. So the scans run with --skip-db-update and refuse a database older than three days
+# (scripts/trivy-db-check.sh there), and the download happens at 01:15 UTC, away from the backups (03:30, 04:30,
+# 05:30 UTC) and from working hours.
+#
+# Storage class longhorn-single-remote, not longhorn-single: the volume's one copy stays on its node instead of
+# following each agent pod (2.3 GB copied in build #27, see platform/storage-classes/longhorn-single-remote.yaml).
+# storageClassName cannot change on an existing claim: when moving an older cluster to this class, delete the PVC
+# once while no build runs (`kubectl -n ci delete pvc trivy-cache`), sync platform-namespaces, then run the refresh
+# by hand (`kubectl -n ci create job --from=cronjob/trivy-db-refresh trivy-db-refresh-first`).
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -9,7 +22,73 @@ metadata:
     app.kubernetes.io/part-of: kubernetes-platform
 spec:
   accessModes: [ReadWriteOnce]
-  storageClassName: longhorn-single
+  storageClassName: longhorn-single-remote
   resources:
     requests:
       storage: 5Gi
+---
+# ReadWriteOnce: if a build is scanning on another node at 01:15, this pod waits for the volume (up to
+# activeDeadlineSeconds), and a build that starts while this runs waits the same way.
+# Same image as the Jenkinsfile's Trivy stages: bump both together (the database format is tied to Trivy's version).
+# Alert TrivyDatabaseNotRefreshed (platform/kube-prometheus-stack/extras/platform-alerts.yaml) fires after 36 hours
+# without a successful run, a day and a half before the scans start refusing the database.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: trivy-db-refresh
+  namespace: ci
+  labels:
+    app.kubernetes.io/name: trivy-db-refresh
+    app.kubernetes.io/part-of: kubernetes-platform
+spec:
+  schedule: "15 1 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: trivy-db-refresh
+            app.kubernetes.io/part-of: kubernetes-platform
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: trivy
+              image: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+              # Downloads only when the database's NextUpdate has passed (it does once a day), else exits at once.
+              args: [image, --download-db-only, --no-progress]
+              env:
+                - { name: HOME, value: /tmp }
+                - { name: TRIVY_CACHE_DIR, value: /trivy-cache }
+              resources:
+                requests: { cpu: 100m, memory: 256Mi }
+                limits: { cpu: "1", memory: 1Gi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
+                readOnlyRootFilesystem: true
+              volumeMounts:
+                - { name: tmp, mountPath: /tmp }
+                - { name: trivy-cache, mountPath: /trivy-cache }
+          volumes:
+            # The compressed download (about 100 MB) waits here before Trivy unpacks it into the cache. In memory,
+            # so it is not written to the disk a second time; it counts against the container's memory limit.
+            - name: tmp
+              emptyDir: { medium: Memory, sizeLimit: 512Mi }
+            - name: trivy-cache
+              persistentVolumeClaim:
+                claimName: trivy-cache
