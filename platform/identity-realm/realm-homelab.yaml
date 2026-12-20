@@ -186,7 +186,7 @@ spec:
       # `pveum realm modify keycloak --client-key ...` (docs/phase-2-identity.md, "Proxmox login through Keycloak").
       # The redirect URI is the bare origin: Proxmox sends it without a trailing slash and Keycloak compares the
       # strings, so `https://proxmox.lab.internal/` is refused. It must change when Proxmox gets a public name.
-      # Proxmox already sends a PKCE challenge, but the live client does not require one, so none is set here.
+      # PKCE (S256) is required, as on the live client: Proxmox sends the challenge on its own.
       # Scopes are the realm defaults, as on the live client.
       - clientId: proxmox
         name: Proxmox VE
@@ -204,6 +204,8 @@ spec:
           - https://proxmox.lab.internal
         webOrigins:
           - https://proxmox.lab.internal
+        attributes:
+          pkce.code.challenge.method: S256
 
       # SonarQube Community Build: SAML, because that edition has no OpenID Connect login. The browser
       # does the talking (SonarQube is sent to Keycloak and back), so no client secret exists and SonarQube
