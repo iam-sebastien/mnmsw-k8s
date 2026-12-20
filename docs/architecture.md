@@ -28,7 +28,7 @@ flowchart LR
 | 2. Build | Jenkins/CI | Builds the container image | Produces a deployable artifact | Every application release |
 | 3. Verify | CI scanners and signing | Tests, scans, signs and attests the image | Prevents unverified artifacts from being promoted | Before dev promotion |
 | 4. Promote | `scripts/promote-image.sh` | Changes one environment digest and opens a PR | Makes deployment approval auditable and reversible | After CI succeeds |
-| 5. Review | GitHub pull request | Reviews the desired-state change | Separates “built” from “approved for environment” | Before merge |
+| 5. Review | GitHub pull request | Reviews the desired-state change: dev is approved and auto-merged by `.github/workflows/promote-dev.yaml`, staging and prod by a person | Separates “built” from “approved for environment” | Before merge |
 | 6. Reconcile | Argo CD | Compares Git with Kubernetes and applies differences | Makes Git the source of truth | After merge and continuously |
 | 7. Admit | Kubernetes policies and Kyverno | Checks workload safety and trust | Stops unsafe resources at the API boundary | During create/update |
 | 8. Run | Kubernetes, containerd and nodes | Schedules and starts containers | Provides the runtime platform | After admission |

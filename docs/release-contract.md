@@ -30,6 +30,26 @@ build → scan/sign → dev → verify → staging → verify/security test → 
 - Production accepts only the digest already running in staging.
 - Promotion opens a branch and pull request instead of writing to `main`.
 
+## Who approves each promotion
+
+| Environment | Who merges the promotion pull request | Other gates |
+|---|---|---|
+| dev | nobody: `.github/workflows/promote-dev.yaml` approves it and turns on auto-merge, and GitHub merges it when the required checks pass | the pipeline verified the signature first; Kyverno checks it again at admission |
+| staging | a person | Kyverno |
+| prod | a person | the QA sign-off (`mnmsw-api-spec-signoff`, group `jenkins-qa-approvers`) and the release approval (`mnmsw-api-spec-release`, group `jenkins-release-approvers`) in Jenkins, then Kyverno |
+
+The workflow approves only a pull request that is exactly what the pipeline makes: opened and pushed by the GitHub App
+`mnmsw-k8s-promoter`, from a `promote/dev-…` branch, one commit, one changed `digest:` line in the dev overlay. Anything
+else waits for a person, as staging and prod always do. It needs two repository settings: "Allow auto-merge", and
+"Allow GitHub Actions to create and approve pull requests".
+
+**Rejecting a promotion.** Close the pull request without merging. The environment keeps the digest it runs, and the
+delivery job waiting on that pull request stops at once and fails (`wait-for-promotion.sh --pr`, exit 5). Leaving it open
+and unmerged does the same after `WAIT_MINUTES` (four hours). A newer promotion to the same environment replaces an open
+one (`--supersede-open`). In Jenkins, aborting the QA or release prompt records nothing, and the release job refuses a
+digest without a signed QA sign-off. To undo a dev promotion that already merged, promote the previous digest again (a
+pull request that puts the old `digest:` line back), or let the next build replace it.
+
 The CI repository remains responsible for proving the application and image are valid. This
 repository is responsible for proving that the desired Kubernetes state is valid and auditable.
 

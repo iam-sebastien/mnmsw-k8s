@@ -1,0 +1,90 @@
+name: promote-dev
+
+# DEV PROMOTIONS MERGE THEMSELVES; staging and production still need a person to merge them.
+#
+# The delivery pipeline (Jenkinsfile.deliver in mnmsw-api-spec) proposes every promotion as a pull request opened by the
+# GitHub App mnmsw-k8s-promoter, after it has verified the image's Cosign signature. For DEV only, this workflow approves
+# that pull request and turns on auto-merge, so GitHub merges it as soon as the required checks (manifests, secrets) pass.
+# Dev is where every signed build should land without waiting for anyone; staging feeds QA and prod is production, so a
+# person decides those (and the QA sign-off and the release approval in Jenkins stay as they are).
+#
+# It approves ONLY a pull request that is exactly what the pipeline makes, checked through the GitHub API:
+#   * opened by the GitHub App, and this event (open or push) also came from it, so a person's push is never approved;
+#   * from a promote/dev-<12 hex>-<UTC time> branch of THIS repository, into main, not a draft;
+#   * one commit, one file (apps/mnmsw-api-spec/overlays/dev/kustomization.yaml), one line out and one line in, both of
+#     them `digest: sha256:<64 hex>` lines, and the new digest is not the all-zero placeholder.
+# Anything else is left for a person, as before, and this job fails so it shows. The approval is tied to the commit that
+# was checked (commit_id), and auto-merge to the same head (--match-head-commit). The branch protection of main dismisses
+# an approval when anything is pushed after it, so a later push needs a person again.
+#
+# SAFE ON pull_request_target BECAUSE NOTHING FROM THE PULL REQUEST RUNS: no checkout, only `gh` calls ABOUT it, and every
+# value that comes from it reaches the shell as an environment variable, never pasted into the script. The workflow file
+# is read from main, so a pull request cannot change these rules for itself.
+# What still guards dev: the pipeline verified the signature before opening the pull request, the required checks must
+# pass, and Kyverno refuses an image without the pipeline's signature when the pod is created.
+#
+# Needs two repository settings, both off by default: Settings > General > "Allow auto-merge", and Settings > Actions >
+# General > "Allow GitHub Actions to create and approve pull requests". Without them this job fails and the pull request
+# waits for a person, exactly as before. What a rejected promotion does: docs/release-contract.md.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: promote-dev-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  approve-and-auto-merge:
+    if: startsWith(github.event.pull_request.head.ref, 'promote/dev-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write        # turn on auto-merge
+      pull-requests: write   # approve
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Check it is a dev digest change made by the pipeline
+        env:
+          PROMOTER: mnmsw-k8s-promoter[bot]
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          SENDER: ${{ github.event.sender.login }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::Not approved automatically: $1. A person reviews this pull request as usual."; exit 1; }
+          [ "$AUTHOR" = "$PROMOTER" ] || fail "it was opened by $AUTHOR, not $PROMOTER"
+          [ "$SENDER" = "$PROMOTER" ] || fail "this event came from $SENDER, not $PROMOTER"
+          [ "$HEAD_REPO" = "$GH_REPO" ] || fail "its branch is in $HEAD_REPO"
+          [ "$BASE_REF" = main ] || fail "it targets $BASE_REF"
+          [ "$DRAFT" = false ] || fail "it is a draft"
+          [[ "$HEAD_REF" =~ ^promote/dev-[0-9a-f]{12}-[0-9]{8}T[0-9]{6}Z$ ]] || fail "its branch is not a pipeline dev branch"
+          commits=$(gh api "repos/$GH_REPO/pulls/$PR/commits" --jq '[.[].sha] | join(" ")')
+          [ "$commits" = "$HEAD_SHA" ] || fail "its commits ($commits) are not exactly the head that was checked ($HEAD_SHA)"
+          files=$(gh api "repos/$GH_REPO/pulls/$PR/files" --jq '[.[] | "\(.filename) \(.status) +\(.additions) -\(.deletions)"] | join("; ")')
+          [ "$files" = "apps/mnmsw-api-spec/overlays/dev/kustomization.yaml modified +1 -1" ] || fail "it changes: $files"
+          changed=$(gh api "repos/$GH_REPO/pulls/$PR/files" --jq '.[0].patch' | grep -E '^[-+]' || true)
+          line='[[:space:]]+digest: sha256:[0-9a-f]{64}( # [A-Za-z0-9._-]{1,64})?'
+          [ "$(printf '%s\n' "$changed" | grep -cE "^-${line}$" || true)" = 1 ] || fail "the line it removes is not one digest line"
+          [ "$(printf '%s\n' "$changed" | grep -cE "^\+${line}$" || true)" = 1 ] || fail "the line it adds is not one digest line"
+          new=$(printf '%s\n' "$changed" | grep -E '^\+' | grep -oE 'sha256:[0-9a-f]{64}')
+          if [[ "$new" =~ ^sha256:0{64}$ ]]; then fail "the new digest is the all-zero placeholder"; fi
+          echo "OK: $files; new digest ${new:0:19}…"
+
+      - name: Approve this commit and merge it once the required checks pass
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/$GH_REPO/pulls/$PR/reviews" -f commit_id="$HEAD_SHA" -f event=APPROVE \
+            -f body="Dev promotion from the delivery pipeline: one digest line, checked by .github/workflows/promote-dev.yaml. Merges itself once the required checks pass. Staging and production still need a person." > /dev/null
+          gh pr merge "$PR" --auto --squash --match-head-commit "$HEAD_SHA"
