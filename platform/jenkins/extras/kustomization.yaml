@@ -6,6 +6,8 @@ kind: Kustomization
 # has no `namespace:`. Jenkins will not start until the Secret exists.
 # github-app.sealed.yaml, registry-push.sealed.yaml and cosign-key.sealed.yaml are cluster-specific
 # credentials consumed by the application pipelines in mnmsw-api-spec.
+# github-webhook.sealed.yaml is the push webhook's shared secret (scripts/seal-github-webhook.sh) and
+# github-webhook-funnel.yaml the only path of Jenkins on the internet (docs/security.md, section 6).
 resources:
   - jenkins-admin.sealed.yaml
   - jenkins-sso.sealed.yaml
@@ -13,6 +15,8 @@ resources:
   - registry-push.sealed.yaml
   - cosign-key.sealed.yaml
   - qa-cosign-key.sealed.yaml
+  - github-webhook.sealed.yaml
+  - github-webhook-funnel.yaml
 
 # Jenkins's Grafana dashboard. Grafana's sidecar loads every ConfigMap labelled grafana_dashboard: "1" in the
 # `monitoring` namespace (the only one it watches), so this one is created there even though the rest of this app

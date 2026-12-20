@@ -1,0 +1,42 @@
+# The one piece of Jenkins the internet can reach: GitHub's push webhook, https://jenkins-webhook.<tailnet>.ts.net/github-webhook/.
+#
+# Why Funnel: GitHub's servers must reach Jenkins, and Jenkins has no public address. Tailscale Funnel publishes this one
+# ingress proxy on the internet (TLS ends at the proxy, with a Let's Encrypt certificate for the *.ts.net name) and
+# nothing else: the rest of Jenkins stays on https://jenkins.lab.internal (LAN, Traefik) and the tailnet.
+#
+# Why only this path: the operator proxies each listed path to the Service and answers 404 for every other path
+# (cmd/k8s-operator/ingress.go, v1.90.9: one handler per path, http://<ClusterIP>:<port><path>). So the login page, the
+# script console and the API are not on the internet, only /github-webhook/, which accepts nothing but a POST signed with
+# the shared secret (the GitHub plugin checks X-Hub-Signature-256 against ci/github-webhook and refuses the rest:
+# RequirePostWithGHHookPayload, github plugin 1.48.0). There is no defaultBackend, because that would publish "/".
+#
+# Why its own tag: the funnel permission in the tailnet policy goes to tag:k8s-funnel only. If it went to tag:k8s (every
+# proxy the operator makes: the API server proxy, the subnet router, every UI), one annotation could put any of them on
+# the internet. The tailnet policy must name tag:k8s-operator as an owner of tag:k8s-funnel and give that tag the
+# `funnel` node attribute (docs/security.md, section 6); until it does, the operator cannot create this proxy.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: jenkins-github-webhook
+  namespace: ci
+  labels:
+    app.kubernetes.io/name: jenkins
+    app.kubernetes.io/part-of: kubernetes-platform
+  annotations:
+    tailscale.com/funnel: "true"
+    tailscale.com/tags: "tag:k8s-funnel"
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts:
+        - jenkins-webhook
+  rules:
+    - http:
+        paths:
+          - path: /github-webhook/
+            pathType: Prefix
+            backend:
+              service:
+                name: jenkins
+                port:
+                  number: 8080

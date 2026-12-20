@@ -15,7 +15,7 @@ controller:
   image:
     registry: ghcr.io
     repository: iam-sebastien/jenkins-controller
-    tag: "2.595-9987d75686e6"
+    tag: "2.595-f6e2307ffb62"
     # The chart default is Always: a registry round trip on every start. The tag is immutable (content
     # hash), so IfNotPresent is safe and avoids a pull on a cluster whose workers share one HDD.
     pullPolicy: IfNotPresent
@@ -92,6 +92,8 @@ controller:
   additionalExistingSecrets:
     - { name: jenkins-sso, keyName: client-secret }
     - { name: jenkins-sso, keyName: escape-hatch-password }
+    # The secret GitHub signs its push webhooks with (scripts/seal-github-webhook.sh), as ${github-webhook-secret}.
+    - { name: github-webhook, keyName: secret }
 
   JCasC:
     securityRealm: |-
@@ -150,6 +152,18 @@ controller:
                 - Overall/Read
                 - Job/Read
                 - View/Read
+          # The account a build with no person behind it runs as (a GitHub push; see authorize-project below): user
+          # mnmsw-ci, in this Keycloak group. Read, start builds (the build job starts mnmsw-api-spec-deliver) and run on
+          # an agent: no Job/Configure, no Credentials permission, no administration. The builds still get the
+          # credentials their Jenkinsfile names, because Jenkins looks those up with the job's own identity, not the
+          # build's (credentials plugin, CredentialsProvider.findCredentialById).
+          - group:
+              name: jenkins-ci
+              permissions:
+                - Overall/Read
+                - Job/Read
+                - Job/Build
+                - hudson.model.Computer.Build
           # Approvers: read access is all the input step needs, because the Jenkinsfile names the group as
           # the prompt's `submitter` (mnmsw-api-spec: Jenkinsfile.signoff, Jenkinsfile.release). Without
           # Job/Build they cannot start, replay or abort builds, only answer the prompt meant for them.
@@ -205,9 +219,15 @@ controller:
       #   global:  every other build runs as the person who started it. A build started by another build
       #            (the build job hands over to mnmsw-api-spec-deliver) runs as the person who started the
       #            first one. So a build can do only what that person may do.
-      # A build with no person behind it (a timer or an SCM trigger on a job without its own identity) still
-      # falls back to SYSTEM. No job has one: the only trigger is the seed job's, and it runs as mnmsw-seed.
-      # The `global` shape is the plugin's own test fixture for authorize-project 534.v2f208c45e11c.
+      #   global:  a build with NO person behind it (a GitHub push, a timer, a build started by such a build) runs
+      #            as mnmsw-ci (group jenkins-ci above). Without this one it ran as SYSTEM: the triggering-users
+      #            strategy returns nothing when it finds no user, and Jenkins then falls back to SYSTEM
+      #            (TriggeringUsersAuthorizationStrategy.authenticate). Until mnmsw-ci has signed in to Jenkins once,
+      #            Jenkins does not know it and such a build runs as anonymous, which may not use an agent: it waits,
+      #            it never runs with more rights than intended.
+      # The `global` shape is the plugin's own test fixture for authorize-project 534.v2f208c45e11c. The strategy
+      # name is the class name (no @Symbol), like triggeringUsersAuthorizationStrategy; JCasC applies it as SYSTEM,
+      # which may name any user (SpecificUsersAuthorizationStrategy.isAuthenticationRequired).
       authorize-project: |
         security:
           queueItemAuthenticator:
@@ -218,6 +238,28 @@ controller:
                     - org.jenkinsci.plugins.authorizeproject.strategy.SpecificUsersAuthorizationStrategy
               - global:
                   strategy: "triggeringUsersAuthorizationStrategy"
+              - global:
+                  strategy:
+                    specificUsersAuthorizationStrategy:
+                      userid: "mnmsw-ci"
+      # GitHub's push webhook (github plugin; the Funnel ingress in extras/github-webhook-funnel.yaml). With a hook secret
+      # configured, the plugin refuses every delivery whose X-Hub-Signature-256 does not match it (SHA-256 is the
+      # default algorithm), and with the credential missing it refuses them all. SYSTEM scope: Jenkins itself can read
+      # it, no build can. `githubpluginconfig` is the key the plugin's own JCasC test fixture uses (1.48.0).
+      github-webhook: |
+        credentials:
+          system:
+            domainCredentials:
+              - credentials:
+                  - string:
+                      scope: SYSTEM
+                      id: github-webhook-secret
+                      description: "Shared secret of the GitHub push webhook (ci/github-webhook)"
+                      secret: "${github-webhook-secret}"
+        unclassified:
+          githubpluginconfig:
+            hookSecretConfigs:
+              - credentialsId: github-webhook-secret
       # Observability. Metrics: the `prometheus` plugin serves /prometheus/, which the ServiceMonitor below scrapes.
       # It is readable WITHOUT logging in (useAuthenticatedEndpoint: false), by anyone who can reach Jenkins (the
       # tailnet): job names, results and durations, no secrets. The production alternative is to require the
