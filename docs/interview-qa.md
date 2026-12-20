@@ -309,8 +309,14 @@ state lives outside git.
 - **Not disaster-recoverable.** No etcd snapshots and no off-site copy. The backups that exist (a nightly
   Longhorn backup, one Velero backup of `app-dev`'s objects) and their restore drills (2026-12-11 and
   2026-12-20) stay inside the cluster, in an S3 store that shares the host and the disks.
-- **Not observable right now.** Prometheus, Alertmanager, Loki, Tempo and Grafana were removed.
-  Nothing evaluates alerts or pages anyone.
+- **Only leanly observable.** The full stack removed on 2026-12-09 came back small. Since 2026-12-11:
+  one Prometheus (3 days) and one Alertmanager posting to Slack, with a Watchdog heartbeat to a check
+  outside the cluster; Loki for logs, shipped by Alloy from all 7 nodes. On 2026-12-12 one test trace, log
+  record and metric went through the OpenTelemetry Collector and were found in Tempo, Loki and Prometheus.
+  Limits: single instances with short retention on the shared HDD; etcd, the scheduler and the
+  controller-manager are not scraped; whether the outside check alerts a person when the pings stop is
+  not recorded; nothing real sends traces beyond that test; and Grafana, with the dashboards and SSO, is
+  in git but the roadmap does not record it as synced.
 - **Not network-segmented.** Flannel does not enforce NetworkPolicy.
 - **Not quota-protected.** No ResourceQuota or LimitRange, so one runaway pod can starve a node.
 - **Not fully in git.** The list is in Q43. There has been no rebuild drill.
