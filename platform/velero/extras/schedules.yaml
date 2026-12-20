@@ -3,6 +3,11 @@
 # volumes. Unpausing is a deliberate step after the first on-demand backup and restore have worked
 # (docs/phase-4-resilience.md): edit `paused: false` in a PR, or `kubectl patch` it for the drill.
 #
+# Status, 2026-12-20: that precondition is met FOR OBJECTS ONLY. The on-demand Backup and Restore
+# `drill-app-dev-20261220` copied app-dev's objects (no Secrets, no volumes) into a scratch namespace and they
+# matched the live ones (docs/phase-4-resilience.md, "Velero drill, objects only"). No Velero backup has taken a
+# CSI snapshot yet, so data-nightly's volume path is unproven. Both schedules stay paused until a person decides.
+#
 # Neither schedule backs up Secrets or events:
 #   - Secrets would land in the bucket as plain JSON (the Sealed Secrets private key included). They come back
 #     from git as SealedSecrets; the sealing key has its own procedure (docs/phase-4-resilience.md).

@@ -199,10 +199,16 @@ API. The repo records no comparison with other controllers, so I should not clai
 ### Storage, backup and resilience
 
 **Q33. What is your backup and DR story?**
-Honestly, none yet. It is Phase 4: Longhorn backups to an S3 target, Postgres WAL archiving, etcd
-snapshots copied off the node, Velero, and one real restore. An in-cluster S3 store (a lean SeaweedFS, running since 2026-12-10) would protect against
-a deleted volume or a bad upgrade but not against losing the cluster, and everything is on one host. A
-backup I have not restored is a hope, so the restore drill is part of the plan.
+Backups, yes; disaster recovery, not yet. Phase 4 has started: a nightly Longhorn backup into an in-cluster
+S3 store (a lean SeaweedFS, running since 2026-12-10), one Longhorn restore of the Nexus volume into a scratch
+volume (2026-12-11), and Velero's first backup and restore, of `app-dev`'s objects into a scratch namespace
+(2026-12-20, objects only). Still to do: Postgres WAL archiving, etcd snapshots copied off the node, Velero's
+schedules (paused) and its volume path, and a copy that leaves the cluster. The in-cluster store protects
+against a deleted volume or a bad upgrade but not against losing the cluster, and everything is on one host. A
+backup I have not restored is a hope, so each kind of backup gets a restore drill before I count it. The Velero
+drill found two things a real restore has to know: a SealedSecret cannot be decrypted in another namespace, and
+namespaces come back without their Pod Security labels unless git creates them first
+([results](phase-4-resilience.md#velero-drill-objects-only-2026-12-20)).
 
 **Q34. Why Longhorn, and why two extra StorageClasses?**
 Longhorn was already on the cluster and I adopted it into git with its one non-default value. The default
@@ -300,8 +306,9 @@ state lives outside git.
 
 - **Not hardware-resilient.** One Proxmox host, one HDD pool. Three control planes and four workers are
   separate VMs, not separate failure domains.
-- **Not disaster-recoverable.** No backups, no etcd snapshots, no restore drill, no off-site copy.
-  An in-cluster S3 store would not change that: it shares the host and the disks.
+- **Not disaster-recoverable.** No etcd snapshots and no off-site copy. The backups that exist (a nightly
+  Longhorn backup, one Velero backup of `app-dev`'s objects) and their restore drills (2026-12-11 and
+  2026-12-20) stay inside the cluster, in an S3 store that shares the host and the disks.
 - **Not observable right now.** Prometheus, Alertmanager, Loki, Tempo and Grafana were removed.
   Nothing evaluates alerts or pages anyone.
 - **Not network-segmented.** Flannel does not enforce NetworkPolicy.
@@ -332,9 +339,9 @@ state lives outside git.
 
 1. **SSD or NVMe for the control plane**, ideally on separate machines. It removes the root cause of S1
    and S4 and lets me un-park observability using the written gate.
-2. **Backups that leave the failure domain:** etcd snapshots copied off the node, Longhorn backups and
-   Postgres WAL archiving to off-site object storage, Velero, then one restore drill and one rebuild drill
-   on a scratch cluster.
+2. **Backups that leave the failure domain:** etcd snapshots copied off the node, Longhorn backups,
+   Velero's object backups and Postgres WAL archiving to off-site object storage, then one restore drill from
+   those copies and one rebuild drill on a scratch cluster.
 3. **A real domain and Let's Encrypt** for the front door, so devices stop needing to trust my CA. The
    change is the issuer and a deleted DNS server.
 4. **An enforcing CNI** (Cilium, or Canal) with default-deny NetworkPolicies, plus admission policy (D7)
