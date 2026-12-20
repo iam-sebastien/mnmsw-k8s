@@ -28,7 +28,30 @@ kubectl -n security-system get pods
 kubectl -n app-dev get sealedsecret,secret
 ```
 
-## 3. Recover persistent data
+## 3. Restore objects with Velero, after Git
+
+Velero puts back objects that Git does not hold. It comes after sections 1 and 2, never instead of them,
+because the first Velero drill (2026-12-20, `docs/phase-4-resilience.md`, "Velero drill, objects only")
+showed two traps:
+
+1. **Sync the namespaces and other cluster-scoped objects from Git first.** The `platform-namespaces`
+   Application creates every namespace with its Pod Security labels (`platform/namespaces/`). A Velero
+   backup taken without cluster resources (`includeClusterResources: false`, as in the drill) brings a
+   namespace back bare: no Pod Security labels, so the restored workloads land in a namespace that
+   enforces nothing. Check the labels before you restore into it.
+2. **A SealedSecret restored into a different namespace cannot be decrypted.** The strict scope ties the
+   ciphertext to its namespace and name. In the drill, `registry-pull` came back with identical encrypted
+   data and the controller still reported "no key could decrypt secret". Restore into the original
+   namespace, or reseal the value for the new namespace from its source. Velero backups exclude Secrets,
+   so every decrypted Secret comes from a SealedSecret.
+
+```bash
+kubectl -n gitops-system get application platform-namespaces
+kubectl get namespace <namespace> --show-labels    # pod-security.kubernetes.io/* present
+kubectl -n backup-system get backups.velero.io     # pick the backup, then create the Restore
+```
+
+## 4. Recover persistent data
 
 Restore data in dependency order:
 
@@ -42,7 +65,7 @@ Use the platform-specific procedures in `docs/phase-4-resilience.md`. A Longhorn
 in-cluster object store is not an off-host disaster-recovery copy; verify the backup location and
 restore the copy outside the original failure domain.
 
-## 4. Validate the recovery
+## 5. Validate the recovery
 
 Record:
 
@@ -56,7 +79,7 @@ Do not mark a recovery drill successful because Kubernetes objects exist. A succ
 that the service answers, its data is present, and operators can execute the runbook without
 undocumented steps.
 
-## 5. After-action update
+## 6. After-action update
 
 Open a pull request that updates the recovery evidence, removes obsolete steps, and records the next
 drill date. Recovery documentation is part of the desired operational state.
