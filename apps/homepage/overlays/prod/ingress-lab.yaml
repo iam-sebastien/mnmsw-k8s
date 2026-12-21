@@ -1,7 +1,7 @@
-# Homepage through Traefik at homepage.lab.internal (TLS from the private CA via cert-manager).
-# The Tailscale Ingress in ../../base is left alone on purpose: it is the path that still works when
-# DNS, the CA or Traefik is broken. Both hostnames must be in HOMEPAGE_ALLOWED_HOSTS (homepage.env),
-# otherwise Homepage answers 400 to anything it does not recognise.
+# Homepage through oauth2-proxy + Keycloak at homepage.lab.internal (TLS from the private CA).
+# Every path, including Homepage's API, goes through the group check. There is no direct fallback here.
+# The Tailscale Ingress in ../../base remains the agreed direct break-glass path, controlled by tailnet ACLs.
+# Both hostnames must remain in HOMEPAGE_ALLOWED_HOSTS (homepage.env).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -25,5 +25,5 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: homepage
+                name: homepage-auth
                 port: { name: http }

@@ -15,6 +15,18 @@ for script in scripts/*.sh scripts/lib/*.sh; do
   fi
 done
 
+if ruby tests/homepage_auth_test.rb; then
+  pass "Homepage rendered authentication boundary"
+else
+  fail "Homepage rendered authentication boundary"
+fi
+
+if python3 -m unittest discover -s tests -p test_homepage_sealing.py; then
+  pass "Homepage offline secret sealing"
+else
+  fail "Homepage offline secret sealing"
+fi
+
 valid_digest=$(printf 'a%.0s' {1..64})
 if scripts/promote-image.sh --env invalid --digest "sha256:$valid_digest" >/dev/null 2>&1; then
   fail "promote-image rejects invalid environments"

@@ -6,3 +6,5 @@ metadata:
     type: platform
     app.kubernetes.io/name: platform
     app.kubernetes.io/part-of: kubernetes-platform
+    # Homepage's auth proxy verifies Keycloak using trust-manager's public CA ConfigMap `lab-ca`.
+    trust.lab.internal/inject: "true"

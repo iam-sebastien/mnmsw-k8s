@@ -9,3 +9,4 @@ resources:
   - realm-homelab.yaml
   - keycloak-client-secrets.sealed.yaml
   - jenkins-client-secret.sealed.yaml
+  - homepage-client-secret.sealed.yaml

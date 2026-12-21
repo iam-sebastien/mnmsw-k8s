@@ -1,5 +1,5 @@
 # The `homelab` realm, as code: realm hardening, the groups that drive authorisation, the OIDC
-# clients for Argo CD, Grafana, Jenkins and Proxmox VE, and the SAML client for SonarQube.
+# clients for Argo CD, Grafana, Jenkins, Homepage and Proxmox VE, and the SAML client for SonarQube.
 #
 # READ THIS BEFORE EDITING: KeycloakRealmImport only CREATES a realm. If `homelab` already exists
 # the import is skipped, so changing this file later does NOT change a running realm. For day-2
@@ -15,6 +15,8 @@
 # Grafana's are in `keycloak-client-secrets` (scripts/seal-oidc-secrets.sh); Jenkins' is in its own
 # Secret `keycloak-jenkins-client-secret` (scripts/seal-jenkins-secrets.sh, which seals the same value
 # for Jenkins as ci/jenkins-sso), so adding a client never means re-sealing another client's secret.
+# Homepage similarly uses keycloak-homepage-client-secret and platform/homepage-oidc
+# (scripts/seal-homepage-oidc.sh). See docs/runbooks/homepage-keycloak.md for the existing realm.
 apiVersion: k8s.keycloak.org/v2beta1
 kind: KeycloakRealmImport
 metadata:
@@ -28,6 +30,8 @@ spec:
       secret: { name: keycloak-client-secrets, key: GRAFANA_CLIENT_SECRET }
     JENKINS_CLIENT_SECRET:
       secret: { name: keycloak-jenkins-client-secret, key: JENKINS_CLIENT_SECRET }
+    HOMEPAGE_CLIENT_SECRET:
+      secret: { name: keycloak-homepage-client-secret, key: HOMEPAGE_CLIENT_SECRET }
   realm:
     realm: homelab
     displayName: Homelab
@@ -77,6 +81,8 @@ spec:
       # admin console (docs/security.md, section 6).
       - name: jenkins-ci
       - name: sonarqube-admins
+      # The private reviewer portal and Homepage gate. No service admin privileges and no users assigned here.
+      - name: platform-lab-ops-readonly
 
     clients:
       # Argo CD web UI: confidential client, authorization-code flow only.
@@ -175,6 +181,30 @@ spec:
         attributes:
           pkce.code.challenge.method: S256
           post.logout.redirect.uris: https://jenkins.lab.internal/
+        defaultClientScopes: [web-origins, acr, profile, roles, basic, email]
+        protocolMappers: *groupsMapper
+
+      # Homepage's auth proxy protects the lab hostname. The Tailscale hostname deliberately bypasses it.
+      # Existing realm: create this client/group through day-2 setup before syncing Homepage (import only creates).
+      - clientId: homepage
+        name: Homepage
+        enabled: true
+        protocol: openid-connect
+        publicClient: false
+        clientAuthenticatorType: client-secret
+        secret: "${HOMEPAGE_CLIENT_SECRET}"
+        standardFlowEnabled: true
+        implicitFlowEnabled: false
+        directAccessGrantsEnabled: false
+        serviceAccountsEnabled: false
+        rootUrl: https://homepage.lab.internal
+        baseUrl: /
+        redirectUris:
+          - https://homepage.lab.internal/oauth2/callback
+        webOrigins:
+          - https://homepage.lab.internal
+        attributes:
+          pkce.code.challenge.method: S256
         defaultClientScopes: [web-origins, acr, profile, roles, basic, email]
         protocolMappers: *groupsMapper
 

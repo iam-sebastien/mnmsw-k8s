@@ -224,6 +224,18 @@ and the redirect URI both change with them), port 8006 must not be forwarded dir
 access gets a narrow role on a pool instead of `Administrator`, and the realm should require MFA.
 Trusting the lab CA on the host also means whoever holds that CA's key could impersonate Keycloak to it.
 
+## Homepage login through Keycloak (prepared, 2026-12-20)
+
+`apps/homepage/overlays/prod/auth/` puts oauth2-proxy in front of the lab hostname,
+requiring the `platform-lab-ops-readonly` group. The confidential `homepage` client,
+exact callback, PKCE and group mapper are recorded in `realm-homelab.yaml` for fresh
+imports. The already-existing realm still needs day-2 setup and matching credentials.
+
+The account owner chose to keep `homepage.taila775f0.ts.net` as a **direct bypass**
+controlled only by tailnet ACLs. It works independently of Keycloak. Activation,
+credential alignment, verification and the local test evidence are in the
+[Homepage runbook](runbooks/homepage-keycloak.md).
+
 ## Limits (say these out loud in an interview)
 
 - **`KeycloakRealmImport` only creates.** It will not apply later edits to an existing realm.
