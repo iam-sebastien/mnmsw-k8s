@@ -6,6 +6,7 @@ namespace: platform
 
 resources:
   - ../../base
+  - auth
   - ingress-lab.yaml
 
 configMapGenerator:

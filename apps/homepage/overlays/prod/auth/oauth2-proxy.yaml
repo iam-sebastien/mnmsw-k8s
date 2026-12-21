@@ -1,0 +1,147 @@
+# homepage.lab.internal -> this proxy -> Homepage. The Tailscale Ingress deliberately stays direct.
+# Activate only after the existing realm has the `homepage` client and the approved group/users:
+# KeycloakRealmImport records fresh-install state; it does not reconcile a running realm.
+# See docs/runbooks/homepage-keycloak.md.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: homepage-auth
+  labels:
+    app.kubernetes.io/name: homepage-auth
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: homepage-auth
+  labels:
+    app.kubernetes.io/name: homepage-auth
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: homepage-auth
+  ports:
+    - name: http
+      port: 4180
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: homepage-auth
+  labels:
+    app.kubernetes.io/name: homepage-auth
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: homepage-auth
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: homepage-auth
+    spec:
+      serviceAccountName: homepage-auth
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: oauth2-proxy
+          # v7.15.6, multi-architecture OCI index (2026-12-20).
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048
+          imagePullPolicy: IfNotPresent
+          args:
+            - --http-address=0.0.0.0:4180
+            - --provider=keycloak-oidc
+            - --oidc-issuer-url=https://keycloak.lab.internal/realms/homelab
+            - --client-id=homepage
+            - --client-secret-file=/etc/homepage-oidc/client-secret
+            - --cookie-secret-file=/etc/homepage-oidc/cookie-secret
+            - --provider-ca-file=/etc/ssl/lab-ca/ca.crt
+            - --use-system-trust-store=true
+            # Explicit scope avoids requesting an uninstalled `groups` scope. The client mapper emits the claim.
+            - --scope=openid profile email
+            - --oidc-groups-claim=groups
+            - --allowed-group=platform-lab-ops-readonly
+            - --email-domain=*
+            - --insecure-oidc-allow-unverified-email=false
+            - --code-challenge-method=S256
+            - --insecure-oidc-skip-nonce=false
+            - --skip-provider-button=true
+            # One protected hostname: callback is fixed, return paths are relative, Host is kept for Homepage.
+            # Do not enable forwarded-header trust or an IP-based authentication bypass.
+            - --redirect-url=https://homepage.lab.internal/oauth2/callback
+            - --reverse-proxy=false
+            - --whitelist-domain=homepage.lab.internal
+            - --upstream=http://homepage.platform.svc.cluster.local:3000/
+            - --pass-host-header=true
+            # Host-only cookies: no cookie-domain. __Host- requires Secure and Path=/.
+            - --cookie-name=__Host-homepage
+            - --cookie-path=/
+            - --cookie-secure=true
+            - --cookie-httponly=true
+            - --cookie-samesite=lax
+            - --cookie-expire=1h
+            - --cookie-refresh=2m
+            - --cookie-csrf-per-request=true
+            - --cookie-csrf-per-request-limit=5
+            # Homepage needs neither identity headers nor Keycloak tokens.
+            - --pass-basic-auth=false
+            - --pass-user-headers=false
+            - --pass-access-token=false
+            - --pass-authorization-header=false
+            - --skip-jwt-bearer-tokens=false
+            - --skip-auth-preflight=false
+            # Keep auth events; request URLs can contain one-time callback codes.
+            - --request-logging=false
+            - --auth-logging=true
+            - --silence-ping-logging=true
+          ports:
+            - name: http
+              containerPort: 4180
+              protocol: TCP
+          readinessProbe:
+            httpGet: { path: /ready, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: { path: /ping, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { cpu: 250m, memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: oidc
+              mountPath: /etc/homepage-oidc
+              readOnly: true
+            - name: lab-ca
+              mountPath: /etc/ssl/lab-ca
+              readOnly: true
+      volumes:
+        - name: oidc
+          secret:
+            secretName: homepage-oidc
+            # Required: missing credentials must stop the proxy, never expose the upstream.
+            defaultMode: 0444
+            items:
+              - { key: client-secret, path: client-secret }
+              - { key: cookie-secret, path: cookie-secret }
+        - name: lab-ca
+          configMap:
+            name: lab-ca
+            items:
+              - { key: ca.crt, path: ca.crt }

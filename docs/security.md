@@ -81,6 +81,19 @@ key) somewhere that is not this cluster. Losing it means every committed secret 
 
 Template for new secrets: `apps/homepage/overlays/prod/homepage-secret.example.yaml`.
 
+### Homepage authentication secrets and bypass
+
+`scripts/seal-homepage-oidc.sh` seals one confidential client secret for Homepage's
+auth proxy and the fresh-realm placeholder, plus a 32-byte cookie key. It operates
+offline using the public certificate, keeps existing files unless rotation is
+explicit, and supports hidden-stdin input for a live Keycloak client's generated
+secret. Both files must be reviewed and deployed together.
+
+The prepared gate covers `homepage.lab.internal`. The direct Tailscale hostname is
+the owner's approved break-glass exception: access there depends solely on tailnet
+ACLs, and must be restricted separately from reviewer access. See the
+[Homepage Keycloak runbook](runbooks/homepage-keycloak.md) for activation and evidence.
+
 ## 3. Repository hygiene
 
 - Protect `main`: require a PR and the `validate` check, and block force-pushes. Argo CD deploys

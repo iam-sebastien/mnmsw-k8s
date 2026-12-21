@@ -18,6 +18,16 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Run local repository tests
         run: ./tests/test.sh
+      - name: Install pinned oauth2-proxy for local OIDC tests
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL -o oauth2-proxy.tar.gz https://github.com/oauth2-proxy/oauth2-proxy/releases/download/v7.15.6/oauth2-proxy-v7.15.6.linux-amd64.tar.gz
+          echo "91b3e86d9c2de679a516e6696704e3fd1acf67e8b8f7be77b618f086f72fb1f0  oauth2-proxy.tar.gz" | sha256sum -c -
+          tar -xzf oauth2-proxy.tar.gz
+      - name: Verify Homepage OIDC with a local TLS issuer
+        env:
+          OAUTH2_PROXY_BINARY: ${{ runner.temp }}/oauth2-proxy-v7.15.6.linux-amd64/oauth2-proxy
+        run: python3 -m unittest discover -s tests -p test_homepage_oidc_runtime.py -v
 
   manifests:
     runs-on: ubuntu-latest

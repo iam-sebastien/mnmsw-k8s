@@ -170,6 +170,18 @@ registry name resolution, the private CA in containerd's trust directory, a `hos
 containerd at that CA, an active containerd 2.x `config_path`, and registry credentials from the
 workload's pull secret.
 
+### Homepage authentication boundary
+
+The Homepage prod overlay adds oauth2-proxy between Traefik and the existing
+Homepage Service. `homepage.lab.internal` requires Keycloak's
+`platform-lab-ops-readonly` group; the direct Tailscale hostname remains the selected
+tailnet-ACL-controlled break-glass route. The proxy has no Kubernetes credentials,
+uses a fixed HTTPS callback and verifies Keycloak using trust-manager's lab CA.
+
+This is prepared desired state, not a claim that the live gate is active. The
+existing realm requires day-2 client/group setup before deployment. See
+[Homepage Keycloak activation and evidence](runbooks/homepage-keycloak.md).
+
 ## Failure and recovery loop
 
 ```mermaid
