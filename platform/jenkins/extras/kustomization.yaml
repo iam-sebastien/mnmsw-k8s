@@ -9,6 +9,7 @@ kind: Kustomization
 # github-webhook.sealed.yaml is the push webhook's shared secret (scripts/seal-github-webhook.sh) and
 # github-webhook-funnel.yaml the only path of Jenkins on the internet (docs/security.md, section 6).
 # trivy-server-token.sealed.yaml is the agents' copy of the Trivy server's token (scripts/seal-trivy-server-token.sh).
+# jenkins-credentials.sealed.yaml is the SonarQube analysis token the scan stage logs in with (scripts/seal-jenkins-credentials.sh).
 resources:
   - jenkins-admin.sealed.yaml
   - jenkins-sso.sealed.yaml
@@ -19,6 +20,7 @@ resources:
   - github-webhook.sealed.yaml
   - github-webhook-funnel.yaml
   - trivy-server-token.sealed.yaml
+  - jenkins-credentials.sealed.yaml
 
 # Jenkins's Grafana dashboard. Grafana's sidecar loads every ConfigMap labelled grafana_dashboard: "1" in the
 # `monitoring` namespace (the only one it watches), so this one is created there even though the rest of this app
