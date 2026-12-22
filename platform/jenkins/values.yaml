@@ -94,6 +94,10 @@ controller:
     - { name: jenkins-sso, keyName: escape-hatch-password }
     # The secret GitHub signs its push webhooks with (scripts/seal-github-webhook.sh), as ${github-webhook-secret}.
     - { name: github-webhook, keyName: secret }
+    # The SonarQube Project Analysis Token the scan stage logs in with (scripts/seal-jenkins-credentials.sh), as
+    # ${jenkins-credentials-sonarqube-token}. A missing Secret keeps the pod from starting, so SealedSecret
+    # ci/jenkins-credentials must be synced BEFORE the change that mounts it.
+    - { name: jenkins-credentials, keyName: sonarqube-token }
 
   JCasC:
     securityRealm: |-
@@ -242,6 +246,15 @@ controller:
                   strategy:
                     specificUsersAuthorizationStrategy:
                       userid: "mnmsw-ci"
+      # Jenkins' credentials: the `credentials:` list in the `github-webhook` script below. Configuration as code OWNS the
+      # whole credential store: it is rebuilt from that list at every start, and a credential created in the UI and not
+      # listed there is dropped. That is how the SonarQube credential disappeared at the restart of 2026-12-21 (the scan
+      # stage then failed with 401). Declare every credential in that one list, with its value sealed in git
+      # (scripts/seal-jenkins-credentials.sh for the SonarQube token); never create one in the UI. Keep ONE
+      # `credentials:` block: the list sits in the webhook script only because the webhook secret was added first.
+      #   sonarqube-mnmsw-sample-app  GLOBAL, because the build looks it up by id: the SonarQube server entry in
+      #                               Jenkins' global configuration names it, and `withSonarQubeEnv` sends its token.
+      #   slack-ci-token              not declared: there is no Slack bot token yet (slackSend has failOnError: false).
       # GitHub's push webhook (github plugin; the Funnel ingress in extras/github-webhook-funnel.yaml). With a hook secret
       # configured, the plugin refuses every delivery whose X-Hub-Signature-256 does not match it (SHA-256 is the
       # default algorithm), and with the credential missing it refuses them all. SYSTEM scope: Jenkins itself can read
@@ -256,6 +269,11 @@ controller:
                       id: github-webhook-secret
                       description: "Shared secret of the GitHub push webhook (ci/github-webhook)"
                       secret: "${github-webhook-secret}"
+                  - string:
+                      scope: GLOBAL
+                      id: sonarqube-mnmsw-sample-app
+                      description: "Project Analysis Token for the mnmsw-api-spec SonarQube scan (ci/jenkins-credentials)"
+                      secret: "${jenkins-credentials-sonarqube-token}"
         unclassified:
           githubpluginconfig:
             hookSecretConfigs:
