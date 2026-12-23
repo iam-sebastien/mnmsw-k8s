@@ -105,7 +105,7 @@ spec:
           - https://argocd.lab.internal
         attributes:
           # Several addresses are separated by `##`. The second is where sign-out returns to (the site's Explore environment page).
-          post.logout.redirect.uris: https://argocd.lab.internal/applications##https://sample-dev.lab.internal/environment
+          post.logout.redirect.uris: https://argocd.lab.internal/applications##https://portfolio-dev.lab.internal/environment
         defaultClientScopes: [web-origins, acr, profile, roles, basic, email]
         # The `groups` claim is added by a mapper on the client itself, so the application doesn't
         # have to request a `groups` scope (Keycloak rejects unknown scopes with invalid_scope).
@@ -156,7 +156,7 @@ spec:
         webOrigins:
           - https://grafana.lab.internal
         attributes:
-          post.logout.redirect.uris: https://grafana.lab.internal/login##https://sample-dev.lab.internal/environment
+          post.logout.redirect.uris: https://grafana.lab.internal/login##https://portfolio-dev.lab.internal/environment
         defaultClientScopes: [web-origins, acr, profile, roles, basic, email]
         protocolMappers: *groupsMapper
 
@@ -181,7 +181,7 @@ spec:
           - https://jenkins.lab.internal
         attributes:
           pkce.code.challenge.method: S256
-          post.logout.redirect.uris: https://jenkins.lab.internal/##https://sample-dev.lab.internal/environment
+          post.logout.redirect.uris: https://jenkins.lab.internal/##https://portfolio-dev.lab.internal/environment
         defaultClientScopes: [web-origins, acr, profile, roles, basic, email]
         protocolMappers: *groupsMapper
 
