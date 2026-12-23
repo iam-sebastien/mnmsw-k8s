@@ -1,4 +1,4 @@
-# Through Traefik at sample-staging.lab.internal, with a certificate from the private CA, like Homepage. The name needs
+# Through Traefik at portfolio-staging.lab.internal, with a certificate from the private CA, like Homepage. The name needs
 # no DNS change: lab-dns answers every name under lab.internal (platform/lab-dns/Corefile).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -13,10 +13,10 @@ metadata:
 spec:
   ingressClassName: traefik
   tls:
-    - hosts: [sample-staging.lab.internal]
+    - hosts: [portfolio-staging.lab.internal]
       secretName: mnmsw-api-spec-staging-tls
   rules:
-    - host: sample-staging.lab.internal
+    - host: portfolio-staging.lab.internal
       http:
         paths:
           - path: /
