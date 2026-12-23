@@ -119,7 +119,11 @@ controller:
         emailFieldName: email
         groupsFieldName: groups
         logoutFromOpenidProvider: true
-        postLogoutRedirectUrl: https://jenkins.lab.internal/
+        # Sign-out ends the Keycloak session and returns to the site's Explore environment page, so the next service can be
+        # opened from there. The address must also be in the `jenkins` client's post-logout list in Keycloak
+        # (platform/identity-realm/realm-homelab.yaml; a realm import never overwrites a live client, so it is set in the
+        # admin console too). Change both when the site moves from the dev host to its public host.
+        postLogoutRedirectUrl: https://sample-dev.lab.internal/environment
         properties:
           - "pkce"
           # Break-glass: a local login that works when Keycloak is down (it was, for over 40 minutes, after

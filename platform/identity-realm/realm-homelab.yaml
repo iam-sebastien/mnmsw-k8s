@@ -181,7 +181,7 @@ spec:
           - https://jenkins.lab.internal
         attributes:
           pkce.code.challenge.method: S256
-          post.logout.redirect.uris: https://jenkins.lab.internal/
+          post.logout.redirect.uris: https://jenkins.lab.internal/##https://sample-dev.lab.internal/environment
         defaultClientScopes: [web-origins, acr, profile, roles, basic, email]
         protocolMappers: *groupsMapper
 
