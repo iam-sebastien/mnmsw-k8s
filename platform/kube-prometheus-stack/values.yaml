@@ -180,7 +180,11 @@ grafana:
       auth_url: https://keycloak.lab.internal/realms/homelab/protocol/openid-connect/auth
       token_url: https://keycloak.lab.internal/realms/homelab/protocol/openid-connect/token
       api_url: https://keycloak.lab.internal/realms/homelab/protocol/openid-connect/userinfo
-      signout_redirect_url: https://keycloak.lab.internal/realms/homelab/protocol/openid-connect/logout?post_logout_redirect_uri=https%3A%2F%2Fgrafana.lab.internal%2Flogin
+      # Sign-out ends the Keycloak session and returns to the site's Explore environment page, so the next service can be
+      # opened from there. The address must also be in the `grafana` client's post-logout list in Keycloak
+      # (platform/identity-realm/realm-homelab.yaml; a realm import never overwrites a live client, so it is set in the
+      # admin console too). Change both when the site moves from the dev host to its public host.
+      signout_redirect_url: https://keycloak.lab.internal/realms/homelab/protocol/openid-connect/logout?post_logout_redirect_uri=https%3A%2F%2Fsample-dev.lab.internal%2Fenvironment
       login_attribute_path: preferred_username
       name_attribute_path: name
       # The `groups` claim (added by a mapper on the client) decides the role. role_attribute_strict means a user in
